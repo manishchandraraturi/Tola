@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireSession } from "@/lib/auth";
 import { appendLedger, makingCharges, paymentDueAt, buildUpiLink } from "@/lib/tola";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +12,20 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const body = await req.json();
-  const side = String(body.side ?? "");
+
+  // The tapping side is taken from the signed session, never from the body: a
+  // caller cannot approve on the other party's behalf.
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
+  const side = actor.role;
 
   const slip = await db.slip.findUnique({ where: { id }, include: { karigar: true } });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
+  if (actor.role === "karigar" && slip.karigarId !== actor.karigarId)
+    return NextResponse.json(
+      { error: "This slip belongs to another karigar." },
+      { status: 403 }
+    );
   if (slip.status !== "RETURNED")
     return NextResponse.json({ error: `Slip is ${slip.status}; approvals happen after return.` }, { status: 400 });
   if (slip.disputed)
@@ -23,8 +33,6 @@ export async function POST(
       { error: "This slip has an open dispute — approvals stay blocked until both sides resolve it." },
       { status: 409 }
     );
-  if (side !== "jeweller" && side !== "karigar")
-    return NextResponse.json({ error: "side must be 'jeweller' or 'karigar'." }, { status: 400 });
   if (side === "karigar" && slip.wastageProposalStatus === "PENDING")
     return NextResponse.json(
       {

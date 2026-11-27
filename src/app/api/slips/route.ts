@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireJeweller } from "@/lib/auth";
 import { appendLedger, makingCharges, newPublicToken } from "@/lib/tola";
 import { normaliseSlipPhoto } from "@/lib/scale-photo";
 import {
@@ -15,6 +16,9 @@ export const dynamic = "force-dynamic";
 // A retry after an offline sync carries the same Idempotency-Key, so it replays
 // the first response instead of issuing a second slip.
 export async function POST(req: NextRequest) {
+  const actor = await requireJeweller(req);
+  if (actor instanceof NextResponse) return actor;
+
   const idem = await beginIdempotency(req);
 
   if (idem.state === "replay") {

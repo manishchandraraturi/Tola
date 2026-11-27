@@ -1,15 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireOwningKarigar } from "@/lib/auth";
 import { appendLedger } from "@/lib/tola";
 
 export const dynamic = "force-dynamic";
 
 // The karigar confirms the slip on his phone. Nothing changes without both taps.
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+
+  const actor = await requireOwningKarigar(req, id);
+  if (actor instanceof NextResponse) return actor;
+
   const slip = await db.slip.findUnique({ where: { id }, include: { karigar: true } });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
   if (slip.status !== "ISSUED")

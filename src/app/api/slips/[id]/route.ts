@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireJeweller } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+
+  const actor = await requireJeweller(req);
+  if (actor instanceof NextResponse) return actor;
+
   const body = await req.json();
 
   const slip = await db.slip.findUnique({ where: { id }, select: { id: true } });
