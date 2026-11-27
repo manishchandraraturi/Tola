@@ -184,7 +184,7 @@ model OtpChallenge {
   purpose    String
   targetId   String?
   codeHash   String
-  codeSalt   String
+  salt       String
   attempts   Int       @default(0)
   expiresAt  DateTime
   consumedAt DateTime?
