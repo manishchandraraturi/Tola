@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getActor } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { handleWhatsappChat } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
@@ -8,10 +8,12 @@ export const dynamic = "force-dynamic";
 // DEMO WhatsApp inbox. A signed-in karigar can only ever act as themselves;
 // the jeweller's demo panel names the karigar it is viewing.
 export async function POST(req: Request) {
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
+
   const body = await req.json().catch(() => ({}));
-  const actor = await getActor(req);
   const karigarId =
-    actor?.role === "karigar" ? actor.karigarId : (body.karigarId as string | undefined);
+    actor.role === "karigar" ? actor.karigarId : (body.karigarId as string | undefined);
 
   if (!karigarId) {
     return NextResponse.json(

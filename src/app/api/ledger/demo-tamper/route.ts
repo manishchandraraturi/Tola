@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { hashChain } from "@/lib/tola";
+import { requireJeweller } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,10 @@ export const dynamic = "force-dynamic";
 //    chain links up again.
 export async function POST(req: NextRequest) {
   if (process.env.NEXT_PUBLIC_DEMO !== "1")
-    return NextResponse.json({ error: "Demo mode is off." }, { status: 403 });
+    return NextResponse.json({ error: "Demo mode disabled" }, { status: 403 });
+
+  const actor = await requireJeweller(req);
+  if (actor instanceof NextResponse) return actor;
 
   const body = await req.json().catch(() => ({}));
   const action = String(body.action ?? "");

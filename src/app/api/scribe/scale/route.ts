@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth";
 import {
   MAX_SCALE_IMAGE_BYTES,
   demoScaleHash,
@@ -34,6 +35,8 @@ function demoReading(sha256: string, filename: string, note: string) {
 }
 
 export async function POST(req: NextRequest) {
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
   const body = await req.json().catch(() => ({}));
   const rawFilename = String(body.filename ?? "");
   const filename = sanitizeScaleFilename(rawFilename);

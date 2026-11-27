@@ -1,28 +1,23 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getActor } from "@/lib/auth";
+import { requireSession, requireOwningKarigar } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const actor = await getActor(req);
-  if (!actor) {
-    return NextResponse.json({ error: "Unauthenticated." }, { status: 401 });
-  }
-
   const { id } = await params;
 
-  // Allow jeweller or the slip's own karigar
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
+
+  if (actor.role === "karigar") {
+    const guard = await requireOwningKarigar(req, id);
+    if (guard instanceof NextResponse) return guard;
+  }
+
+  // Ownership for a karigar was enforced above; a jeweller sees every slip.
   const slip = await db.slip.findUnique({ where: { id }, include: { karigar: true, payment: true } });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
-
-  if (actor.role === "jeweller") {
-    // jeweller sees everything
-  } else if (actor.role === "karigar") {
-    if (slip.karigarId !== actor.karigarId) {
-      return NextResponse.json({ error: "This slip belongs to another karigar." }, { status: 403 });
-    }
-  }
 
   const entries = await db.ledgerEntry.findMany({
     where: { slipId: id },

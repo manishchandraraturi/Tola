@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { ensureBenchmarks, fairVerdict, pairBand } from "@/lib/tola";
+import { requireSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,9 @@ const avg = (xs: number[]) => (xs.length ? round2(xs.reduce((a, b) => a + b, 0) 
 
 // Fair-wastage v2: compares each job with that pair's settled history AND a
 // trade-wide range. Flags light and heavy wastage in plain words. Never accuses.
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
   await ensureBenchmarks(db);
 
   const karigars = await db.karigar.findMany({ include: { slips: true } });

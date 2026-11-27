@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { scribeParse, matchKarigar } from "@/lib/tola";
+import { requireSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,8 @@ export const dynamic = "force-dynamic";
 // Karigar matching lives in lib/tola.ts (pure, unit-tested): full name if
 // present, otherwise a first-name match, case-insensitive on word boundaries.
 export async function POST(req: NextRequest) {
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
   const body = await req.json();
   const text = String(body.text ?? "").trim();
   if (!text) return NextResponse.json({ error: "Say or type something first." }, { status: 400 });

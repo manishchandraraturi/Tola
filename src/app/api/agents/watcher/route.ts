@@ -1,11 +1,14 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { watcherAlerts } from "@/lib/tola";
+import { requireSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 // Watcher: tracks every due date, puts wedding orders first, warns early.
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
   const slips = await db.slip.findMany({
     include: { karigar: true },
     orderBy: { dueDate: "asc" },

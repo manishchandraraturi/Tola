@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { appendLedger, makingCharges } from "@/lib/tola";
+import { requireJeweller } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 // Settler: builds both statements, starts the payment clock, sends the UPI link,
 // waits for both approvals.
 export async function POST(req: NextRequest) {
+  const actor = await requireJeweller(req);
+  if (actor instanceof NextResponse) return actor;
   const body = await req.json();
   const slipId = String(body.slipId ?? "");
   const slip = await db.slip.findUnique({ where: { id: slipId }, include: { karigar: true } });

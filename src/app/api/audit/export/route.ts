@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { buildAuditExport, toAuditCsv } from "@/lib/audit";
+import { requireJeweller } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 // CSV export of the same audit view. The ledger chain is verified at export
 // time and the result travels both in the CSV preamble and response headers.
-export async function GET() {
+export async function GET(req: Request) {
+  const actor = await requireJeweller(req);
+  if (actor instanceof NextResponse) return actor;
   try {
     const slips = await db.slip.findMany({
       orderBy: { number: "asc" },
