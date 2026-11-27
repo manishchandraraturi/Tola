@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireJeweller } from "@/lib/auth";
 import { recordUpiPayment } from "@/lib/tola";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,11 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+
+  // Only the jeweller sends money out, so only the jeweller may record it.
+  const actor = await requireJeweller(req);
+  if (actor instanceof NextResponse) return actor;
+
   const body = await req.json().catch(() => ({}));
 
   const result = await recordUpiPayment(db, {

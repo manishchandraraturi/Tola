@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireOwningKarigar } from "@/lib/auth";
 import { requestPaymentOtp, confirmPaymentWithOtp } from "@/lib/tola";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,18 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+
+  // Only the karigar who did the job can confirm he received the money, so the
+  // ownership check is made against the slip this payment belongs to.
+  const payment = await db.payment.findUnique({
+    where: { id },
+    select: { slipId: true },
+  });
+  if (!payment) return NextResponse.json({ error: "Payment not found." }, { status: 404 });
+
+  const actor = await requireOwningKarigar(req, payment.slipId);
+  if (actor instanceof NextResponse) return actor;
+
   const body = await req.json().catch(() => ({}));
   const code = String(body.code ?? "").trim();
 
