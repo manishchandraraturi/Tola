@@ -27,8 +27,10 @@ export default async function PassportPage({
   const { token } = await params;
   if (!token || token.length > 128) notFound();
 
-  const karigar = await db.karigar.findUnique({
-    where: { id: token },
+  // P1-05: resolve only through the consent token, and only while the karigar
+  // has left the passport on. The id is never a lookup key here.
+  const karigar = await db.karigar.findFirst({
+    where: { passportToken: token, passportEnabled: true },
     select: {
       name: true,
       speciality: true,

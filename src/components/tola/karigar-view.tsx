@@ -57,6 +57,7 @@ export default function KarigarView({
   const { toast } = useToast();
   const { t } = useTranslation();
   const [karigarId, setKarigarId] = React.useState(state.karigars[0]?.id ?? "");
+  const [passportLink, setPassportLink] = React.useState<string | null>(null);
   const me = state.karigars.find((k) => k.id === karigarId) ?? state.karigars[0];
   const mySlips = state.slips.filter((s) => s.karigarId === karigarId);
   const paidTotal = mySlips.reduce((a, s) => a + (s.payment?.amount ?? 0), 0);
@@ -80,15 +81,32 @@ export default function KarigarView({
     }
   }
 
-  // P14: share his public passport. Only delivered-job proof travels — no
-  // phone number, jeweller name or money is on that page.
+  // P14 / P1-05: the public passport is opt-in. The button asks the server to
+  // flip this karigar's consent; the token comes back from the server, so the
+  // link is never built from the (enumerable) karigar id. Only delivered-job
+  // proof travels — no phone number, jeweller name or money is on that page.
   async function sharePassport() {
-    const url = `${window.location.origin}/passport/${karigarId}`;
     try {
-      await navigator.clipboard.writeText(url);
-      toast({ title: "Passport link copied!", description: "Share it with a new jeweller or a lender." });
-    } catch {
-      toast({ title: "Could not copy the link", description: url });
+      const data = await post("/api/karigar/passport/toggle");
+      if (!data.passportEnabled || !data.passportToken) {
+        setPassportLink(null);
+        toast({ title: "Passport turned off", description: "Your public link no longer opens." });
+        return;
+      }
+      const url = `${window.location.origin}/passport/${data.passportToken}`;
+      setPassportLink(url);
+      try {
+        await navigator.clipboard.writeText(url);
+        toast({ title: "Passport link copied!", description: "Share it with a new jeweller or a lender." });
+      } catch {
+        toast({ title: "Passport is on", description: "Copy the link from the banner above." });
+      }
+    } catch (e) {
+      toast({
+        title: "Could not change your Passport",
+        description: e instanceof Error ? e.message : "Try again",
+        variant: "destructive",
+      });
     }
   }
 
@@ -120,7 +138,7 @@ export default function KarigarView({
               onClick={sharePassport}
               className="!px-3 !py-1.5 text-sm min-h-12"
             >
-              Share My Passport
+              {passportLink ? "Turn Off Passport" : "Share My Passport"}
             </SketchButton>
             <SketchButton
               tone="paper"
@@ -135,6 +153,19 @@ export default function KarigarView({
       </header>
 
       <OfflineBanner />
+
+      {passportLink && (
+        <div className="mx-auto w-full max-w-6xl px-4 pt-3">
+          <div className="flex flex-wrap items-center gap-2 border-[2px] border-[var(--green-line)] bg-[var(--green-fill)] px-3 py-2 sketch-c">
+            <BadgeCheck className="h-4 w-4 text-[var(--green-ink)]" />
+            <p className="font-hand text-sm text-ink">Public passport:</p>
+            <code className="break-all font-mono text-xs text-ink">{passportLink}</code>
+            <p className="ml-auto font-hand text-xs text-ink-soft">
+              counts, timing and wastage only — no phone, no money
+            </p>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         <div className="grid gap-8 lg:grid-cols-[auto_1fr]">

@@ -19,6 +19,10 @@ model Karigar {
   pinSalt        String?
   failedAttempts Int       @default(0)
   lockedUntil    DateTime?
+  // Public passport consent: the link only works while passportEnabled is true,
+  // and the token is the only identifier on the public page.
+  passportToken   String?   @unique
+  passportEnabled Boolean   @default(false)
   createdAt      DateTime  @default(now())
   slips          Slip[]
 }

@@ -660,14 +660,17 @@ export async function reseed(client?: typeof db) {
   const day = (y: number, m: number, d: number, h = 10, min = 0) =>
     new Date(y, m - 1, d, h, min, 0);
 
+  // P1-05: demo passports are on out of the box, each with its own random
+  // token. The public page only resolves a karigar through that token, so the
+  // id itself can no longer be used to enumerate records.
   const ravi = await dbClient.karigar.create({
-    data: { name: "Ravi Kumar", phone: "+91 98450 11223", speciality: "Necklace sets", city: "Bengaluru", upiId: "ravi.kumar@upi", ...pin("1111") },
+    data: { name: "Ravi Kumar", phone: "+91 98450 11223", speciality: "Necklace sets", city: "Bengaluru", upiId: "ravi.kumar@upi", passportToken: crypto.randomUUID(), passportEnabled: true, ...pin("1111") },
   });
   const suresh = await dbClient.karigar.create({
-    data: { name: "Suresh Patel", phone: "+91 99001 44557", speciality: "Bangles & anklets", city: "Bengaluru", upiId: "suresh.patel@upi", ...pin("2222") },
+    data: { name: "Suresh Patel", phone: "+91 99001 44557", speciality: "Bangles & anklets", city: "Bengaluru", upiId: "suresh.patel@upi", passportToken: crypto.randomUUID(), passportEnabled: true, ...pin("2222") },
   });
   const meena = await dbClient.karigar.create({
-    data: { name: "Meena Naik", phone: "+91 97402 88391", speciality: "Jhumkas & rings, from home", city: "Tumakuru", upiId: "meena.naik@upi", ...pin("3333") },
+    data: { name: "Meena Naik", phone: "+91 97402 88391", speciality: "Jhumkas & rings, from home", city: "Tumakuru", upiId: "meena.naik@upi", passportToken: crypto.randomUUID(), passportEnabled: true, ...pin("3333") },
   });
 
   // year 2026, current date is 10 Nov 2026

@@ -20,10 +20,16 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const karigars = await db.karigar.findMany({
-    select: { id: true, name: true, speciality: true, city: true },
-    orderBy: { name: "asc" },
-  });
+  // P1-05: the roster is a demo affordance only (pick a name on the login
+  // screen). In a real deployment it would hand every karigar's name to an
+  // anonymous caller, so outside demo mode the list is empty.
+  const karigars =
+    process.env.NEXT_PUBLIC_DEMO === "1"
+      ? await db.karigar.findMany({
+          select: { id: true, name: true, speciality: true, city: true },
+          orderBy: { name: "asc" },
+        })
+      : [];
 
   return NextResponse.json({ actor, karigars });
 }
