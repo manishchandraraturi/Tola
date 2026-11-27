@@ -1,4 +1,5 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { getActor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { approvalToPaid, onTimeDelivery } from "@/lib/tola";
 import { PrintButton } from "@/components/tola/print-button";
@@ -39,6 +40,10 @@ export default async function KarigarStatementPage({
   params: Promise<{ karigarId: string }>;
 }) {
   const { karigarId } = await params;
+
+  const actor = await getActor();
+  if (!actor) redirect("/login");
+  if (actor.role === "karigar" && actor.karigarId !== karigarId) redirect("/");
 
   const karigar = await db.karigar.findUnique({
     where: { id: karigarId },

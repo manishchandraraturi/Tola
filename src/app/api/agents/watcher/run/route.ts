@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
+import { requireJeweller } from "@/lib/auth";
 import { runWatcher } from "@/lib/notify";
-import { getActor } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 // Run the Watcher now: message only what has not already gone out today.
 // The unique AlertLog key (slip + level + day) keeps re-runs quiet.
 export async function POST(req: Request) {
-  const actor = await getActor(req);
-  if (actor && actor.role !== "jeweller") {
-    return NextResponse.json({ error: "Only the jeweller can run the Watcher." }, { status: 403 });
-  }
+  const actor = await requireJeweller(req);
+  if (actor instanceof NextResponse) return actor;
 
   const origin = new URL(req.url).origin;
   const result = await runWatcher(undefined, undefined, undefined, origin);
