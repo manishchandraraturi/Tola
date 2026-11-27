@@ -156,8 +156,13 @@ export async function GET(req: Request) {
     slips: slips.map((s) => {
       const payeeVpa = s.karigar.upiId ?? `${s.karigar.phone.replace(/\D/g, "")}@upi`;
       const amount = s.payment?.amount ?? s.makingCharges ?? 0;
+      // P1-07: the refiner link is the jeweller's to hand out. A karigar who
+      // held it could log scrap recovery against their own slip, so the key is
+      // omitted from their payload entirely rather than sent as null.
+      const { refinerToken, ...slipFields } = s;
       return {
-        ...s,
+        ...slipFields,
+        ...(isKarigar ? {} : { refinerToken }),
         karigarName: s.karigar.name,
         karigarPhone: s.karigar.phone,
         payment: s.payment
