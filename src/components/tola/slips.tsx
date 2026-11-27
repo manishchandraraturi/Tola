@@ -113,6 +113,20 @@ export function CustomerLinkBox({ slip, onRefresh }: { slip: SlipRow; onRefresh:
   const [phone, setPhone] = React.useState(slip.customerPhone ?? "");
   const [busy, setBusy] = React.useState(false);
 
+  // P1-06b: the refiner link is a separate token from the customer link, so it
+  // can be sent to the refiner without handing over the customer's page.
+  function copyRefinerLink() {
+    if (!slip.refinerToken) {
+      toast({ title: "No refiner token (old slip)" });
+      return;
+    }
+    const url = `${window.location.origin}/refiner/${slip.refinerToken}`;
+    navigator.clipboard
+      .writeText(url)
+      .then(() => toast({ title: "Refiner link copied!" }))
+      .catch(() => toast({ title: "Could not copy", description: url, variant: "destructive" }));
+  }
+
   async function save() {
     setBusy(true);
     try {
@@ -185,6 +199,9 @@ export function CustomerLinkBox({ slip, onRefresh }: { slip: SlipRow; onRefresh:
             Link not generated yet — reload the dashboard.
           </span>
         )}
+        <SketchButton tone="paper" className="px-3 py-1.5 text-sm" onClick={copyRefinerLink}>
+          Copy Refiner Link
+        </SketchButton>
       </div>
       {slip.publicToken && (
         <p className="mt-2 truncate font-mono text-xs text-ink-soft">

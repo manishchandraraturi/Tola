@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireJeweller } from "@/lib/auth";
@@ -112,6 +113,9 @@ export async function POST(req: NextRequest) {
         customerName,
         customerPhone,
         publicToken: newPublicToken(),
+        // P1-06b: the refiner link gets its own token, so the customer's
+        // status link can never be used to log scrap recovery.
+        refinerToken: randomUUID(),
       },
     });
 

@@ -65,6 +65,7 @@ export type SlipRow = {
   customerName: string | null;
   customerPhone: string | null;
   publicToken: string | null;
+  refinerToken?: string | null;
   karigarId: string;
   karigarName: string;
   karigarPhone: string;
