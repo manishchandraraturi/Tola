@@ -7,6 +7,9 @@ export type KarigarRow = {
   speciality: string;
   city: string;
   upiId: string | null;
+  // P1-08: the state payload is an explicit safe projection, so this is all a
+  // karigar row carries — no pin hash, salt, lock state or passport token.
+  passportEnabled: boolean;
   goldBalance: number;
   openSlips: number;
 };

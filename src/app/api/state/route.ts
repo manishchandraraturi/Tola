@@ -148,8 +148,18 @@ export async function GET(req: Request) {
       avgPct: b.avgPct,
       source: b.source,
     })),
+    // P1-08: an explicit projection, never a spread. The karigar row also holds
+    // pinHash, pinSalt, failedAttempts, lockedUntil and passportToken; none of
+    // those may leave the server. The passport link is handed out only by the
+    // toggle endpoint, on the karigar's own consent.
     karigars: karigars.map((k) => ({
-      ...k,
+      id: k.id,
+      name: k.name,
+      phone: k.phone,
+      city: k.city,
+      speciality: k.speciality,
+      upiId: k.upiId,
+      passportEnabled: k.passportEnabled,
       goldBalance: Math.round((balances.get(k.id) ?? 0) * 100) / 100,
       openSlips: openByKarigar.get(k.id) ?? 0,
     })),
