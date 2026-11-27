@@ -11,8 +11,10 @@ function bad(message: string, status = 400) {
   );
 }
 
-// Public endpoint used by the refiner link. A valid slip token is the only
-// authorisation; it can only add a scrap recovery to that one slip.
+// Public endpoint used by the refiner link. A valid refiner token is the only
+// authorisation; it can only add a scrap recovery to that one slip. The token
+// is separate from the customer's publicToken, so the status link cannot be
+// replayed here to log scrap.
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const token = typeof body?.token === "string" ? body.token : "";
@@ -24,7 +26,7 @@ export async function POST(req: NextRequest) {
   }
 
   const slip = await db.slip.findUnique({
-    where: { publicToken: token },
+    where: { refinerToken: token },
     select: { id: true, number: true, publicTokenRevokedAt: true },
   });
   if (!slip || slip.publicTokenRevokedAt) {

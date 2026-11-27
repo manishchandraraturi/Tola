@@ -5,8 +5,10 @@ import { RefinerForm } from "./refiner-form";
 
 export const dynamic = "force-dynamic";
 
-// Public page — no login. The token is the whole authorisation: it belongs to
-// one slip, and it only lets the refiner log recovered scrap against that slip.
+// Public page — no login. The refiner token is the whole authorisation: it
+// belongs to one slip and it only lets the refiner log recovered scrap against
+// that slip. It is a different token from the customer's status link, so a
+// customer cannot use their link here.
 export default async function RefinerPage({
   params,
 }: {
@@ -16,7 +18,7 @@ export default async function RefinerPage({
   if (!token || token.length > 128) notFound();
 
   const slip = await db.slip.findUnique({
-    where: { publicToken: token },
+    where: { refinerToken: token },
     select: {
       id: true,
       number: true,

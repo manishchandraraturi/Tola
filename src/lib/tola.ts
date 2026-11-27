@@ -687,7 +687,7 @@ export async function reseed(client?: typeof db) {
       settledAt: day(Y, 11, 1, 15), payDueAt: day(Y, 11, 2, 15),
       makingCharges: makingCharges(12.2), paidAt: day(Y, 11, 2, 15),
       customerName: "Ananya Rao", customerPhone: "+91 90080 22114",
-      publicToken: newPublicToken(),
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
       createdAt: day(Y, 10, 20),
     },
   });
@@ -702,7 +702,7 @@ export async function reseed(client?: typeof db) {
       settledAt: day(Y, 11, 3, 16, 30), payDueAt: day(Y, 11, 4, 16, 30),
       makingCharges: makingCharges(8.6), paidAt: day(Y, 11, 5, 17),
       customerName: "Kavya Shetty", customerPhone: "+91 90080 44207",
-      publicToken: newPublicToken(),
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
       createdAt: day(Y, 10, 24),
     },
   });
@@ -712,7 +712,7 @@ export async function reseed(client?: typeof db) {
       job: "Anklets (1 pair)", dueDate: day(Y, 11, 18), wastageAgreedPct: 3,
       status: "WORKING", makingCharges: makingCharges(18.75),
       customerName: "Deepa Menon", customerPhone: "+91 90080 55732",
-      publicToken: newPublicToken(),
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
       createdAt: day(Y, 11, 3),
     },
   });
@@ -722,7 +722,7 @@ export async function reseed(client?: typeof db) {
       job: "Necklace set", isWedding: true, dueDate: day(Y, 11, 12), wastageAgreedPct: 3,
       status: "ISSUED", makingCharges: makingCharges(25.4),
       customerName: "Priya & Arjun", customerPhone: "+91 90080 66845",
-      publicToken: newPublicToken(),
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
       createdAt: day(Y, 11, 10, 9),
     },
   });
@@ -734,7 +734,7 @@ export async function reseed(client?: typeof db) {
       wastageActualPct: computeWastage(14.0, 13.35, 0.15),
       makingCharges: makingCharges(14.0),
       customerName: "Lakshmi Iyer", customerPhone: "+91 90080 77903",
-      publicToken: newPublicToken(),
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
       createdAt: day(Y, 11, 1),
     },
   });

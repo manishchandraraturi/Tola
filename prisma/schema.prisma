@@ -63,6 +63,9 @@ model Slip {
   customerPhone         String?
   publicToken           String?        @unique
   publicTokenRevokedAt  DateTime?
+  // P1-06: the refiner link has its own token, so a customer holding the status
+  // link can never log scrap recovery against the slip.
+  refinerToken          String?        @unique
   createdAt             DateTime       @default(now())
   updatedAt             DateTime       @updatedAt
   karigarId             String
