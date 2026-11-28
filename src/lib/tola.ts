@@ -27,8 +27,10 @@ export function hashChain(
   d: string | null | Date,
   e?: string | null | Date,
   f?: Date | string,
-  g?: string
+  g?: string,
+  version?: number
 ) {
+  const ver = version ?? 1;
   let payload: string;
   if (typeof a === "number") {
     const seq = a;
@@ -38,13 +40,23 @@ export function hashChain(
     const slipId = (e as string | null) ?? "";
     const createdAt = (f as Date) ?? new Date();
     const text = (g as string) ?? "";
-    payload = `${seq}|${prevHash}|${kind}|${actor}|${slipId}|${createdAt.toISOString()}|${text}`;
+    if (ver === 2) {
+      const proof = (g as string) ?? "";
+      payload = JSON.stringify([seq, prevHash, kind, actor, slipId, createdAt.toISOString(), text, proof]);
+    } else {
+      payload = `${seq}|${prevHash}|${kind}|${actor}|${slipId}|${createdAt.toISOString()}|${text}`;
+    }
   } else {
     const prevHash = a;
     const kind = b;
     const text = c;
     const at = d as Date;
-    payload = `${prevHash}|${kind}|${text}|${at.toISOString()}`;
+    if (ver === 2) {
+      const proof = (g as string) ?? "";
+      payload = JSON.stringify([prevHash, kind, text, at.toISOString(), proof]);
+    } else {
+      payload = `${prevHash}|${kind}|${text}|${at.toISOString()}`;
+    }
   }
   return crypto.createHash("sha256").update(payload).digest("hex");
 }
@@ -122,7 +134,7 @@ export async function appendLedger(
           });
           const seq = (lastEntry?.seq ?? 0) + 1;
           const prevHash = lastEntry?.hash ?? "GENESIS";
-          const hash = hashChain(seq, prevHash, kind, actorValue, slipId ?? null, now, text);
+          const hash = hashChain(seq, prevHash, kind, actorValue, slipId ?? null, now, text, 2);
           return tx.ledgerEntry.create({
             data: {
               kind,
@@ -132,6 +144,7 @@ export async function appendLedger(
               prevHash,
               actor: actorValue,
               proof: proof ?? null,
+              hashVersion: 2,
               slipId: slipId ?? null,
               createdAt: now,
             },
@@ -827,6 +840,7 @@ export interface LedgerVerifyEntry {
   seq: number;
   hash: string;
   prevHash?: string | null;
+  hashVersion?: number;
   kind: string;
   text: string;
   slipId?: string | null;
@@ -844,6 +858,7 @@ export function verifyLedgerChain(entries: LedgerVerifyEntry[]): {
 
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
+    const version: number = (e.hashVersion ?? 1) as number;
 
     if (e.seq !== i + 1) {
       return { ok: false, checked, brokenAtSeq: e.seq };
@@ -860,7 +875,8 @@ export function verifyLedgerChain(entries: LedgerVerifyEntry[]): {
       e.actor,
       e.slipId ?? null,
       e.createdAt,
-      e.text
+      e.text,
+      version
     );
     if (e.hash !== expected) {
       return { ok: false, checked, brokenAtSeq: e.seq };

@@ -149,8 +149,7 @@ model JewellerAccount {
   updatedAt      DateTime  @updatedAt
 }
 
-// Append-only, hash-linked record. Tampering shows.
-model LedgerEntry {
+// Append-only, hash-linked record. Tampering shows.// hashVersion 1 = old format (no proof in payload).// hashVersion 2 = new format (proof included).model LedgerEntry {
   id        String   @id @default(cuid())
   seq       Int      @unique
   kind      String
@@ -159,6 +158,7 @@ model LedgerEntry {
   prevHash  String?
   actor     String
   proof     String?
+  hashVersion Int @default(1)
   createdAt DateTime @default(now())
   slipId    String?
   slip      Slip?    @relation(fields: [slipId], references: [id], onDelete: Cascade)

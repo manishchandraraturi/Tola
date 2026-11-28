@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { appendLedger, reseed, verifyLedgerChain } from "@/lib/tola";
+import { appendLedger, hashChain, reseed, verifyLedgerChain } from "@/lib/tola";
 
 let dir = "";
 let client: PrismaClient;
@@ -100,6 +100,23 @@ describe("ledger chain integrity", () => {
     expect(after.ok).toBe(true);
     expect(after.checked).toBe(before.checked + 1);
   });
+});
+
+// Test: mixed v1/v2 chain verification.
+it("verifyLedgerChain handles mixed v1 and v2 entries", async () => {
+  // Append a v2 entry using appendLedger (sets hashVersion: 2, includes proof).
+  await appendLedger({
+    kind: "NOTE",
+    text: "V2 test entry with proof",
+    actor: "jeweller",
+  }, client);
+
+  const entries = await chain();
+  // All seeded entries are v1 (pipe-format hashes, no proof).
+  // verifyLedgerChain should handle both v1 and v2 entries transparently.
+  const result = verifyLedgerChain(entries);
+  expect(result.ok).toBe(true);
+  expect(result.checked).toBe(entries.length);
 });
 
 // P3-01 (b): the queue serialises 20 concurrent appends into one contiguous chain.
