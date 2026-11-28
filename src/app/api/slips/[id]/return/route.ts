@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getActor } from "@/lib/auth";
 import { appendLedger, computeWastage, fairVerdict, ensureBenchmarks } from "@/lib/tola";
+import { ReturnSlipSchema } from "@/lib/validators";
 
 export const dynamic = "force-dynamic";
 
@@ -23,10 +24,18 @@ export async function POST(
     );
   }
 
+  // Validate before reading the slip or writing anything.
+  const parsed = ReturnSlipSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid input", details: parsed.error.format() },
+      { status: 400 }
+    );
+  }
+
   const { id } = await params;
-  const body = await req.json();
-  const piece = Number(body.pieceWeightGrams);
-  const scrap = Number(body.scrapWeightGrams);
+  const piece = parsed.data.pieceWeightGrams;
+  const scrap = parsed.data.scrapWeightGrams;
 
   const slip = await db.slip.findUnique({ where: { id }, include: { karigar: true } });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });

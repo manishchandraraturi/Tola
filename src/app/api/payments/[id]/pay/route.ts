@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireJeweller } from "@/lib/auth";
 import { recordUpiPayment } from "@/lib/tola";
+import { PayPaymentSchema } from "@/lib/validators";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +19,18 @@ export async function POST(
   const actor = await requireJeweller(req);
   if (actor instanceof NextResponse) return actor;
 
-  const body = await req.json().catch(() => ({}));
+  // Validate before recording anything.
+  const parsed = PayPaymentSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid input", details: parsed.error.format() },
+      { status: 400 }
+    );
+  }
 
   const result = await recordUpiPayment(db, {
     paymentId: id,
-    upiRef: String(body.upiRef ?? ""),
+    upiRef: parsed.data.upiRef,
   });
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status ?? 400 });

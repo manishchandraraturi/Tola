@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireJeweller } from "@/lib/auth";
 import { appendLedger, makingCharges, newPublicToken } from "@/lib/tola";
 import { normaliseSlipPhoto } from "@/lib/scale-photo";
+import { CreateSlipSchema } from "@/lib/validators";
 import {
   IDEMPOTENCY_HEADER,
   beginIdempotency,
@@ -19,6 +20,16 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const actor = await requireJeweller(req);
   if (actor instanceof NextResponse) return actor;
+
+  // Validate the body before anything is written, including the idempotency claim.
+  const body = await req.json().catch(() => null);
+  const parsed = CreateSlipSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid input", details: parsed.error.format() },
+      { status: 400 }
+    );
+  }
 
   const idem = await beginIdempotency(req);
 
@@ -54,7 +65,6 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
     const karigarId = String(body.karigarId ?? "");
     const weightGrams = Number(body.weightGrams);
     const purity = String(body.purity ?? "22K");

@@ -193,6 +193,43 @@ describe("P1-07 refiner token visibility", () => {
   });
 });
 
+// P4-05: a valid session is not enough either — malformed bodies are refused
+// with 400 and details before any database write.
+describe("P4-05 input validation", () => {
+  it("refuses a negative weight on POST /api/slips (400)", async () => {
+    const before = await db.slip.count();
+    const res = await createSlip(
+      new NextRequest("http://localhost/api/slips", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: jewellerCookie() },
+        body: JSON.stringify({ weightGrams: -5 }),
+      })
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error?: string; details?: unknown };
+    expect(body.error).toBe("Invalid input");
+    expect(body.details).toBeTruthy();
+
+    // Nothing was written.
+    expect(await db.slip.count()).toBe(before);
+  });
+
+  it("refuses a malformed UPI reference on the pay route (400)", async () => {
+    const res = await recordPayment(
+      new NextRequest("http://localhost/api/payments/unknown/pay", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: jewellerCookie() },
+        body: JSON.stringify({ upiRef: "123" }),
+      }),
+      routeParams("unknown")
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error?: string; details?: unknown };
+    expect(body.error).toBe("Invalid input");
+    expect(body.details).toBeTruthy();
+  });
+});
+
 // P2-04: the Message Log is readable by the jeweller. A plaintext code in it
 // would hand one party the other's OTP, so outside demo mode the digits are
 // masked; the DEMO SMS inbox keeps them for the judges.
