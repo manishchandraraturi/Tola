@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireSession } from "@/lib/auth";
 import { appendLedger } from "@/lib/tola";
+import { consumeOtpChallenge } from "@/lib/otp";
 
 export const dynamic = "force-dynamic";
 
@@ -36,12 +37,36 @@ export async function POST(
       { status: 400 }
     );
 
+  // Read OTP challenge request body
+  const { challengeId, code } = body;
+  if (!challengeId || !code) {
+    return NextResponse.json({ error: "OTP required" }, { status: 400 });
+  }
+
+  // Verify OTP before any DB mutation
+  let proof: string;
+  try {
+    const result = await consumeOtpChallenge({
+      challengeId,
+      code,
+      actor: side,
+      purpose: "resolve-dispute",
+      targetId: id,
+    });
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+    proof = result.proof;
+  } catch (err) {
+    return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+  }
+
   const who = side === "jeweller" ? "Jeweller" : slip.karigar.name;
 
   // ---- resolve an open dispute ----
   if (resolve) {
     if (!slip.disputed)
-      return NextResponse.json({ error: "There is no open dispute on this slip." }, { status: 400 });
+      return NextResponse.json({ error: "There is no open dispute on this slit." }, { status: 400 });
     const updated = await db.slip.update({
       where: { id },
       data: { disputed: false },

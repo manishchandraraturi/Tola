@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireSession } from "@/lib/auth";
-import { appendLedger, makingCharges, paymentDueAt, buildUpiLink } from "@/lib/tola";
+import {
+  appendLedger,
+  paymentDueAt,
+  makingCharges,
+  buildUpiLink,
+} from "@/lib/tola";
+import { consumeOtpChallenge } from "@/lib/otp";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +48,31 @@ export async function POST(
       { status: 409 }
     );
 
+  // Read OTP challenge request body
+  const body = await req.json().catch(() => ({}));
+  const { challengeId, code } = body;
+  if (!challengeId || !code) {
+    return NextResponse.json({ error: "OTP required" }, { status: 400 });
+  }
+
+  // Verify OTP before any DB mutation
+  let proof: string;
+  try {
+    const result = await consumeOtpChallenge({
+      challengeId,
+      code,
+      actor: side === "jeweller" ? "jeweller" : `karigar:${actor.karigarId}`,
+      purpose: "approve",
+      targetId: id,
+    });
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+    proof = result.proof;
+  } catch (err) {
+    return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+  }
+
   const now = new Date();
   const data =
     side === "jeweller"
@@ -64,7 +95,7 @@ export async function POST(
       kind: "APPROVE",
       text: `${side === "jeweller" ? "Jeweller" : slip.karigar.name} approved slip #${slip.number}.`,
       actor: side === "jeweller" ? "jeweller" : `karigar:${slip.karigarId}`,
-      slipId: slip.id,
+      proof,
     },
     db
   );

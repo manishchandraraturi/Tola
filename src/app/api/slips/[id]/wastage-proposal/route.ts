@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireSession } from "@/lib/auth";
-import { submitWastageProposal, respondWastageProposal } from "@/lib/tola";
+import {
+  submitWastageProposal,
+  respondWastageProposal,
+} from "@/lib/tola";
+import { consumeOtpChallenge } from "@/lib/otp";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +22,35 @@ export async function POST(
   const actor = await requireSession(req);
   if (actor instanceof NextResponse) return actor;
 
-  const body = await req.json().catch(() => ({}));
+  const body = await req.json().catch(() => ({ }));
 
   const action =
     String(body.action ?? "") ||
     (body.accept === true ? "accept" : body.accept === false ? "decline" : "propose");
+
+  // Read OTP challenge request body
+  const { challengeId, code } = body;
+  if (!challengeId || !code) {
+    return NextResponse.json({ error: "OTP required" }, { status: 400 });
+  }
+
+  // Verify OTP before any DB mutation
+  let proof: string;
+  try {
+    const result = await consumeOtpChallenge({
+      challengeId,
+      code,
+      actor: actor.role,
+      purpose: "approve",
+      targetId: id,
+    });
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+    proof = result.proof;
+  } catch (err) {
+    return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+  }
 
   if (action === "propose") {
     // Only the karigar on the slip can counter-propose, and only for himself.
