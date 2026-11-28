@@ -19,7 +19,13 @@ import {
   type StateResponse,
   type SlipRow,
 } from "./types";
-import { DisputeBox, WastageProposalBox, PaymentPanel, PaymentClockChip } from "./slips";
+import {
+  DisputeBox,
+  WastageProposalBox,
+  PaymentPanel,
+  PaymentClockChip,
+  useOtpAction,
+} from "./slips";
 import { useToast } from "@/hooks/use-toast";
 import { OfflineBanner } from "./offline-banner";
 import { LanguageSwitcher, useTranslation } from "./language-switcher";
@@ -70,16 +76,6 @@ export default function KarigarView({
       state.benchmarks.find((b) => mySlips.some((s) => s.job.toLowerCase().includes(b.keyword))) ?? null;
     return { avg, n: vals.length, bench };
   })();
-
-  async function act(fn: () => Promise<unknown>, done: string) {
-    try {
-      await fn();
-      toast({ title: done, description: "Both sides see the same entry now." });
-      onRefresh();
-    } catch (e) {
-      toast({ title: "Could not do that", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
-    }
-  }
 
   // P14 / P1-05: the public passport is opt-in. The button asks the server to
   // flip this karigar's consent; the token comes back from the server, so the
@@ -192,7 +188,7 @@ export default function KarigarView({
                   <p className="font-hand text-sm text-ink-soft">No slips yet.</p>
                 )}
                 {mySlips.map((s) => (
-                  <MySlipRow key={s.id} slip={s} me={me?.name ?? "Karigar"} onAct={act} onRefresh={onRefresh} />
+                  <MySlipRow key={s.id} slip={s} me={me?.name ?? "Karigar"} onRefresh={onRefresh} />
                 ))}
               </div>
 
@@ -452,14 +448,13 @@ function WhatsAppChat({
 function MySlipRow({
   slip,
   me,
-  onAct,
   onRefresh,
 }: {
   slip: SlipRow;
   me: string;
-  onAct: (fn: () => Promise<unknown>, done: string) => void;
   onRefresh: () => void;
 }) {
+  const { request, dialog, busy } = useOtpAction(onRefresh);
   const due = new Date(slip.dueDate);
   return (
     <div className="border-[2.5px] border-ink bg-white px-3 py-2.5 sketch-b">
@@ -499,11 +494,22 @@ function MySlipRow({
             label={`Tap: it's me, ${me.split(" ")[0]}`}
             checked={false}
             who="karigar"
-            disabled={slip.wastageProposalStatus === "PENDING"}
-            onTap={() => onAct(() => post(`/api/slips/${slip.id}/confirm`), "Confirmed — the gold shows in my account")}
+            disabled={slip.wastageProposalStatus === "PENDING" || busy}
+            onTap={() =>
+              request({
+                purpose: "confirm",
+                targetId: slip.id,
+                title: `Sign the confirm for slip #${slip.number}`,
+                success: "Confirmed — the gold shows in my account",
+                run: ({ challengeId, otp }) =>
+                  post(`/api/slips/${slip.id}/confirm`, { challengeId, code: otp }),
+              })
+            }
           />
         </div>
       )}
+
+      {dialog}
 
       {slip.status === "ISSUED" && (
         <WastageProposalBox slip={slip} side="karigar" onRefresh={onRefresh} compact />
@@ -517,15 +523,20 @@ function MySlipRow({
               label="My approval"
               checked={slip.karigarApproved}
               who="karigar"
-              disabled={slip.disputed}
+              disabled={slip.disputed || busy}
               onTap={() =>
-                onAct(
-                  () => post(`/api/slips/${slip.id}/approve`, { side: "karigar" }),
-                  "Approved — waiting for the jeweller's tap, then UPI pays me"
-                )
+                request({
+                  purpose: "approve",
+                  targetId: slip.id,
+                  title: `Sign my approval for slip #${slip.number}`,
+                  success: "Approved — waiting for the jeweller's tap, then UPI pays me",
+                  run: ({ challengeId, otp }) =>
+                    post(`/api/slips/${slip.id}/approve`, { challengeId, code: otp }),
+                })
               }
             />
           </div>
+          {dialog}
           {slip.disputed && (
             <p className="font-hand text-xs font-bold text-marker-red">
               My approval tap is locked while the dispute is open.

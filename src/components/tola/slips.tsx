@@ -18,6 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { VoiceScribeCard, type VoiceDraft } from "./voice-scribe";
 import { ScalePhotoCard, type ScalePhotoDraft } from "./scale-photo";
 import { submitOrQueue } from "@/lib/offline";
+import { OtpDialog } from "./otp-dialog";
 
 async function post(url: string, body?: unknown) {
   const res = await fetch(url, {
@@ -39,6 +40,132 @@ async function patch(url: string, body: unknown) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? "Something went wrong");
   return data;
+}
+
+/* ================= OTP signature gate ================= */
+
+// Every state-changing slip action carries an OTP signature in the ledger. The
+// server issues the challenge, the dialog collects the 6 digits, and only then
+// does the action POST — so a tap without a code changes nothing.
+export type OtpPurpose = "issue" | "confirm" | "return" | "approve" | "resolve-dispute";
+
+type OtpTask = {
+  purpose: OtpPurpose;
+  targetId?: string;
+  title?: string;
+  success: string;
+  run: (auth: { challengeId: string; otp: string }) => Promise<unknown>;
+};
+
+/** Asks the server for an OTP challenge, then opens the shared OtpDialog. */
+export function useOtpAction(onDone: () => void) {
+  const { toast } = useToast();
+  const [task, setTask] = React.useState<OtpTask | null>(null);
+  const [challengeId, setChallengeId] = React.useState<string | null>(null);
+  const [demoCode, setDemoCode] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
+  const [busy, setBusy] = React.useState(false);
+
+  async function request(next: OtpTask) {
+    setBusy(true);
+    setError(null);
+    setDemoCode(null);
+    try {
+      const r = await post("/api/otp/request", {
+        purpose: next.purpose,
+        targetId: next.targetId,
+      });
+      const id = String(r.challengeId ?? "");
+      if (!id) throw new Error("The OTP challenge did not come back. Try again.");
+      // OtpDialog reads the challenge id from localStorage.
+      try {
+        localStorage.setItem("tota_otp_challenge_id", id);
+      } catch {
+        /* storage blocked — the dialog will say so */
+      }
+      setChallengeId(id);
+      setTask(next);
+      setAttempt((n) => n + 1);
+      toast({
+        title: "OTP sent",
+        description: "Enter the 6-digit code from the DEMO SMS inbox to sign this step.",
+      });
+      if (process.env.NEXT_PUBLIC_DEMO === "1") {
+        // Demo build: show the code beside the dialog so the flow is testable.
+        try {
+          const inbox = await fetch("/api/notifications").then((res) => res.json());
+          const latest = Array.isArray(inbox?.entries) ? inbox.entries[0] : null;
+          setDemoCode(String(latest?.text ?? "").match(/\d{6}/)?.[0] ?? null);
+        } catch {
+          /* the DEMO SMS inbox link inside the dialog still works */
+        }
+      }
+    } catch (e) {
+      toast({
+        title: "Could not send the OTP",
+        description: e instanceof Error ? e.message : "Try again",
+        variant: "destructive",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verify(auth: { challengeId: string; otp: string }) {
+    if (!task) return;
+    setBusy(true);
+    try {
+      await task.run(auth);
+      toast({
+        title: task.success,
+        description: "The ledger got a new entry. Both sides see it.",
+      });
+      setTask(null);
+      setChallengeId(null);
+      setDemoCode(null);
+      setError(null);
+      onDone();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Try again";
+      setError(message);
+      // Keep the same challenge open so the code can simply be re-entered.
+      setAttempt((n) => n + 1);
+      toast({ title: "Signature not accepted", description: message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function close() {
+    setTask(null);
+    setChallengeId(null);
+    setDemoCode(null);
+    setError(null);
+  }
+
+  const dialog =
+    task && challengeId ? (
+      <div className="mt-3 space-y-2">
+        {error && <p className="font-hand text-sm font-bold text-marker-red">{error}</p>}
+        {demoCode && (
+          <p className="font-hand text-sm text-ink-soft">
+            Demo OTP: <b className="text-ink">{demoCode}</b>
+          </p>
+        )}
+        <OtpDialog
+          key={`${challengeId}:${attempt}`}
+          open
+          purpose={task.purpose}
+          targetId={task.targetId}
+          title={task.title}
+          onClose={close}
+          onVerified={verify}
+        />
+      </div>
+    ) : null;
+
+  return { request, dialog, busy };
 }
 
 /* ================= P8: customer status link ================= */
@@ -333,34 +460,38 @@ export function DisputeBox({
   onRefresh: () => void;
   compact?: boolean;
 }) {
-  const { toast } = useToast();
   const [note, setNote] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
+  const { request, dialog, busy } = useOtpAction(onRefresh);
 
   const iOpened = slip.disputeOpenedBy === side;
 
   async function act(action: "open" | "note" | "resolve" | "withdraw") {
-    setBusy(true);
-    try {
-      await post(`/api/slips/${slip.id}/dispute`, { side, note, action });
-      toast({
-        title:
-          action === "withdraw"
-            ? "Dispute withdrawn — settlement can go ahead"
-            : action === "resolve"
-              ? "You agreed — dispute resolved"
-              : action === "note"
-                ? "Your side joined the dispute record"
-                : "Dispute flagged — settlement is blocked",
-        description: "The ledger got a new entry. Both sides see it.",
-      });
-      setNote("");
-      onRefresh();
-    } catch (e) {
-      toast({ title: "Could not do that", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
-    } finally {
-      setBusy(false);
-    }
+    await request({
+      purpose: "resolve-dispute",
+      targetId: slip.id,
+      title:
+        action === "resolve"
+          ? `Sign the resolution for slip #${slip.number}`
+          : `Sign the dispute step for slip #${slip.number}`,
+      success:
+        action === "withdraw"
+          ? "Dispute withdrawn — settlement can go ahead"
+          : action === "resolve"
+            ? "You agreed — dispute resolved"
+            : action === "note"
+              ? "Your side joined the dispute record"
+              : "Dispute flagged — settlement is blocked",
+      run: async ({ challengeId, otp }) => {
+        await post(`/api/slips/${slip.id}/dispute`, {
+          side,
+          note,
+          action,
+          challengeId,
+          code: otp,
+        });
+        setNote("");
+      },
+    });
   }
 
   const inputCls = compact
@@ -383,6 +514,7 @@ export function DisputeBox({
         <SketchButton tone="salmon" className="mt-2 !py-1 text-sm" disabled={busy} onClick={() => act("open")}>
           Flag a dispute
         </SketchButton>
+        {dialog}
       </div>
     );
   }
@@ -422,6 +554,7 @@ export function DisputeBox({
           ? "You opened this dispute. Only the other side can agree to close it, or you can withdraw it."
           : "The other side opened this dispute. Your agreement (or their withdrawal) is needed to close it."}
       </p>
+      {dialog}
     </SketchBox>
   );
 }
@@ -442,10 +575,9 @@ export function WastageProposalBox({
   onRefresh: () => void;
   compact?: boolean;
 }) {
-  const { toast } = useToast();
   const [pct, setPct] = React.useState("");
   const [note, setNote] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
+  const { request, dialog, busy } = useOtpAction(onRefresh);
   const pending = slip.wastageProposalStatus === "PENDING";
 
   const inputCls = compact
@@ -453,18 +585,21 @@ export function WastageProposalBox({
     : "border-[2.5px] border-ink-soft bg-white px-3 py-2 font-hand text-base text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]";
 
   async function run(body: Record<string, unknown>, done: string) {
-    setBusy(true);
-    try {
-      await post(`/api/slips/${slip.id}/wastage-proposal`, body);
-      toast({ title: done, description: "Both sides see the same entry now." });
-      setPct("");
-      setNote("");
-      onRefresh();
-    } catch (e) {
-      toast({ title: "Could not do that", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
-    } finally {
-      setBusy(false);
-    }
+    await request({
+      purpose: "approve",
+      targetId: slip.id,
+      title: `Sign the wastage step for slip #${slip.number}`,
+      success: done,
+      run: async ({ challengeId, otp }) => {
+        await post(`/api/slips/${slip.id}/wastage-proposal`, {
+          ...body,
+          challengeId,
+          code: otp,
+        });
+        setPct("");
+        setNote("");
+      },
+    });
   }
 
   if (side === "karigar") {
@@ -515,6 +650,7 @@ export function WastageProposalBox({
             Last proposal {slip.wastageProposalStatus.toLowerCase()}.
           </p>
         )}
+        {dialog}
       </div>
     );
   }
@@ -546,6 +682,7 @@ export function WastageProposalBox({
           Decline
         </SketchButton>
       </div>
+      {dialog}
     </SketchBox>
   );
 }
@@ -812,6 +949,7 @@ export function PaymentPanel({
 export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () => void }) {
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
+  const { request: requestOtp, dialog: otpDialog, busy: otpBusy } = useOtpAction(onRefresh);
   const [piece, setPiece] = React.useState("");
   const [scrap, setScrap] = React.useState("");
   const [statement, setStatement] = React.useState<null | {
@@ -1012,30 +1150,49 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                 label="Jeweller"
                 checked={slip.jewellerApproved}
                 who="jeweller"
-                disabled={slip.disputed}
+                disabled={slip.disputed || otpBusy}
                 onTap={() =>
-                  run(async () => {
-                    const r = await post(`/api/slips/${slip.id}/approve`, { side: "jeweller" });
-                    if (r.settled) toast({ title: "Both approved — payment clock started." });
-                  }, "Jeweller approved")
+                  requestOtp({
+                    purpose: "approve",
+                    targetId: slip.id,
+                    title: `Sign the jeweller's approval for slip #${slip.number}`,
+                    success: "Jeweller approved",
+                    run: async ({ challengeId, otp }) => {
+                      const r = await post(`/api/slips/${slip.id}/approve`, {
+                        challengeId,
+                        code: otp,
+                      });
+                      if (r.settled) toast({ title: "Both approved — payment clock started." });
+                    },
+                  })
                 }
               />
               <TapChip
                 label={slip.karigarName}
                 checked={slip.karigarApproved}
                 who="karigar"
-                disabled={slip.disputed}
+                disabled={slip.disputed || otpBusy}
                 onTap={() =>
-                  run(async () => {
-                    const r = await post(`/api/slips/${slip.id}/approve`, { side: "karigar" });
-                    if (r.settled) toast({ title: "Both approved — payment clock started." });
-                  }, `${slip.karigarName} approved`)
+                  requestOtp({
+                    purpose: "approve",
+                    targetId: slip.id,
+                    title: `Sign the karigar's approval for slip #${slip.number}`,
+                    success: `${slip.karigarName} approved`,
+                    run: async ({ challengeId, otp }) => {
+                      const r = await post(`/api/slips/${slip.id}/approve`, {
+                        challengeId,
+                        code: otp,
+                      });
+                      if (r.settled) toast({ title: "Both approved — payment clock started." });
+                    },
+                  })
                 }
               />
               <span className="font-hand text-sm text-ink-soft">
                 (tap either side here to see both approvals — on two real phones they are two people)
               </span>
             </div>
+            {otpDialog}
 
             <div className="mt-4">
               {statement ? (
