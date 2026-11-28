@@ -13,8 +13,13 @@ export function computeWastage(issued: number, piece: number, scrap: number) {
   return Math.round((lost / issued) * 10000) / 100; // percent, 2 decimals
 }
 
-export function makingCharges(weightGrams: number) {
-  return Math.round((weightGrams * MAKING_CHARGE_PER_GRAM) / 10) * 10;
+// Labour charges come from the rate both sides agreed to on the slip; the
+// demo constant is only the default for slips issued before P5-01.
+export function makingCharges(
+  weightGrams: number,
+  ratePerGram: number = MAKING_CHARGE_PER_GRAM
+): number {
+  return Math.round((weightGrams * ratePerGram) / 10) * 10;
 }
 
 // Hash a ledger link. Supports two call shapes that exist in this codebase:

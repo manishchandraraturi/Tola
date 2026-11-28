@@ -28,6 +28,8 @@ export const CreateSlipSchema = z.object({
     .number()
     .min(0, "Agreed wastage cannot be negative")
     .max(25, "Agreed wastage cannot exceed 25%"),
+  // P5-01: the rate both sides sign off on; 380 is the demo default.
+  labourRatePerGram: z.number().positive().optional().default(380),
   // Optional extras carried by the issue form; kept so the route can still
   // read them from the raw body.
   isWedding: z.boolean().optional(),

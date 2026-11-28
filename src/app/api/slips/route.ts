@@ -67,6 +67,8 @@ export async function POST(req: NextRequest) {
   try {
     const karigarId = String(body.karigarId ?? "");
     const weightGrams = Number(body.weightGrams);
+    // P5-01: the agreed labour rate rides on the slip; the validator defaults it to 380.
+    const labourRatePerGram = parsed.data.labourRatePerGram ?? 380;
     const purity = String(body.purity ?? "22K");
     const job = String(body.job ?? "").trim();
     const isWedding = Boolean(body.isWedding);
@@ -119,7 +121,8 @@ export async function POST(req: NextRequest) {
         status: "ISSUED",
         source,
         photos: photo ? { create: { ...photo, actor: "jeweller" } } : undefined,
-        makingCharges: makingCharges(weightGrams),
+        labourRatePerGram,
+        makingCharges: makingCharges(weightGrams, labourRatePerGram),
         customerName,
         customerPhone,
         publicToken: newPublicToken(),

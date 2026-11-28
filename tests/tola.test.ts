@@ -56,12 +56,20 @@ describe("computeWastage", () => {
 describe("makingCharges", () => {
   it("charges the demo rate per gram, rounded to the nearest 10", () => {
     expect(MAKING_CHARGE_PER_GRAM).toBe(380);
-    expect(makingCharges(12.2)).toBe(4640); // 4636 -> 4640
-    expect(makingCharges(8.6)).toBe(3270); // 3268 -> 3270, matches the seed ledger
+    expect(makingCharges(12.2, 380)).toBe(4640); // 4636 -> 4640
+    expect(makingCharges(8.6, 380)).toBe(3270); // 3268 -> 3270, matches the seed ledger
+    // Seeds issued before P5-01 keep the default rate.
+    expect(makingCharges(12.2)).toBe(4640);
   });
 
   it("handles zero", () => {
-    expect(makingCharges(0)).toBe(0);
+    expect(makingCharges(0, 380)).toBe(0);
+  });
+
+  it("uses the labour rate agreed on the slip", () => {
+    // P5-01: a slip with 10 g at Rs 500/g pays Rs 5,000 in labour.
+    const slip = { weightGrams: 10, labourRatePerGram: 500 };
+    expect(makingCharges(slip.weightGrams, slip.labourRatePerGram)).toBe(5000);
   });
 });
 

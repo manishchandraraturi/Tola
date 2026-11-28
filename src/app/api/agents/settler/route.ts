@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
       { status: 409 }
     );
 
-  const amount = slip.makingCharges ?? makingCharges(slip.weightGrams);
+  const amount = slip.makingCharges ?? makingCharges(slip.weightGrams, slip.labourRatePerGram);
   const wastage = slip.wastageActualPct ?? 0;
   const startedAt = new Date();
 

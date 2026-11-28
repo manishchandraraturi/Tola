@@ -1327,6 +1327,8 @@ export function IssuePanel({
   const [job, setJob] = React.useState("");
   const [wedding, setWedding] = React.useState(false);
   const [wastage, setWastage] = React.useState("3");
+  // P5-01: both sides agree this rate when the slip is issued.
+  const [labourRate, setLabourRate] = React.useState("380");
   const [due, setDue] = React.useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 7);
@@ -1361,10 +1363,11 @@ export function IssuePanel({
   }, [prefill]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  const labourRateNum = parseFloat(labourRate);
   const makingCharges = (() => {
     const w = parseFloat(weight);
-    if (!isFinite(w) || w <= 0) return null;
-    return Math.round((w * 380) / 10) * 10;
+    if (!isFinite(w) || w <= 0 || !isFinite(labourRateNum) || labourRateNum <= 0) return null;
+    return Math.round((w * labourRateNum) / 10) * 10;
   })();
 
   function applyVoice(draft: VoiceDraft) {
@@ -1408,6 +1411,7 @@ export function IssuePanel({
         job,
         isWedding: wedding,
         wastageAgreedPct: parseFloat(wastage),
+        labourRatePerGram: parseFloat(labourRate),
         dueDate: new Date(due + "T09:00:00").toISOString(),
         customerName,
         customerPhone,
@@ -1476,7 +1480,8 @@ export function IssuePanel({
     }
   }
 
-  const canSubmit = karigarId && parseFloat(weight) > 0 && job.trim().length > 2 && due;
+  const canSubmit =
+    karigarId && parseFloat(weight) > 0 && job.trim().length > 2 && due && parseFloat(labourRate) > 0;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
@@ -1541,6 +1546,16 @@ export function IssuePanel({
               className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
             />
           </label>
+          <label className="font-sketch text-sm font-bold text-ink">
+            Labour Rate (₹/gram) — agreed by both sides
+            <input
+              value={labourRate}
+              onChange={(e) => setLabourRate(e.target.value)}
+              inputMode="decimal"
+              placeholder="380"
+              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+            />
+          </label>
           <label className="font-sketch text-sm font-bold text-ink sm:col-span-2">
             Job
             <input
@@ -1597,7 +1612,7 @@ export function IssuePanel({
           </SketchButton>
           {makingCharges !== null && (
             <span className="font-hand text-base text-ink-soft">
-              Making charges at settle: ~{fmtRupees(makingCharges)} (demo rate ₹380/g)
+              Making charges at settle: ~{fmtRupees(makingCharges)} (at ₹{labourRate}/g)
             </span>
           )}
         </div>

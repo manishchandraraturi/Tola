@@ -55,6 +55,8 @@ model Slip {
   jewellerApproved      Boolean        @default(false)
   karigarApproved       Boolean        @default(false)
   makingCharges         Float?
+  // P5-01: the labour rate both sides agree to at issue time, Rs per gram.
+  labourRatePerGram     Float          @default(380)
   paidAt                DateTime?
   payDueAt              DateTime?
   // P8: customer-facing status link. The token is the only thing the public

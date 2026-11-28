@@ -102,7 +102,7 @@ export async function POST(
 
   let upiLink: string | null = null;
   if (bothNow) {
-    const amount = updated.makingCharges ?? makingCharges(updated.weightGrams);
+    const amount = updated.makingCharges ?? makingCharges(updated.weightGrams, updated.labourRatePerGram);
     const payeeVpa = slip.karigar.upiId ?? `${slip.karigar.phone.replace(/\D/g, "")}@upi`;
     upiLink = buildUpiLink({
       payeeVpa,
