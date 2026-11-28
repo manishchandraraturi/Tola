@@ -1707,6 +1707,17 @@ export function approvalToPaid(slips: PaidSlipLike[]): {
   return { avgDays, paid: samples.length, samples };
 }
 
+/** HMAC-SHA256 sign a JSON payload with the given secret. */
+export function signReceipt(payload: object, secret: string): string {
+  return crypto.createHmac("sha256", secret).update(JSON.stringify(payload)).digest("hex");
+}
+
+/** Verify an HMAC-SHA256 signature on a receipt. Returns true if the signature matches. */
+export function verifyReceipt(receipt: object, signature: string, secret: string): boolean {
+  const expected = signReceipt(receipt, secret);
+  return expected === signature;
+}
+
 /** Six month buckets ending with the current month, including quiet months. */
 export function disputeTrend(
   events: DisputeEventLike[],

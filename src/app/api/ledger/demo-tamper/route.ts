@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 //    chain links up again.
 export async function POST(req: NextRequest) {
   if (process.env.NEXT_PUBLIC_DEMO !== "1")
-    return NextResponse.json({ error: "Demo mode disabled" }, { status: 403 });
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const actor = await requireJeweller(req);
   if (actor instanceof NextResponse) return actor;

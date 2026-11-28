@@ -1255,6 +1255,7 @@ function Ledger({ state }: { state: StateResponse }) {
           is the whole point of a record both sides trust.
         </p>
       </SketchBox>
+      <p className="font-hand text-xs text-[var(--red-ink)] mt-1">Demo only. In production, the head hash is anchored outside the server.</p>
       <div className="tola-scroll max-h-[65vh] space-y-2 overflow-y-auto pr-1">
         {state.ledger.map((e, i) => {
           const tone = KIND_TONE[e.kind] ?? KIND_TONE.ISSUE;

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { appendLedger, hashChain, reseed, verifyLedgerChain } from "@/lib/tola";
+import { appendLedger, hashChain, reseed, verifyLedgerChain, signReceipt, verifyReceipt } from "@/lib/tola";
 
 let dir = "";
 let client: PrismaClient;
@@ -146,4 +146,22 @@ describe("P3-01 (b) in-process queue", () => {
     expect(verify.ok).toBe(true);
     expect(verify.checked).toBe(after.length);
   });
+});
+
+// P3-03: test signReceipt and verifyReceipt, then assert tampering breaks verification.
+it("signReceipt and verifyReceipt, tampering breaks verification", () => {
+  const secret = process.env.AUTH_SECRET ?? "tola-dev-secret-change-me";
+
+  // Sign a receipt payload.
+  const payload = { slipNumber: 211, headSeq: 5, headHash: "abc123", issuedAt: new Date().toISOString() };
+  const signature = signReceipt(payload, secret);
+  expect(typeof signature).toBe("string");
+  expect(signature.length).toBe(64); // SHA-256 hex.
+
+  // Verify the same signature.
+  expect(verifyReceipt(payload, signature, secret)).toBe(true);
+
+  // Tamper with one field and verify fails.
+  const tampered = { ...payload, headHash: "zzzzzzzz" };
+  expect(verifyReceipt(tampered, signature, secret)).toBe(false);
 });

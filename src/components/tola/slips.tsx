@@ -957,6 +957,10 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
     upiLink: string;
     clockStartedAt: string;
     waitingFor: string[];
+    receipt?: { slipNumber: number; headSeq: number; headHash: string; issuedAt: string };
+    signature?: string;
+    slipNumber?: number;
+    generatedAt?: string;
   }>(null);
 
   const wastagePreview =
@@ -1211,6 +1215,30 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                     Payment clock started {fmtDateTime(statement.clockStartedAt)} · waiting for:{" "}
                     {statement.waitingFor.length ? statement.waitingFor.join(" + ") : "nobody — both tapped"}
                   </p>
+                  {statement.receipt && statement.signature ? (
+                    <button
+                      className="mt-2 rounded bg-[var(--gold)] px-3 py-1.5 font-hand text-sm text-ink transition-colors hover:bg-[var(--gold-soft)]"
+                      onClick={() => {
+                        const blob = new Blob(
+                          [JSON.stringify({
+                            receipt: statement.receipt,
+                            signature: statement.signature,
+                            slipNumber: statement.slipNumber,
+                            generatedAt: statement.generatedAt,
+                          }, null, 2)],
+                          { type: "application/json" }
+                        );
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `slip-${statement.slipNumber || ""}-receipt.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                    >
+                      Download signed receipt
+                    </button>
+                  ) : null}
                 </div>
               ) : (
                 <SketchButton
