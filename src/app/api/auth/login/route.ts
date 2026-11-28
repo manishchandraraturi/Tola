@@ -54,7 +54,7 @@ export async function POST(req: Request) {
 
     const token = signSession({ role: "jeweller" });
     const res = NextResponse.json({ ok: true, actor: { role: "jeweller", actorString: "jeweller", name: "Sri Lakshmi Jewellers" } });
-    res.cookies.set("tola_session", token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 7 });
+    res.cookies.set("tola_session", token, { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 7 });
     return res;
   } else {
     // role === "karigar"
@@ -100,7 +100,7 @@ export async function POST(req: Request) {
 
     const token = signSession({ role: "karigar", karigarId: karigar.id });
     const res = NextResponse.json({ ok: true, actor: { role: "karigar", karigarId: karigar.id, actorString: `karigar:${karigar.id}`, name: karigar.name } });
-    res.cookies.set("tola_session", token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 7 });
+    res.cookies.set("tola_session", token, { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 7 });
     return res;
   }
 }

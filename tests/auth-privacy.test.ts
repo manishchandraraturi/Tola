@@ -147,6 +147,25 @@ describe("P2 session signing", () => {
     expect(verifySession(`${token}x`)).toBeNull();
     expect(verifySession("not-a-token")).toBeNull();
   });
+
+  it("expired token causes getActor to return null", async () => {
+    const now = Date.now();
+    const token = signSession({ role: "jeweller" });
+
+    // A valid token is accepted before the expiry window closes...
+    const fresh = await getActor(get("http://localhost/api/state", cookieFor(token)));
+    expect(fresh?.role).toBe("jeweller");
+
+    // ...and rejected once 8 days have passed (exp is 7 days).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(now + 8 * 86400000));
+      const expired = await getActor(get("http://localhost/api/state", cookieFor(token)));
+      expect(expired).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("P2 login & lockout", () => {

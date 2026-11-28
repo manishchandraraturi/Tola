@@ -7,6 +7,11 @@ import { Karigar } from "@prisma/client";
 export const AUTH_SECRET = process.env.AUTH_SECRET ?? "tola-dev-secret-change-me";
 export const COOKIE_NAME = "tola_session";
 
+// Strict secret validation in production
+if (process.env.NODE_ENV === "production" && (!process.env.AUTH_SECRET || process.env.AUTH_SECRET === "tola-dev-secret-change-me")) {
+  throw new Error("FATAL: AUTH_SECRET is missing or insecure in production.");
+}
+
 export interface ActorSession {
   role: "jeweller" | "karigar";
   karigarId?: string;
@@ -32,7 +37,10 @@ export function verifyPin(pin: string, pinHash: string, pinSalt: string): boolea
 // Token format: base64url(payload JSON) + "." + base64url(HMAC-SHA256 of that payload).
 // Signing and verification therefore operate on exactly the same bytes.
 export function signSession(payload: { role: "jeweller" | "karigar"; karigarId?: string }): string {
-  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const iat = Math.floor(Date.now() / 1000);
+  const exp = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7; // 7 days
+  const payloadWithTimes = { ...payload, iat, exp };
+  const body = Buffer.from(JSON.stringify(payloadWithTimes), "utf8").toString("base64url");
   const sig = crypto.createHmac("sha256", AUTH_SECRET).update(body).digest("base64url");
   return `${body}.${sig}`;
 }
@@ -50,7 +58,10 @@ export function verifySession(token: string): { role: "jeweller" | "karigar"; ka
     const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     if (parsed?.role !== "jeweller" && parsed?.role !== "karigar") return null;
     if (parsed.role === "karigar" && typeof parsed.karigarId !== "string") return null;
-    return parsed as { role: "jeweller" | "karigar"; karigarId?: string };
+    // Check expiration
+    if (parsed.exp && parsed.exp < Math.floor(Date.now() / 1000)) return null;
+    // Return only the expected shape, stripping internal fields (iat, exp)
+    return { role: parsed.role, karigarId: parsed.karigarId } as const;
   } catch {
     return null;
   }
