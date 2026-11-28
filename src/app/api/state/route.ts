@@ -67,10 +67,20 @@ export async function GET(req: Request) {
     : ledgerAll;
 
   // Recent outbound messages (watcher reminders, OTPs) for the Message Log.
-  const notifications = await db.notificationLog.findMany({
+  const notificationsRaw = await db.notificationLog.findMany({
     orderBy: { createdAt: "desc" },
     take: 20,
   });
+  // P2-04: the DEMO SMS inbox keeps the plaintext code so a judge can finish the
+  // flow on one screen. Outside demo mode the digits are masked before this log
+  // leaves the server — a jeweller must never read a karigar's OTP from here.
+  const demoMode = process.env.NEXT_PUBLIC_DEMO === "1";
+  const notifications = demoMode
+    ? notificationsRaw
+    : notificationsRaw.map((n) => ({
+        ...n,
+        text: n.text.replace(/\b\d{6}\b/g, "***"),
+      }));
 
   // Live gold balance with each karigar: gold on slips not yet returned.
   const balances = new Map<string, number>();

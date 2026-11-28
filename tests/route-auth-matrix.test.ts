@@ -134,6 +134,40 @@ describe("P1-07 role-mismatched callers", () => {
   });
 });
 
+// P2-05: a valid session is not enough any more. Every slip action carries an
+// OTP signature, so an empty body must be refused before anything is written.
+describe("P2-05 OTP enforcement", () => {
+  it("POST /api/slips/[id]/confirm rejects a valid karigar session with no OTP (400)", async () => {
+    const slip = await db.slip.findFirstOrThrow({
+      where: { status: "ISSUED", karigarId: raviId },
+    });
+    const res = await confirmSlip(
+      request("POST", `/api/slips/${slip.id}/confirm`, karigarCookie(raviId)),
+      routeParams(slip.id)
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error?: string };
+    expect(body.error).toBe("OTP required");
+    // Nothing moved: the slip is still waiting for his tap.
+    const after = await db.slip.findUniqueOrThrow({ where: { id: slip.id } });
+    expect(after.status).toBe("ISSUED");
+  });
+
+  it("POST /api/slips/[id]/approve rejects a valid jeweller session with no OTP (400)", async () => {
+    const slip = await db.slip.findFirstOrThrow({ where: { status: "RETURNED", disputed: false } });
+    const res = await approveSlip(
+      request("POST", `/api/slips/${slip.id}/approve`, jewellerCookie()),
+      routeParams(slip.id)
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error?: string };
+    expect(body.error).toBe("OTP required");
+    const after = await db.slip.findUniqueOrThrow({ where: { id: slip.id } });
+    expect(after.jewellerApproved).toBe(false);
+    expect(after.status).toBe("RETURNED");
+  });
+});
+
 describe("P1-07 refiner token visibility", () => {
   it("omits refinerToken from a karigar's state response", async () => {
     const res = await readState(request("GET", "/api/state", karigarCookie(raviId)));
@@ -155,6 +189,41 @@ describe("P1-07 refiner token visibility", () => {
     expect(withToken.length).toBeGreaterThan(0);
     for (const slip of withToken) {
       expect(slip.refinerToken).not.toBe(slip.publicToken);
+    }
+  });
+});
+
+// P2-04: the Message Log is readable by the jeweller. A plaintext code in it
+// would hand one party the other's OTP, so outside demo mode the digits are
+// masked; the DEMO SMS inbox keeps them for the judges.
+describe("P2-04 notification hygiene", () => {
+  it("masks OTP codes in /api/state notifications unless demo mode is on", async () => {
+    await db.notificationLog.create({
+      data: {
+        channel: "DEMO_SMS",
+        recipient: "9800000000",
+        actor: `karigar:${raviId}`,
+        text: "Tola OTP 424242 for confirm (valid 5 min). Do not share.",
+      },
+    });
+
+    try {
+      vi.stubEnv("NEXT_PUBLIC_DEMO", "0");
+      const maskedRes = await readState(request("GET", "/api/state", jewellerCookie()));
+      expect(maskedRes.status).toBe(200);
+      const masked = (await maskedRes.json()) as { notifications: Array<{ text: string }> };
+      const row = masked.notifications.find((n) => n.text.includes("Tola OTP"));
+      expect(row).toBeDefined();
+      expect(row!.text).not.toContain("424242");
+      expect(row!.text).toContain("***");
+
+      vi.stubEnv("NEXT_PUBLIC_DEMO", "1");
+      const demoRes = await readState(request("GET", "/api/state", jewellerCookie()));
+      expect(demoRes.status).toBe(200);
+      const demo = (await demoRes.json()) as { notifications: Array<{ text: string }> };
+      expect(demo.notifications.some((n) => n.text.includes("424242"))).toBe(true);
+    } finally {
+      vi.stubEnv("NEXT_PUBLIC_DEMO", "1");
     }
   });
 });
