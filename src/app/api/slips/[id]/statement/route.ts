@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireSession, requireOwningKarigar } from "@/lib/auth";
+import { signReceipt, verifyReceipt } from "@/lib/tola";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       createdAt: true,
     },
   });
+
+  // Build the signed receipt: seal the final ledger head.
+  const head = entries.length ? entries[entries.length - 1] : null;
+  const receipt = {
+    slipNumber: slip.number,
+    headSeq: head?.seq,
+    headHash: head?.hash,
+    issuedAt: new Date().toISOString(),
+  };
+  const secret = process.env.AUTH_SECRET ?? "tola-dev-secret-change-me";
+  const signature = signReceipt(receipt, secret);
 
   return NextResponse.json(
     {
@@ -72,7 +84,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       },
       generatedAt: new Date().toISOString(),
       finalHash: entries.length ? entries[entries.length - 1].hash : "GENESIS",
-      entries,
+      receipt,
+      signature,
     },
     { headers: { "Cache-Control": "no-store" } }
   );
