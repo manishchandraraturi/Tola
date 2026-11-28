@@ -101,3 +101,32 @@ describe("ledger chain integrity", () => {
     expect(after.checked).toBe(before.checked + 1);
   });
 });
+
+// P3-01 (b): the queue serialises 20 concurrent appends into one contiguous chain.
+describe("P3-01 (b) in-process queue", () => {
+  it("serializes 20 simultaneous appends into one contiguous chain", async () => {
+    const before = await chain();
+
+    const written = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        appendLedger({
+          kind: "NOTE",
+          text: `Parallel note ${i + 1} written at the same instant.`,
+          actor: "jeweller",
+        }, client)
+      )
+    );
+
+    expect(written).toHaveLength(20);
+
+    const after = await chain();
+    expect(after.length).toBe(before.length + 20);
+    // No gaps and no duplicates: seq is exactly 1..n, in order.
+    expect(after.map((e) => e.seq)).toEqual(after.map((_, i) => i + 1));
+    expect(new Set(written.map((e) => e.seq)).size).toBe(20);
+
+    const verify = verifyLedgerChain(after);
+    expect(verify.ok).toBe(true);
+    expect(verify.checked).toBe(after.length);
+  });
+});

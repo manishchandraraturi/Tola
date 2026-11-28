@@ -58,9 +58,23 @@ export interface AppendLedgerInput {
   proof?: string;
 }
 
+// P3-01: an append that collides on `seq` is retried this many times in total
+// before the error is handed back to the caller.
+const APPEND_LEDGER_ATTEMPTS = 5;
+
+/** Prisma's unique-constraint error — the loser of a race on the seq index. */
+function isUniqueViolation(err: unknown) {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    (err as { code?: string }).code === "P2002"
+  );
+}
+
 // Append a hash-linked ledger entry. Two call shapes are supported:
 //   appendLedger(kind, text, slipId?, at?, client?)   (routes / reseed)
 //   appendLedger({ kind, text, actor }, client)        (ledger tests)
+let ledgerQueue: Promise<any> = Promise.resolve();
 export async function appendLedger(
   inputOrKind: string | AppendLedgerInput,
   textOrClient?: string | typeof db,
@@ -93,28 +107,46 @@ export async function appendLedger(
   }
 
   const dbClient = client || db;
-  const lastEntry = await dbClient.ledgerEntry.findFirst({
-    orderBy: { seq: "desc" },
-    select: { seq: true, hash: true },
-  });
-  const seq = (lastEntry?.seq ?? 0) + 1;
-  const prevHash = lastEntry?.hash ?? "GENESIS";
   const now = at ?? new Date();
   const actorValue = actor ?? "jeweller";
-  const hash = hashChain(seq, prevHash, kind, actorValue, slipId ?? null, now, text);
-  return dbClient.ledgerEntry.create({
-    data: {
-      kind,
-      text,
-      hash,
-      seq,
-      prevHash,
-      actor: actorValue,
-      proof: proof ?? null,
-      slipId: slipId ?? null,
-      createdAt: now,
-    },
+
+  // P3-01 (b): in-process queue serialises every ledger write inside the
+  // Node.js process, avoiding SQLite concurrency timeouts entirely.
+  const result = ledgerQueue.then(async () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await dbClient.$transaction(async (tx) => {
+          const lastEntry = await tx.ledgerEntry.findFirst({
+            orderBy: { seq: "desc" },
+            select: { seq: true, hash: true },
+          });
+          const seq = (lastEntry?.seq ?? 0) + 1;
+          const prevHash = lastEntry?.hash ?? "GENESIS";
+          const hash = hashChain(seq, prevHash, kind, actorValue, slipId ?? null, now, text);
+          return tx.ledgerEntry.create({
+            data: {
+              kind,
+              text,
+              hash,
+              seq,
+              prevHash,
+              actor: actorValue,
+              proof: proof ?? null,
+              slipId: slipId ?? null,
+              createdAt: now,
+            },
+          });
+        });
+      } catch (err) {
+        if (attempt < APPEND_LEDGER_ATTEMPTS && isUniqueViolation(err)) continue;
+        throw err;
+      }
+    }
   });
+  // Update the queue so the next append waits after this one finishes;
+  // catch errors so a single failure does not block the whole chain.
+  ledgerQueue = result.catch(() => {});
+  return result;
 }
 
 // ---- Fair-wastage agent (v2) ----------------------------------------------
