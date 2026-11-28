@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { signSession, verifyPin } from "@/lib/auth";
+import { checkLoginRateLimit, clientIpFromRequest } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,19 @@ export async function POST(req: Request) {
   const pinStr = pin ?? "";
   if (!/^\d{4}$/.test(pinStr)) {
     return NextResponse.json({ error: "PIN must be exactly 4 digits." }, { status: 400 });
+  }
+
+  // Per-IP rate limit, checked before the PIN is verified.
+  const ip = clientIpFromRequest(req);
+  const limit = await checkLoginRateLimit(ip);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many login attempts. Try again in 5 minutes." },
+      {
+        status: 429,
+        headers: limit.retryAfterSeconds ? { "Retry-After": String(limit.retryAfterSeconds) } : undefined,
+      }
+    );
   }
 
   if (role === "jeweller") {

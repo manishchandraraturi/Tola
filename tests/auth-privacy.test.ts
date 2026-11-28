@@ -268,3 +268,41 @@ describe("P2 state privacy", () => {
     expect(slip.status).toBe("WORKING");
   });
 });
+
+describe("P4 login rate limiting", () => {
+  it("returns 429 on the 11th attempt from the same IP", async () => {
+    const ip = "203.0.113.7";
+    const attempt = () =>
+      loginRoute(
+        new NextRequest("http://localhost/api/auth/login", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            // Also proves the comma split: the proxy appends a hop address.
+            "x-forwarded-for": `${ip}, 10.0.0.1`,
+          },
+          body: JSON.stringify({ role: "karigar", karigarId: "no-such-karigar", pin: "0000" }),
+        })
+      );
+
+    for (let i = 1; i <= 10; i++) {
+      const res = await attempt();
+      expect(res.status).not.toBe(429);
+    }
+
+    const blocked = await attempt();
+    expect(blocked.status).toBe(429);
+    const body = (await blocked.json()) as { error?: string };
+    expect(body.error).toMatch(/too many login attempts/i);
+
+    // The counter is per IP: a different address is still served.
+    const otherIp = await loginRoute(
+      new NextRequest("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.9" },
+        body: JSON.stringify({ role: "karigar", karigarId: "no-such-karigar", pin: "0000" }),
+      })
+    );
+    expect(otherIp.status).not.toBe(429);
+  });
+});

@@ -212,6 +212,16 @@ model IdempotencyKey {
   createdAt DateTime @default(now())
 }
 
+// P4-02: one row per login attempt, keyed by client IP. The login route counts
+// rows inside a rolling 5-minute window to rate-limit brute-force attempts.
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  ip        String
+  createdAt DateTime @default(now())
+
+  @@index([ip, createdAt])
+}
+
 // Log of notable events (DEMO_SMS channel by default)
 model NotificationLog {
   id        String   @id @default(cuid())
