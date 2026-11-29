@@ -1,13 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { scribeParse, matchKarigar } from "@/lib/tola";
 import { requireSession } from "@/lib/auth";
+import { callLlm } from "@/lib/llm";
 
 export const dynamic = "force-dynamic";
 
+// P6-02: the model reads the sentence first; the regex parser stays as the
+// deterministic fallback, so a missing key or a bad reply changes nothing for
+// the jeweller — he still gets a draft and fixes it by hand.
+const ScribeDraftSchema = z.object({
+  weightGrams: z.number().positive(),
+  purity: z.string(),
+  job: z.string(),
+  dueDate: z.string(),
+});
+
+function scribePrompt(text: string) {
+  return `Extract gold job details from this transcript. Return JSON with weightGrams (number), purity (e.g. 22K), job (string), and dueDate (ISO string). Transcript: ${text}`;
+}
+
+/** "22 karat" / "22K" / "೨೨ ಕೆ" → "22K"; anything else keeps the regex value. */
+function normalisePurity(value: string): string | undefined {
+  const match = /(24|22|18|14)\s*(?:k|kt|karat|carat)?/i.exec(value ?? "");
+  return match ? `${match[1]}K` : undefined;
+}
+
 // Scribe: speak, or snap the scale, in Kannada or Hindi.
-// Here we parse a simulated transcription (typed note) into a slip draft.
-// Karigar matching lives in lib/tola.ts (pure, unit-tested): full name if
+// Karigar matching stays in lib/tola.ts (pure, unit-tested): full name if
 // present, otherwise a first-name match, case-insensitive on word boundaries.
 export async function POST(req: NextRequest) {
   const actor = await requireSession(req);
@@ -16,7 +37,24 @@ export async function POST(req: NextRequest) {
   const text = String(body.text ?? "").trim();
   if (!text) return NextResponse.json({ error: "Say or type something first." }, { status: 400 });
 
-  const parsed = scribeParse(text);
+  const regexParsed = scribeParse(text);
+  let parsed = regexParsed;
+  let source: "llm" | "regex" = "regex";
+
+  const llm = await callLlm(scribePrompt(text), ScribeDraftSchema);
+  if (!llm.fallback && llm.data) {
+    const dueMs = Date.parse(llm.data.dueDate);
+    parsed = {
+      ...regexParsed,
+      weight: llm.data.weightGrams,
+      purity: normalisePurity(llm.data.purity) ?? regexParsed.purity,
+      job: llm.data.job.trim() || regexParsed.job,
+      // An unparseable date is worse than the regex's silence: keep what we had.
+      ...(Number.isFinite(dueMs) ? { due: new Date(dueMs).toISOString() } : {}),
+    };
+    source = "llm";
+  }
+
   const karigars = await db.karigar.findMany({ orderBy: { createdAt: "asc" } });
   const matched = matchKarigar(text, karigars);
 
@@ -38,6 +76,8 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     parsed,
+    source,
+    aiError: llm.fallback ? (llm.error ?? "Model unavailable") : undefined,
     karigarId: matched?.id ?? null,
     karigarName: matched?.name ?? null,
     heard,

@@ -1,7 +1,8 @@
 // P10 tests: turning a scale photo into a checked weight. These cover the
 // hashing that pins a capture, the OCR/vision text parsing, the confidence
 // gate, and the metadata accepted with a new slip.
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import {
   MAX_SCALE_WEIGHT_GRAMS,
   SCALE_CONFIDENCE_THRESHOLD,
@@ -14,6 +15,35 @@ import {
   sanitizeScaleFilename,
   scalePhotoHash,
 } from "@/lib/scale-photo";
+
+// P6-02: the route must never invent a weight. Fake the session and control
+// fetch, so each failure path is visible as a status code.
+vi.mock("@/lib/auth", () => ({
+  requireSession: async () => ({ role: "jeweller", actorString: "jeweller", name: "Test Shop" }),
+}));
+
+import { POST as scaleRoute } from "@/app/api/scribe/scale/route";
+
+const SCALE_IMAGE = {
+  imageBase64: Buffer.from("fake-jpeg-bytes").toString("base64"),
+  mimeType: "image/jpeg",
+  filename: "scale.jpg",
+};
+
+function scaleRequest(payload: unknown) {
+  return new NextRequest("http://localhost/api/scribe/scale", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+const visionReply = (content: string) =>
+  ({
+    ok: true,
+    status: 200,
+    json: async () => ({ choices: [{ message: { content } }] }),
+  }) as unknown as Response;
 
 describe("scale photo hash", () => {
   it("matches the known SHA-256 of 'hello'", () => {
@@ -130,5 +160,83 @@ describe("photo metadata accepted with a slip", () => {
     expect(sanitizeScaleFilename("C:\\photos\\IMG_2041.jpg")).toBe("IMG_2041.jpg");
     expect(sanitizeScaleFilename("../../etc/passwd")).toBe("passwd");
     expect(sanitizeScaleFilename("")).toBe("scale-photo.jpg");
+  });
+});
+
+// ---- P6-02: the route fails loudly instead of inventing a weight ----------------
+
+describe("scale route · no fake readings", () => {
+  beforeEach(() => {
+    vi.stubEnv("OPENAI_API_KEY", "");
+    vi.stubEnv("OPENAI_BASE_URL", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("returns 400 and no reading when the vision key is missing", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await scaleRoute(scaleRequest(SCALE_IMAGE));
+
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error?: string; reading?: unknown; isDemo?: boolean };
+    expect(body.error).toBe("Vision API not configured. Please enter weight manually.");
+    expect(body.reading).toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 422 when the model is unreachable", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("network down");
+      })
+    );
+
+    const res = await scaleRoute(scaleRequest(SCALE_IMAGE));
+
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as { error?: string; reading?: unknown };
+    expect(body.error).toMatch(/could not read the scale/i);
+    expect(body.reading).toBeUndefined();
+  });
+
+  it("returns 422 when the model answers with something unreadable", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    vi.stubGlobal("fetch", vi.fn(async () => visionReply("The display looks like about 25 grams")));
+
+    const res = await scaleRoute(scaleRequest(SCALE_IMAGE));
+
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { error?: string }).error).toMatch(/could not read the scale/i);
+  });
+
+  it("returns the model's reading when it replies with valid JSON", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        visionReply('{"weightGrams": 25.4, "confidence": 0.93, "raw": "25.40 g"}')
+      )
+    );
+
+    const res = await scaleRoute(scaleRequest(SCALE_IMAGE));
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      reading?: { weightGrams: number; confidence: number };
+      provider?: string;
+      isDemo?: boolean;
+      sha256?: string;
+    };
+    expect(body.reading?.weightGrams).toBe(25.4);
+    expect(body.provider).toBe("vision");
+    expect(body.isDemo).toBe(false);
+    expect(body.sha256).toMatch(/^[a-f0-9]{64}$/);
   });
 });
