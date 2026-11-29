@@ -18,6 +18,13 @@ import { useToast } from "@/hooks/use-toast";
 import { VoiceScribeCard, type VoiceDraft } from "./voice-scribe";
 import { ScalePhotoCard, type ScalePhotoDraft } from "./scale-photo";
 import { submitOrQueue } from "@/lib/offline";
+
+// P5-02: mirrors purityFactor/computeFineWeight in src/lib/tola.ts, which is
+// server-only (it pulls in the DB), so the client keeps its own copy.
+const PURITY_FACTOR: Record<string, number> = { "24K": 1.0, "22K": 0.916, "18K": 0.75, "14K": 0.585 };
+function fineGrams(weightGrams: number, purity: string): number {
+  return Math.round(weightGrams * (PURITY_FACTOR[purity] ?? 1.0) * 100) / 100;
+}
 import { OtpDialog } from "./otp-dialog";
 
 async function post(url: string, body?: unknown) {
@@ -1001,6 +1008,12 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
         karigarApproved={slip.karigarApproved || slip.status === "WORKING" || slip.status === "RETURNED" || slip.status === "SETTLED"}
         className="max-w-full"
       />
+
+      <p className="font-hand text-base text-ink">
+        {slip.weightGrams.toFixed(2)} g ({slip.purity}) ·{" "}
+        <b>{fineGrams(slip.weightGrams, slip.purity).toFixed(2)} g fine</b>{" "}
+        <span className="text-ink-soft">(24K equivalent)</span>
+      </p>
 
       <CustomerLinkBox key={slip.id} slip={slip} onRefresh={onRefresh} />
 

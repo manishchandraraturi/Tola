@@ -46,7 +46,8 @@ export async function POST(
   if (piece + scrap > slip.weightGrams)
     return NextResponse.json({ error: "Piece + scrap cannot weigh more than the gold issued." }, { status: 400 });
 
-  const actual = computeWastage(slip.weightGrams, piece, scrap);
+  const wastage = computeWastage(slip.weightGrams, piece, scrap, slip.purity);
+  const actual = wastage.pct;
 
   // Fair-wastage: compare with this pair's history (settled slips of this karigar).
   const history = await db.slip.findMany({
@@ -77,10 +78,10 @@ export async function POST(
 
   await appendLedger(
     "RETURN",
-    `Slip #${slip.number} returned — piece ${piece.toFixed(2)} g + scrap ${scrap.toFixed(2)} g. Wastage worked out at ${actual}%, agreed was ${slip.wastageAgreedPct}%.`,
+    `Slip #${slip.number} returned — piece ${piece.toFixed(2)} g + scrap ${scrap.toFixed(2)} g. Wastage: ${wastage.pct}% (${wastage.lostGrams.toFixed(2)} g lost, ${wastage.lostFineGrams.toFixed(2)} g fine at ${slip.purity}), agreed was ${slip.wastageAgreedPct}%.`,
     slip.id
   );
   await appendLedger("FLAG", `Fair-wastage on slip #${slip.number}: ${verdict.text}`, slip.id);
 
-  return NextResponse.json({ slip: updated, verdict });
+  return NextResponse.json({ slip: updated, verdict, wastage });
 }

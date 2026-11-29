@@ -7,10 +7,37 @@ export type SlipStatus = "ISSUED" | "WORKING" | "RETURNED" | "SETTLED";
 
 export const MAKING_CHARGE_PER_GRAM = 380; // demo rate for making charges, Rs
 
-export function computeWastage(issued: number, piece: number, scrap: number) {
+export type WastageResult = {
+  /** Raw grams lost: issued - piece - scrap, 2 decimals. */
+  lostGrams: number;
+  /** The same loss expressed as 24K fine grams. */
+  lostFineGrams: number;
+  /** Lost share of what was issued, percent, 2 decimals. */
+  pct: number;
+};
+
+export function computeWastage(
+  issued: number,
+  piece: number,
+  scrap: number,
+  purity: string = "22K"
+): WastageResult {
   // Wastage = what is neither in the finished piece nor recoverable scrap.
   const lost = issued - piece - scrap;
-  return Math.round((lost / issued) * 10000) / 100; // percent, 2 decimals
+  const lostGrams = Math.round(lost * 100) / 100;
+  const lostFineGrams = Math.round(lostGrams * purityFactor(purity) * 100) / 100;
+  const pct = Math.round((lost / issued) * 10000) / 100; // percent, 2 decimals
+  return { lostGrams, lostFineGrams, pct };
+}
+
+// P5-02: fine weight — the 24K equivalent of a weight issued at some purity.
+export function purityFactor(purity: string): number {
+  const map: Record<string, number> = { "24K": 1.0, "22K": 0.916, "18K": 0.75, "14K": 0.585 };
+  return map[purity] ?? 1.0;
+}
+
+export function computeFineWeight(weightGrams: number, purity: string): number {
+  return Math.round(weightGrams * purityFactor(purity) * 100) / 100;
 }
 
 // Labour charges come from the rate both sides agreed to on the slip; the
@@ -731,7 +758,7 @@ export async function reseed(client?: typeof db) {
       number: 211, karigarId: suresh.id, weightGrams: 12.2, purity: "22K",
       job: "Bangle set (2)", dueDate: day(Y, 11, 2), wastageAgreedPct: 3.5,
       status: "SETTLED", pieceWeightGrams: 11.62, scrapWeightGrams: 0.14,
-      wastageActualPct: computeWastage(12.2, 11.62, 0.14),
+      wastageActualPct: computeWastage(12.2, 11.62, 0.14, "22K").pct,
       jewellerApproved: true, karigarApproved: true,
       jewellerApprovedAt: day(Y, 11, 1, 14), karigarApprovedAt: day(Y, 11, 1, 15),
       settledAt: day(Y, 11, 1, 15), payDueAt: day(Y, 11, 2, 15),
@@ -746,7 +773,7 @@ export async function reseed(client?: typeof db) {
       number: 212, karigarId: meena.id, weightGrams: 8.6, purity: "22K",
       job: "Jhumkas (1 pair)", dueDate: day(Y, 11, 5), wastageAgreedPct: 4,
       status: "SETTLED", pieceWeightGrams: 8.14, scrapWeightGrams: 0.12,
-      wastageActualPct: computeWastage(8.6, 8.14, 0.12),
+      wastageActualPct: computeWastage(8.6, 8.14, 0.12, "22K").pct,
       jewellerApproved: true, karigarApproved: true,
       jewellerApprovedAt: day(Y, 11, 3, 16), karigarApprovedAt: day(Y, 11, 3, 16, 30),
       settledAt: day(Y, 11, 3, 16, 30), payDueAt: day(Y, 11, 4, 16, 30),
@@ -781,7 +808,7 @@ export async function reseed(client?: typeof db) {
       number: 215, karigarId: meena.id, weightGrams: 14.0, purity: "18K",
       job: "Ring set (2)", dueDate: day(Y, 11, 11), wastageAgreedPct: 3,
       status: "RETURNED", pieceWeightGrams: 13.35, scrapWeightGrams: 0.15,
-      wastageActualPct: computeWastage(14.0, 13.35, 0.15),
+      wastageActualPct: computeWastage(14.0, 13.35, 0.15, "18K").pct,
       makingCharges: makingCharges(14.0),
       customerName: "Lakshmi Iyer", customerPhone: "+91 90080 77903",
       publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
