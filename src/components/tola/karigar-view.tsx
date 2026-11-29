@@ -77,6 +77,54 @@ export default function KarigarView({
     return { avg, n: vals.length, bench };
   })();
 
+  // P5-06: the karigar's own record, as a spreadsheet. Built from mySlips only,
+  // so a signed-in karigar can never export anyone else's work.
+  function downloadRecord() {
+    const header = [
+      "Slip Number",
+      "Job",
+      "Weight (g)",
+      "Agreed Wastage %",
+      "Actual Wastage %",
+      "Due Date",
+      "Status",
+      "Labour Charges (₹)",
+    ];
+    const cell = (value: string | number | null | undefined) => {
+      const text = value === null || value === undefined ? "" : String(value);
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows = mySlips.map((s) =>
+      [
+        s.number,
+        s.job,
+        s.weightGrams.toFixed(2),
+        s.wastageAgreedPct,
+        s.wastageActualPct ?? "",
+        fmtDate(s.dueDate),
+        s.status,
+        s.payment?.amount ?? s.makingCharges ?? 0,
+      ]
+        .map(cell)
+        .join(",")
+    );
+    // The BOM keeps the rupee sign readable in Excel.
+    const csv = `\uFEFF${[header.map(cell).join(","), ...rows].join("\r\n")}`;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "my-tola-record.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast({
+      title: "Record downloaded",
+      description: `${mySlips.length} slip${mySlips.length === 1 ? "" : "s"} exported.`,
+    });
+  }
+
   // P14 / P1-05: the public passport is opt-in. The button asks the server to
   // flip this karigar's consent; the token comes back from the server, so the
   // link is never built from the (enumerable) karigar id. Only delivered-job
@@ -115,7 +163,9 @@ export default function KarigarView({
               <ArrowLeft className="h-4 w-4" /> {t("karigar.back")}
             </span>
           </SketchButton>
-          <p className="font-sketch text-xl font-bold text-ink">{t("karigar.title")}</p>
+          <p className="font-sketch text-xl font-bold text-ink">
+            {me?.name ? `${me.name}'s Tola` : t("karigar.title")}
+          </p>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="font-hand text-sm text-ink-soft">{t("karigar.viewingAs")}</span>
             <select
@@ -135,6 +185,14 @@ export default function KarigarView({
               className="!px-3 !py-1.5 text-sm min-h-12"
             >
               {passportLink ? "Turn Off Passport" : "Share My Passport"}
+            </SketchButton>
+            <SketchButton
+              tone="paper"
+              onClick={downloadRecord}
+              disabled={mySlips.length === 0}
+              className="!px-3 !py-1.5 text-sm min-h-12"
+            >
+              Download My Record (CSV)
             </SketchButton>
             <SketchButton
               tone="paper"
