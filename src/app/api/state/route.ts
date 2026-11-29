@@ -217,8 +217,11 @@ export async function GET(req: Request) {
             }
           : null,
       };
-    }),
-    ledger,
+    }).slice(0, 50),
+    // P7-02: the payload is capped so a scale seed (or a busy month) cannot
+    // crash the dashboard. A jeweller sees the 50 newest slips and the 100
+    // newest ledger links; stats above are still computed over everything.
+    ledger: ledger.slice(0, 100),
     notifications: isKarigar
       ? notifications.filter((n) => n.actor === actor.actorString)
       : notifications,

@@ -1,7 +1,12 @@
 // Unit tests for the pure domain logic in src/lib/tola.ts.
 // No database: @/lib/db is aliased to tests/helpers/db-stub.ts in
 // vitest.config.ts. Route-level behaviour is covered by scripts/check-routes.sh.
-import { describe, it, expect } from "vitest";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PrismaClient } from "@prisma/client";
 import {
   computeWastage,
   purityFactor,
@@ -14,6 +19,8 @@ import {
   scribeParse,
   matchKarigar,
   MAKING_CHARGE_PER_GRAM,
+  reseed,
+  seedScale,
 } from "@/lib/tola";
 
 // ---- helpers ---------------------------------------------------------------
@@ -346,4 +353,96 @@ describe("matchKarigar", () => {
     const ks = [{ id: "x", name: "Anand (Gold)" }];
     expect(matchKarigar("for Anand (Gold) 5 grams", ks)?.id).toBe("x");
   });
+});
+
+// ---- P7-02: the demo dates ---------------------------------------------------
+// These need a real database, so they get their own throwaway SQLite file; the
+// pure tests above stay database-free.
+
+describe("Seed dates stay fresh", () => {
+  let dir = "";
+  let client: PrismaClient;
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "tola-seed-"));
+    const url = `file:${path.join(dir, "seed.db").split(path.sep).join("/")}`;
+    execFileSync(
+      process.execPath,
+      ["node_modules/prisma/build/index.js", "db", "push", "--skip-generate", "--accept-data-loss"],
+      { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: url }, stdio: "pipe" }
+    );
+    client = new PrismaClient({ datasources: { db: { url } } });
+    await reseed(client);
+  }, 120_000);
+
+  afterAll(async () => {
+    await client?.$disconnect();
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("keeps the open jobs ahead of today, whatever today is", async () => {
+    const working = await client.slip.findUnique({ where: { number: 213 } });
+    const wedding = await client.slip.findUnique({ where: { number: 214 } });
+    expect(working!.dueDate.getTime()).toBeGreaterThan(Date.now());
+    expect(wedding!.dueDate.getTime()).toBeGreaterThan(Date.now());
+    expect(wedding!.isWedding).toBe(true);
+  });
+
+  it("puts the wedding order inside the Watcher's wedding window", async () => {
+    const slips = await client.slip.findMany({ include: { karigar: true } });
+    const alerts = watcherAlerts(
+      slips.map((s) => ({
+        number: s.number,
+        job: s.job,
+        isWedding: s.isWedding,
+        dueDate: s.dueDate,
+        status: s.status,
+        karigarName: s.karigar.name,
+      }))
+    );
+    const weddingAlert = alerts.find((a) => a.slipNumber === 214);
+    expect(weddingAlert?.level).toBe("wedding-soon");
+    expect(weddingAlert!.daysLeft).toBeGreaterThanOrEqual(0);
+    expect(weddingAlert!.daysLeft).toBeLessThanOrEqual(3);
+  });
+
+  it("leaves the returned slip already past its due date", async () => {
+    const returned = await client.slip.findUnique({ where: { number: 215 } });
+    expect(returned!.status).toBe("RETURNED");
+    expect(returned!.dueDate.getTime()).toBeLessThan(Date.now());
+  });
+
+  it("never seeds a date on a fixed calendar day", async () => {
+    const slips = await client.slip.findMany();
+    expect(slips).toHaveLength(5);
+    const now = Date.now();
+    const sixtyDays = 60 * 86400000;
+    for (const s of slips) {
+      expect(Math.abs(s.createdAt.getTime() - now)).toBeLessThan(sixtyDays);
+      expect(Math.abs(s.dueDate.getTime() - now)).toBeLessThan(sixtyDays);
+    }
+  });
+
+  it("scale seed adds 8 karigars and 40 slips, and leaves the demo story alone", async () => {
+    const first = await seedScale(client);
+    expect(first.skipped).toBe(false);
+    expect(first.karigars).toBe(8);
+    expect(first.slips).toBe(40);
+
+    expect(await client.karigar.count()).toBe(11);
+    expect(await client.slip.count()).toBe(45);
+    const demo = await client.slip.findUnique({ where: { number: 214 } });
+    expect(demo!.job).toBe("Necklace set");
+
+    const statuses = await client.slip.groupBy({ by: ["status"], _count: { _all: true } });
+    const byStatus = Object.fromEntries(statuses.map((r) => [r.status, r._count._all]));
+    expect(byStatus.SETTLED).toBeGreaterThan(10);
+    expect(byStatus.RETURNED).toBeGreaterThan(10);
+    expect((byStatus.ISSUED ?? 0) + (byStatus.WORKING ?? 0)).toBeGreaterThan(10);
+
+    // Idempotent: a second press must not double the workshop.
+    const second = await seedScale(client);
+    expect(second.skipped).toBe(true);
+    expect(await client.slip.count()).toBe(45);
+  }, 60_000);
 });
