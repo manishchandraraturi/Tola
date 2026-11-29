@@ -119,3 +119,58 @@ export function applyWatcherDrafts(text: string, drafts: WatcherDraft[]): string
   }
   return text;
 }
+
+// ---- P6-05: the Settler's plain-language summary -----------------------------
+//
+// The money is already decided before this runs. The model may only put the
+// given numbers into sentences; the deterministic summary below is what ships
+// when it is unavailable, empty, or accusing.
+
+export type SettlerSummaryInput = {
+  jewellerName: string;
+  karigarName: string;
+  weightGrams: number;
+  pieceWeight: number;
+  scrapWeight: number;
+  wastageAgreedPct: number;
+  wastageActualPct: number;
+  labourRatePerGram: number;
+  makingCharges: number;
+};
+
+const inr = (n: number) => `Rs ${n.toLocaleString("en-IN")}`;
+
+export function settlerPrompt(input: SettlerSummaryInput): string {
+  return [
+    `Write a 3-sentence settlement summary for the jeweller to review.`,
+    `Include all the numbers exactly as given.`,
+    `Do NOT invent any numbers.`,
+    `Do NOT add amounts that aren't in the input.`,
+    `Be neutral and professional.`,
+    `Jeweller: ${input.jewellerName}. Karigar: ${input.karigarName}.`,
+    `Gold issued: ${input.weightGrams.toFixed(2)} g.`,
+    `Finished piece returned: ${input.pieceWeight.toFixed(2)} g.`,
+    `Scrap recovered: ${input.scrapWeight.toFixed(2)} g.`,
+    `Wastage: ${input.wastageActualPct}% (agreed ${input.wastageAgreedPct}%).`,
+    `Labour rate: ${inr(input.labourRatePerGram)} per gram.`,
+    `Making charges payable: ${inr(input.makingCharges)}.`,
+    `Return JSON: {"summary": string}.`,
+  ].join(" ");
+}
+
+/** The template summary, built from exactly the same numbers as the statement. */
+export function deterministicSettlementSummary(
+  input: SettlerSummaryInput,
+  opts: { slipNumber?: number; purity?: string } = {}
+): string {
+  const slip = opts.slipNumber ? `Slip #${opts.slipNumber}` : "This slip";
+  const gold = opts.purity
+    ? `${input.weightGrams.toFixed(2)} g of ${opts.purity} issued`
+    : `${input.weightGrams.toFixed(2)} g issued`;
+  return (
+    `${slip} for ${input.karigarName}: ${gold}, ${input.pieceWeight.toFixed(2)} g finished piece ` +
+    `and ${input.scrapWeight.toFixed(2)} g scrap back. Wastage is ${input.wastageActualPct}% against ` +
+    `${input.wastageAgreedPct}% agreed, so making charges come to ${inr(input.makingCharges)} at ` +
+    `${inr(input.labourRatePerGram)} per gram. Review with ${input.jewellerName}, then pay by UPI once both sides approve.`
+  );
+}
