@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import {
   BENCHMARK_SOURCE,
@@ -15,6 +16,44 @@ import {
   lookupBenchmark,
   pairBand,
 } from "@/lib/tola";
+import { isAccusatory } from "@/lib/agents";
+import { callLlm } from "@/lib/llm";
+
+// P6-03: the agent route calls the LLM. Keep it offline — a fake session, one
+// returned slug, and a mocked callLlm we drive per test.
+vi.mock("@/lib/auth", () => ({
+  requireSession: async () => ({ role: "jeweller", actorString: "jeweller", name: "Test Shop" }),
+}));
+vi.mock("@/lib/llm", () => ({ callLlm: vi.fn() }));
+vi.mock("@/lib/db", () => ({
+  db: {
+    karigar: {
+      findMany: async () => [
+        {
+          id: "ravi",
+          name: "Ravi Kumar",
+          slips: [
+            {
+              number: 215,
+              job: "Bangle set",
+              status: "RETURNED",
+              wastageAgreedPct: 3,
+              wastageActualPct: 6,
+            },
+          ],
+        },
+      ],
+    },
+    wastageBenchmark: {
+      findMany: async () => [
+        { keyword: "bangle", minPct: 2.8, maxPct: 4.8, avgPct: 3.7, source: "demo" },
+      ],
+      upsert: async () => ({}),
+    },
+  },
+}));
+
+import { GET as fairWastageRoute } from "@/app/api/agents/fairwastage/route";
 
 const BENCHMARKS = [
   { keyword: "necklace", minPct: 2.2, maxPct: 4.6, avgPct: 3.4, source: "demo" },
@@ -184,11 +223,94 @@ describe("Copy lint: no accusatory words in app code or UI copy", () => {
     return out;
   }
 
-  it("finds zero forbidden words under src/", () => {
+  // P6-03: src/lib/agents.ts is the guardrail blocklist — the one file that has
+  // to name what it blocks. Everything else stays clean.
+  const guardrail = () => path.resolve(process.cwd(), "src", "lib", "agents.ts");
+
+  it("finds zero forbidden words under src/, apart from the guardrail blocklist", () => {
     const root = path.resolve(process.cwd(), "src");
     const files = walk(root);
     expect(files.length).toBeGreaterThan(0);
-    const offenders = files.filter((f) => FORBIDDEN.test(fs.readFileSync(f, "utf8")));
+    const offenders = files.filter(
+      (f) => path.resolve(f) !== guardrail() && FORBIDDEN.test(fs.readFileSync(f, "utf8"))
+    );
     expect(offenders).toEqual([]);
+  });
+
+  it("keeps the exemption to the blocklist itself", () => {
+    expect(fs.readFileSync(guardrail(), "utf8")).toMatch(FORBIDDEN);
+  });
+});
+
+// ---- P6-03: the explainer may reword, never accuse ------------------------------
+
+describe("Fair-wastage explainer guardrail", () => {
+  type Flag = { slipNumber: number; level: string; text: string; evidence: string; source: string };
+  type Body = { bands: Array<{ flags: Flag[] }>; summary: string };
+
+  async function readRoute(): Promise<Body> {
+    const res = await fairWastageRoute(new NextRequest("http://localhost/api/agents/fairwastage"));
+    expect(res.status).toBe(200);
+    return (await res.json()) as Body;
+  }
+
+  it("catches the forbidden words, in any case", () => {
+    expect(isAccusatory("The karigar stole gold from the scrap.")).toBe(true);
+    expect(isAccusatory("This pattern looks like FRAUD.")).toBe(true);
+    expect(isAccusatory("A suspicious shortfall.")).toBe(true);
+    expect(isAccusatory("Cheating on the weights")).toBe(true);
+    expect(isAccusatory("Wastage came in heavier than agreed; worth a word.")).toBe(false);
+    expect(isAccusatory("")).toBe(false);
+  });
+
+  it("uses the model's explanation and says so, keeping level and evidence", async () => {
+    vi.mocked(callLlm).mockResolvedValueOnce({
+      data: {
+        explanation:
+          "Wastage came in at 6%, above the agreed 3% and above the usual bangle range. Check the scale together before approving.",
+      },
+      fallback: false,
+      latencyMs: 12,
+    });
+
+    const body = await readRoute();
+    const flag = body.bands[0].flags[0];
+
+    expect(flag.source).toBe("llm");
+    expect(flag.text).toContain("Check the scale together");
+    // The decision itself is untouched.
+    expect(flag.level).toBe("odd");
+    expect(flag.evidence).toContain("6%");
+  });
+
+  it("throws the model's text away when it accuses, and keeps the template", async () => {
+    vi.mocked(callLlm).mockResolvedValueOnce({
+      data: { explanation: "The karigar stole gold on this job." },
+      fallback: false,
+      latencyMs: 9,
+    });
+
+    const body = await readRoute();
+    const flag = body.bands[0].flags[0];
+
+    expect(flag.source).toBe("rule");
+    expect(flag.text).toContain("not an accusation");
+    expect(flag.text).not.toMatch(/stole/i);
+    expect(JSON.stringify(body)).not.toMatch(/stole/i);
+  });
+
+  it("keeps the template when the model is unavailable", async () => {
+    vi.mocked(callLlm).mockResolvedValueOnce({
+      data: null,
+      fallback: true,
+      error: "No API key",
+      latencyMs: 0,
+    });
+
+    const body = await readRoute();
+    const flag = body.bands[0].flags[0];
+
+    expect(flag.source).toBe("rule");
+    expect(flag.text).toContain("not an accusation");
   });
 });

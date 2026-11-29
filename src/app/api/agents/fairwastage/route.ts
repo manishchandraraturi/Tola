@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { ensureBenchmarks, fairVerdict, pairBand } from "@/lib/tola";
 import { requireSession } from "@/lib/auth";
+import { callLlm } from "@/lib/llm";
+import { fairWastagePrompt, isAccusatory } from "@/lib/agents";
 
 export const dynamic = "force-dynamic";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const avg = (xs: number[]) => (xs.length ? round2(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+
+const ExplanationSchema = z.object({ explanation: z.string() });
 
 // Fair-wastage v2: compares each job with that pair's settled history AND a
 // trade-wide range. Flags light and heavy wastage in plain words. Never accuses.
@@ -18,7 +23,7 @@ export async function GET(req: NextRequest) {
   const karigars = await db.karigar.findMany({ include: { slips: true } });
   const benchmarks = await db.wastageBenchmark.findMany({ orderBy: { keyword: "asc" } });
 
-  const bands = karigars.map((k) => {
+  const bands = await Promise.all(karigars.map(async (k) => {
     const settled = k.slips.filter(
       (s) => s.status === "SETTLED" && s.wastageActualPct !== null
     );
@@ -40,23 +45,41 @@ export async function GET(req: NextRequest) {
       pairBand: vals.length ? pairBand(vals) : null,
       agreedAvg,
       actualAvg,
-      flags: returned.map((s) => {
-        const verdict = fairVerdict({
-          job: s.job,
-          agreed: s.wastageAgreedPct,
-          actual: s.wastageActualPct as number,
-          history: vals,
-          benchmarks,
-        });
-        return {
-          slipNumber: s.number,
-          level: verdict.level,
-          text: verdict.text,
-          evidence: verdict.evidence,
-        };
-      }),
+      flags: await Promise.all(
+        returned.map(async (s) => {
+          const verdict = fairVerdict({
+            job: s.job,
+            agreed: s.wastageAgreedPct,
+            actual: s.wastageActualPct as number,
+            history: vals,
+            benchmarks,
+          });
+
+          // P6-03: the model may reword the verdict, never re-decide it. Level
+          // and evidence stay exactly as computed; the text is replaced only
+          // when the rewrite is safe, so an accusatory sentence never leaves.
+          let text = verdict.text;
+          let source: "llm" | "rule" = "rule";
+          const llm = await callLlm(fairWastagePrompt(verdict.evidence), ExplanationSchema, 4000);
+          if (!llm.fallback && llm.data) {
+            const explanation = llm.data.explanation.trim();
+            if (explanation && !isAccusatory(explanation)) {
+              text = explanation;
+              source = "llm";
+            }
+          }
+
+          return {
+            slipNumber: s.number,
+            level: verdict.level,
+            text,
+            evidence: verdict.evidence,
+            source,
+          };
+        })
+      ),
     };
-  });
+  }));
 
   const totalFlags = bands.reduce((a, b) => a + b.flags.length, 0);
   return NextResponse.json({
