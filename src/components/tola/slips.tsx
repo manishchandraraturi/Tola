@@ -17,7 +17,7 @@ import { fmtDate, fmtDateTime, fmtRupees, type SlipRow, type KarigarRow, type Sl
 import { useToast } from "@/hooks/use-toast";
 import { VoiceScribeCard, type VoiceDraft } from "./voice-scribe";
 import { ScalePhotoCard, type ScalePhotoDraft } from "./scale-photo";
-import { submitOrQueue } from "@/lib/offline";
+import { submitOrQueue, useOnlineStatus } from "@/lib/offline";
 
 // P5-02: mirrors purityFactor/computeFineWeight in src/lib/tola.ts, which is
 // server-only (it pulls in the DB), so the client keeps its own copy.
@@ -752,6 +752,9 @@ export function PaymentPanel({
   compact?: boolean;
 }) {
   const { toast } = useToast();
+  // P7-04: an OTP signature needs the server. Offline, the buttons are locked
+  // rather than queued — a signature is never replayed from the queue.
+  const online = useOnlineStatus();
   const [busy, setBusy] = React.useState(false);
   const [qr, setQr] = React.useState<string | null>(null);
   const [upiRef, setUpiRef] = React.useState("");
@@ -890,12 +893,15 @@ export function PaymentPanel({
             <SketchButton
               tone="green"
               className="!py-1 text-sm"
-              disabled={busy || upiRef.length !== 12}
+              disabled={busy || upiRef.length !== 12 || !online}
               onClick={recordPay}
             >
               I paid — save ref
             </SketchButton>
           </div>
+          {!online && (
+            <p className="font-hand text-xs text-marker-red">Internet required for signatures.</p>
+          )}
           {payment.upiRef && (
             <p className="font-hand text-xs text-ink-soft">
               Ref {payment.upiRef} saved — waiting for {slip.karigarName} to confirm receipt.
@@ -926,7 +932,7 @@ export function PaymentPanel({
               <SketchButton
                 tone="green"
                 className="!py-1 text-sm"
-                disabled={busy || code.length !== 6}
+                disabled={busy || code.length !== 6 || !online}
                 onClick={confirmOtp}
               >
                 Confirm receipt
@@ -939,11 +945,14 @@ export function PaymentPanel({
             <SketchButton
               tone="green"
               className="!py-1 text-sm"
-              disabled={busy || !payment.upiRef}
+              disabled={busy || !payment.upiRef || !online}
               onClick={requestOtp}
             >
               I received it
             </SketchButton>
+          )}
+          {!online && (
+            <p className="font-hand text-xs text-marker-red">Internet required for signatures.</p>
           )}
         </div>
       )}
@@ -955,6 +964,8 @@ export function PaymentPanel({
 
 export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () => void }) {
   const { toast } = useToast();
+  // P7-04: approval, confirmation and payment are OTP signatures — online only.
+  const online = useOnlineStatus();
   const [busy, setBusy] = React.useState(false);
   const { request: requestOtp, dialog: otpDialog, busy: otpBusy } = useOtpAction(onRefresh);
   const [piece, setPiece] = React.useState("");
@@ -1049,7 +1060,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
             <TapChip label={slip.karigarName} checked={false} disabled who="karigar" />
             <SketchButton
               tone="green"
-              disabled={busy || slip.wastageProposalStatus === "PENDING"}
+              disabled={busy || slip.wastageProposalStatus === "PENDING" || !online}
               onClick={() =>
                 run(async () => {
                   await post(`/api/slips/${slip.id}/confirm`);
@@ -1058,6 +1069,9 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
             >
               Simulate: he taps confirm on his phone
             </SketchButton>
+            {!online && (
+              <span className="font-hand text-sm text-marker-red">Internet required for signatures.</span>
+            )}
           </div>
           {slip.wastageProposalStatus === "PENDING" && (
             <p className="mt-2 font-hand text-sm font-bold text-marker-red">
@@ -1171,7 +1185,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                 label="Jeweller"
                 checked={slip.jewellerApproved}
                 who="jeweller"
-                disabled={slip.disputed || otpBusy}
+                disabled={slip.disputed || otpBusy || !online}
                 onTap={() =>
                   requestOtp({
                     purpose: "approve",
@@ -1192,7 +1206,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                 label={slip.karigarName}
                 checked={slip.karigarApproved}
                 who="karigar"
-                disabled={slip.disputed || otpBusy}
+                disabled={slip.disputed || otpBusy || !online}
                 onTap={() =>
                   requestOtp({
                     purpose: "approve",

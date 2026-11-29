@@ -28,6 +28,7 @@ import {
 } from "./slips";
 import { useToast } from "@/hooks/use-toast";
 import { OfflineBanner } from "./offline-banner";
+import { useOnlineStatus } from "@/lib/offline";
 import { LanguageSwitcher, useTranslation } from "./language-switcher";
 
 async function post(url: string, body?: unknown) {
@@ -513,6 +514,8 @@ function MySlipRow({
   onRefresh: () => void;
 }) {
   const { request, dialog, busy } = useOtpAction(onRefresh);
+  // P7-04: my taps are OTP signatures, so they need the server.
+  const online = useOnlineStatus();
   const due = new Date(slip.dueDate);
   return (
     <div className="border-[2.5px] border-ink bg-white px-3 py-2.5 sketch-b">
@@ -552,7 +555,7 @@ function MySlipRow({
             label={`Tap: it's me, ${me.split(" ")[0]}`}
             checked={false}
             who="karigar"
-            disabled={slip.wastageProposalStatus === "PENDING" || busy}
+            disabled={slip.wastageProposalStatus === "PENDING" || busy || !online}
             onTap={() =>
               request({
                 purpose: "confirm",
@@ -581,7 +584,7 @@ function MySlipRow({
               label="My approval"
               checked={slip.karigarApproved}
               who="karigar"
-              disabled={slip.disputed || busy}
+              disabled={slip.disputed || busy || !online}
               onTap={() =>
                 request({
                   purpose: "approve",

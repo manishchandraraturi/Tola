@@ -15,7 +15,7 @@ No more paper slips. No more *"I said 3%!" / "No, we said 4%!"*
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=for-the-badge&logo=prisma&logoColor=white)
 ![Tailwind](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
-![Vitest](https://img.shields.io/badge/tests-182_passing-2ea44f?style=for-the-badge&logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-253_passing-2ea44f?style=for-the-badge&logo=vitest&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-offline--first-F5A623?style=for-the-badge)
 ![i18n](https://img.shields.io/badge/EN_·_हिन्दी_·_ಕನ್ನಡ-8B5CF6?style=for-the-badge)
 
@@ -120,8 +120,8 @@ Low literacy, patchy signal, cheap phones, so:
 | Framework | Next.js 16 (App Router) + React 19 |
 | Language | TypeScript |
 | UI | Tailwind CSS 4, shadcn/ui, custom Sketch Notebook design system |
-| Database | Prisma ORM + SQLite (switch to PostgreSQL for production) |
-| Testing | Vitest: **182 passing tests** |
+| Database | Prisma ORM + **SQLite** (prototype). PostgreSQL is the production design |
+| Testing | Vitest: **253 passing tests** across 18 files |
 | Architecture | Full-stack Next.js, server-side API routes, offline-first PWA |
 
 ---
@@ -144,11 +144,26 @@ echo 'DATABASE_URL="file:./db/custom.db"' > .env
 # 4. Create the SQLite database
 npm run db:push
 
-# 5. Run
-npm run dev
+# 5. Run (demo mode: the OTP and the tamper/repair routes are visible)
+NEXT_PUBLIC_DEMO=1 npm run dev
 ```
 
-Open **http://localhost:3000** 🎉
+Open **http://localhost:3000** 🎉 — demo PINs **1234** (jeweller), **1111 / 2222 / 3333** (karigars).
+
+### 🎭 `NEXT_PUBLIC_DEMO=1`
+
+Demo mode is the difference between a watchable staging build and a production one:
+
+| With `NEXT_PUBLIC_DEMO=1` | Without it |
+|---|---|
+| The 6-digit OTP is shown on the card and kept in the DEMO SMS inbox, because no SMS is sent | OTP codes are masked in the message log |
+| `/api/ledger/demo-tamper` (tamper / repair) is open to a jeweller session | It answers **403** |
+| Seeded data is a demo workshop, not real money | same, but nothing is shown that a real user should not see |
+
+It is a **public** variable (`NEXT_PUBLIC_*` is inlined at build time), so it is a demo switch, not a
+secret. Leave it unset for a real deployment.
+
+A 90-second walkthrough for judges is in [`DEMO_SCRIPT.md`](./DEMO_SCRIPT.md).
 
 ### 📜 Scripts
 
@@ -157,7 +172,7 @@ Open **http://localhost:3000** 🎉
 | `npm run dev` | Start the dev server on port 3000 |
 | `npm run build` | Production build with strict type checking |
 | `npm start` | Serve the production build |
-| `npm test` | Run all 182 Vitest tests |
+| `npm test` | Run all 253 Vitest tests |
 | `npm run test:watch` | Tests in watch mode |
 | `npm run lint` | ESLint |
 | `npm run check:routes` | Route sanity check |
@@ -169,7 +184,7 @@ Deploying to Vercel or Render, or moving to PostgreSQL? See [`DEPLOYMENT.md`](./
 
 ## ✅ Quality
 
-- 🧪 **182 tests**: ledger integrity (tampering, reordering, deletion), auth privacy, OTP expiry/reuse, payment flows, fair-wastage bands
+- 🧪 **253 tests**: ledger integrity (tampering, reordering, deletion), auth privacy, OTP expiry/reuse, payment flows, fair-wastage bands
 - 🧹 **0 lint errors · 0 TypeScript errors**
 - 📦 **Production build verified**, Prisma client generated via `postinstall`
 
@@ -189,12 +204,40 @@ assets/                # README images
 
 ---
 
-## 🧭 Honest scope
+## 🧭 Prototype vs Production
 
-Tola is a working prototype, and it says so, both here and in the UI.
+This prototype uses Next.js 16 + SQLite. The pitch deck proposes FastAPI + PostgreSQL + Lyzr for production.
 
-- 🧠 **Deterministic AI agents.** The four agents run as rule-based, local algorithms: zero hallucinations, zero API cost, fully offline. The architecture is ready to plug in LLMs (OpenAI, Anthropic, Lyzr) via environment variables.
-- 🎭 **Demo adapters.** WhatsApp/SMS, UPI payouts and voice/photo AI are real interfaces running as **DEMO** adapters, visibly labelled in the UI.
+| | This repository (running now) | Pitch deck / production design |
+|---|---|---|
+| Web + API | **Next.js 16 App Router**, React 19, TypeScript | Python **FastAPI** services |
+| Database | **Prisma + SQLite** (`db/custom.db`), one file | **PostgreSQL**, managed, with backups |
+| Agents | In-process code in `src/lib/agents.ts` + `src/lib/llm.ts` | **Lyzr**-hosted agent orchestration |
+| Messaging | `NotificationLog` demo outbox | WhatsApp Cloud API / SMS gateway |
+| Payments | UPI **deep links** only; no money moves | PSP integration and settlement reconciliation |
+| Auth | PIN + scrypt hash, signed cookie session | OIDC / phone OTP through a provider |
+
+None of the right-hand column exists in this repo. It is the design, not a claim.
+
+## 🧠 Deterministic AI Adapters
+
+To prevent hallucinations and API costs, the agents use local rule-based fallbacks unless `OPENAI_API_KEY` is provided.
+
+- **No key → nothing leaves the machine.** Every agent computes its answer with deterministic code:
+  `scribeParse` (regex + Kannada/Hindi digit maps), `watcherAlerts` (date rules and ranking),
+  `fairVerdict` (pair history + trade benchmarks), `makingCharges`/`computeWastage` (the money).
+- **Key present → the model only rewords.** It may write the sentence, never the number or the
+  decision. Fair-wastage and Watcher results pass through an accusatory-word guardrail and fall back
+  to the template if they fail. The Settler's figures are computed before any model call.
+- **Every attempt is recorded.** `AgentRun` rows (Agents tab → **Agent Trace**) show agent, provider
+  (`LLM` or `Rule`), latency, fallback flag and timestamp; inputs are redacted and truncated to 200
+  characters, so no phone number is stored.
+- **Configuration is optional:** `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`
+  (default `gpt-4o-mini`). A bad key, a slow model or invalid JSON degrades to the rule path; it never
+  blocks a jeweller.
+
+🎭 **Demo adapters.** WhatsApp/SMS, UPI payouts and voice/photo input are real interfaces running as
+**DEMO** adapters, visibly labelled in the UI.
 
 ---
 
