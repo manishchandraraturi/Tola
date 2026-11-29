@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { scribeParse, matchKarigar } from "@/lib/tola";
 import { requireSession } from "@/lib/auth";
 import { callLlm } from "@/lib/llm";
+import { logAgentRun } from "@/lib/agent-log";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,15 @@ export async function POST(req: NextRequest) {
     };
     source = "llm";
   }
+
+  await logAgentRun(
+    "Scribe",
+    text,
+    `${source}${parsed.weight ? ` · ${parsed.weight} g` : ""}`,
+    llm.fallback ? "rule" : "openai",
+    llm.latencyMs,
+    llm.fallback
+  );
 
   const karigars = await db.karigar.findMany({ orderBy: { createdAt: "asc" } });
   const matched = matchKarigar(text, karigars);

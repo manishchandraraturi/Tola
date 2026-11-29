@@ -105,6 +105,17 @@ export type NotificationRow = {
   createdAt: string;
 };
 
+export type AgentRunRow = {
+  id: string;
+  agent: string;
+  input: string;
+  decision: string | null;
+  provider: string;
+  latencyMs: number;
+  fallback: boolean;
+  createdAt: string;
+};
+
 export type StateResponse = {
   jeweller: { name: string; city: string; rate: number };
   plan: { cap: number; proposedRupees: number; label: string };
@@ -132,6 +143,7 @@ export type StateResponse = {
     settledCount: number;
   };
   alerts: WatcherAlert[];
+  agentRuns: AgentRunRow[];
   notifications: NotificationRow[];
 };
 

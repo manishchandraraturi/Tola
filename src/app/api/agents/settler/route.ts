@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { appendLedger, makingCharges } from "@/lib/tola";
 import { requireJeweller } from "@/lib/auth";
 import { callLlm } from "@/lib/llm";
+import { logAgentRun } from "@/lib/agent-log";
 import {
   deterministicSettlementSummary,
   isAccusatory,
@@ -89,6 +90,15 @@ export async function POST(req: NextRequest) {
       source = "llm";
     }
   }
+
+  await logAgentRun(
+    "Settler",
+    `Slip #${slip.number} · ${slip.job}`,
+    `${source} · Rs ${amount}`,
+    llm.fallback ? "rule" : "openai",
+    llm.latencyMs,
+    llm.fallback
+  );
 
   return NextResponse.json({ statement, summary, source });
 }

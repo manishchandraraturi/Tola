@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { watcherAlerts } from "@/lib/tola";
 import { requireSession } from "@/lib/auth";
+import { logAgentRun } from "@/lib/agent-log";
 import { draftWatcherAlerts } from "@/lib/agents";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export async function GET(req: NextRequest) {
     include: { karigar: true },
     orderBy: { dueDate: "asc" },
   });
+  const draftingStartedAt = Date.now();
   const alerts = await draftWatcherAlerts(
     watcherAlerts(
       slips.map((s) => ({
@@ -28,6 +30,16 @@ export async function GET(req: NextRequest) {
       }))
     )
   );
+  const drafted = alerts.filter((a) => a.source === "llm").length;
+  await logAgentRun(
+    "Watcher",
+    `${alerts.length} due alert(s)`,
+    `${drafted} drafted by the model, ${alerts.length - drafted} on the template`,
+    drafted ? "openai" : "rule",
+    Date.now() - draftingStartedAt,
+    alerts.length > 0 && drafted === 0
+  );
+
   return NextResponse.json({
     alerts,
     summary: alerts.length

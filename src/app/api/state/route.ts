@@ -153,6 +153,12 @@ export async function GET(req: Request) {
   // Fair-wastage v2: trade-wide benchmark ranges by job keyword.
   const benchmarks = await db.wastageBenchmark.findMany({ orderBy: { keyword: "asc" } });
 
+  // P6-06: the Agent Trace. Only the jeweller sees how the agents answered;
+  // a karigar's payload never carries the workshop's model history.
+  const agentRuns = isJeweller
+    ? await db.agentRun.findMany({ orderBy: { createdAt: "desc" }, take: 20 })
+    : [];
+
   // The shop header follows the session: each jeweller sees their own name.
   const jewellerRow = isJeweller
     ? await db.jeweller.findUnique({ where: { id: actor.jewellerId } })
@@ -235,6 +241,7 @@ export async function GET(req: Request) {
       paidSample: payMetric.paid,
       settledCount: settled.length,
     },
+    agentRuns,
     alerts: watcherAlerts(
       slips.map((s) => ({
         number: s.number,

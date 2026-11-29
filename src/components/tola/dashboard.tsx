@@ -38,6 +38,7 @@ import {
   fmtDateTime,
   fmtRupees,
   type StateResponse,
+  type AgentRunRow,
   type SlipRow,
   type WatcherAlert,
 } from "./types";
@@ -727,7 +728,67 @@ function Agents({
         <FairConsole />
         <SettlerConsole slips={returnable} onRefresh={onRefresh} />
       </div>
+      <AgentTrace runs={state.agentRuns ?? []} />
     </div>
+  );
+}
+
+// P6-06: proof that the models are running. Every row is a real LLM attempt the
+// agent routes wrote down, including the ones that fell back to a rule.
+function AgentTrace({ runs }: { runs: AgentRunRow[] }) {
+  const labels: Record<string, string> = {
+    Scribe: "Scribe",
+    "Fair-Wastage": "Fair-Wastage",
+    Watcher: "Watcher",
+    Settler: "Settler",
+  };
+  return (
+    <SketchBox tone="white" variant="a" className="px-4 py-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-sketch text-lg font-bold text-ink">Agent Trace · every model call, on the record</p>
+        <span className="stamp ml-auto" style={{ background: "var(--marker-yellow)", border: "2px solid #B99420", color: "var(--ink)" }}>
+          {runs.length} run{runs.length === 1 ? "" : "s"}
+        </span>
+      </div>
+      <p className="mt-1 font-hand text-sm text-ink-soft">
+        Each row is one attempt. “Rule” means the model was unavailable or its answer was refused, so the
+        deterministic wording shipped instead.
+      </p>
+      {runs.length === 0 ? (
+        <p className="mt-3 font-hand text-sm text-ink-soft">
+          No agent has run yet. Draft a slip with the Scribe, or open the Fair-Wastage panel, and the trace fills up.
+        </p>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[560px] border-collapse text-left font-hand text-sm text-ink">
+            <thead>
+              <tr className="border-b-[2px] border-ink font-sketch text-xs uppercase tracking-wide">
+                <th className="py-1 pr-3">Agent</th>
+                <th className="py-1 pr-3">Provider</th>
+                <th className="py-1 pr-3">Latency</th>
+                <th className="py-1 pr-3">Fallback</th>
+                <th className="py-1 pr-3">What it saw</th>
+                <th className="py-1">When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((r) => (
+                <tr key={r.id} className="border-b border-dashed border-ink/30 align-top">
+                  <td className="py-1 pr-3 font-sketch font-bold">{labels[r.agent] ?? r.agent}</td>
+                  <td className="py-1 pr-3">{r.provider === "openai" ? "LLM" : "Rule"}</td>
+                  <td className="py-1 pr-3">{r.latencyMs} ms</td>
+                  <td className="py-1 pr-3">{r.fallback ? "yes — rule used" : "no — model used"}</td>
+                  <td className="max-w-[220px] truncate py-1 pr-3 text-ink-soft" title={r.input}>
+                    {r.decision ? `${r.input} → ${r.decision}` : r.input}
+                  </td>
+                  <td className="py-1 whitespace-nowrap text-ink-soft">{fmtDateTime(r.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </SketchBox>
   );
 }
 

@@ -968,6 +968,10 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
     signature?: string;
     slipNumber?: number;
     generatedAt?: string;
+    // P6-05/P6-06: the Settler's plain-language summary, drafted by the model
+    // when it could answer and written from the same numbers otherwise.
+    summary?: string;
+    summarySource?: string;
   }>(null);
 
   const wastagePreview =
@@ -1214,6 +1218,14 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
             <div className="mt-4">
               {statement ? (
                 <div className="border-[2.5px] border-ink bg-white px-4 py-3 sketch">
+                  {statement.summary && (
+                    <div className="mb-3 border-[2px] border-ink bg-[var(--marker-yellow)] px-3 py-2 sketch-c">
+                      <p className="font-sketch text-xs font-bold uppercase tracking-wide text-ink">
+                        {statement.summarySource === "llm" ? "AI summary · model wording" : "AI summary · template wording"}
+                      </p>
+                      <p className="mt-1 font-hand text-sm text-ink">{statement.summary}</p>
+                    </div>
+                  )}
                   <p className="font-sketch font-bold text-ink">Statement for both phones</p>
                   <ul className="mt-1 space-y-0.5 font-hand text-sm text-ink sm:text-base">
                     {statement.lines.map((l) => (
@@ -1260,7 +1272,11 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                   onClick={() =>
                     run(async () => {
                       const r = await post("/api/agents/settler", { slipId: slip.id });
-                      setStatement(r.statement);
+                      setStatement({
+                        ...r.statement,
+                        summary: r.summary,
+                        summarySource: r.source,
+                      });
                     }, "Settler built the statements and started the clock")
                   }
                 >

@@ -156,7 +156,10 @@ model Jeweller {
   slips          Slip[]
 }
 
-// Append-only, hash-linked record. Tampering shows.// hashVersion 1 = old format (no proof in payload).// hashVersion 2 = new format (proof included).model LedgerEntry {
+// Append-only, hash-linked record. Tampering shows.
+// hashVersion 1 = old format (no proof in payload).
+// hashVersion 2 = new format (proof included).
+model LedgerEntry {
   id        String   @id @default(cuid())
   seq       Int      @unique
   kind      String
@@ -237,5 +240,17 @@ model NotificationLog {
   actor     String
   text      String
   isDemo    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// P6-06: the Agent Trace. One row per LLM attempt, written by the agent routes.
+model AgentRun {
+  id        String   @id @default(cuid())
+  agent     String
+  input     String
+  decision  String?
+  provider  String
+  latencyMs Int
+  fallback  Boolean  @default(false)
   createdAt DateTime @default(now())
 }

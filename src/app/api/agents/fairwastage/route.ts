@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { ensureBenchmarks, fairVerdict, pairBand } from "@/lib/tola";
 import { requireSession } from "@/lib/auth";
 import { callLlm } from "@/lib/llm";
+import { logAgentRun } from "@/lib/agent-log";
 import { fairWastagePrompt, isAccusatory } from "@/lib/agents";
 
 export const dynamic = "force-dynamic";
@@ -68,6 +69,15 @@ export async function GET(req: NextRequest) {
               source = "llm";
             }
           }
+
+          await logAgentRun(
+            "Fair-Wastage",
+            verdict.evidence,
+            `${verdict.level} · ${source}`,
+            llm.fallback ? "rule" : "openai",
+            llm.latencyMs,
+            llm.fallback
+          );
 
           return {
             slipNumber: s.number,
