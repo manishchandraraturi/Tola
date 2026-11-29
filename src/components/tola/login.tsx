@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
 type KarigarOption = { id: string; name: string };
+type JewellerOption = { id: string; name: string; city?: string };
 
 /** PIN hints are demo scaffolding, so they only render when demo mode is on. */
 const DEMO = process.env.NEXT_PUBLIC_DEMO === "1";
@@ -24,10 +25,29 @@ export default function Login({
   const [role, setRole] = React.useState<"jeweller" | "karigar">("jeweller");
   const [pin, setPin] = React.useState<string>("1234");
   const [karigarId, setKarigarId] = React.useState<string>("");
+  // P5-04a: each shop logs in as its own account.
+  const [jewellers, setJewellers] = React.useState<JewellerOption[]>([]);
+  const [jewellerId, setJewellerId] = React.useState<string>("");
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   const selectedKarigarId = karigarId || karigars[0]?.id || "";
+  const selectedJewellerId = jewellerId || jewellers[0]?.id || "";
+
+  React.useEffect(() => {
+    let alive = true;
+    fetch("/api/auth/login", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : { jewellers: [] }))
+      .then((data) => {
+        if (alive) setJewellers((data.jewellers ?? []) as JewellerOption[]);
+      })
+      .catch(() => {
+        // The PIN can still be tried; the server answers if the list is empty.
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const login = async () => {
     setSubmitting(true);
@@ -39,7 +59,9 @@ export default function Login({
         body: JSON.stringify({
           role,
           pin,
-          ...(role === "karigar" ? { karigarId: selectedKarigarId } : {}),
+          ...(role === "karigar"
+            ? { karigarId: selectedKarigarId }
+            : { jewellerId: selectedJewellerId }),
         }),
       });
       const data = await res.json();
@@ -124,6 +146,41 @@ export default function Login({
             </div>
           </div>
 
+          {/* Jeweller account picker */}
+          {role === "jeweller" && (
+            <div className="border-[2.5px] border-ink bg-[var(--marker-yellow-soft)]/60 p-4 sketch-c">
+              <label
+                htmlFor="jeweller-account"
+                className="font-hand text-base font-bold text-ink"
+              >
+                Jeweller account
+              </label>
+              <select
+                id="jeweller-account"
+                value={selectedJewellerId}
+                onChange={(e) => setJewellerId(e.target.value)}
+                disabled={submitting || jewellers.length === 0}
+                className="mt-2 w-full border-[2.5px] border-ink bg-white px-3 py-3 font-hand text-base text-ink sketch-c outline-none sm:text-lg"
+              >
+                {jewellers.length === 0 && <option value="">No jewellers on file</option>}
+                {jewellers.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {j.name}
+                    {j.city ? ` · ${j.city}` : ""}
+                  </option>
+                ))}
+              </select>
+              {jewellers.length > 0 && (
+                <p className="mt-2 font-hand text-sm text-ink-soft">
+                  Logging in to{" "}
+                  <b className="text-ink">
+                    {jewellers.find((j) => j.id === selectedJewellerId)?.name ?? selectedJewellerId}
+                  </b>
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Karigar account picker */}
           {role === "karigar" && (
             <div className="border-[2.5px] border-ink bg-[var(--blue-fill)]/40 p-4 sketch-c">
@@ -186,7 +243,9 @@ export default function Login({
           <SketchButton
             tone="green"
             onClick={login}
-            disabled={submitting || pin.length !== 4}
+            disabled={
+              submitting || pin.length !== 4 || (role === "jeweller" && !selectedJewellerId)
+            }
             className="w-full py-4 font-bold text-lg sm:text-xl"
           >
             {submitting ? "Logging in…" : "Log in"}

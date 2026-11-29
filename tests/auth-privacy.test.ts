@@ -28,6 +28,7 @@ import { POST as returnRoute } from "@/app/api/slips/[id]/return/route";
 const dbFile = hoisted.url.replace(/^file:/, "");
 let raviId = "";
 let sureshId = "";
+let jewellerId = "";
 let raviSlipId = "";
 let sureshSlipId = "";
 
@@ -62,13 +63,16 @@ beforeAll(async () => {
   // The normal seed story: Ravi, Suresh, Meena, their slips and the ledger.
   await reseed(db);
 
-  // reseed() seeds the demo jeweller account; reset it to a known PIN.
-  const jewellerPin = hashPin("1234");
-  await db.jewellerAccount.upsert({
-    where: { id: "default" },
-    update: { pinHash: jewellerPin.pinHash, pinSalt: jewellerPin.pinSalt, failedAttempts: 0, lockedUntil: null },
-    create: { id: "default", pinHash: jewellerPin.pinHash, pinSalt: jewellerPin.pinSalt },
+  // P5-04a: reseed() seeds two shops; log in as Sri Lakshmi, with a known PIN.
+  const jeweller = await db.jeweller.findFirstOrThrow({
+    where: { name: "Sri Lakshmi Jewellers" },
   });
+  const jewellerPin = hashPin("1234");
+  await db.jeweller.update({
+    where: { id: jeweller.id },
+    data: { pinHash: jewellerPin.pinHash, pinSalt: jewellerPin.pinSalt, failedAttempts: 0, lockedUntil: null },
+  });
+  jewellerId = jeweller.id;
 
   const ravi = await db.karigar.findFirstOrThrow({ where: { name: "Ravi Kumar" } });
   const suresh = await db.karigar.findFirstOrThrow({ where: { name: "Suresh Patel" } });
@@ -171,7 +175,7 @@ describe("P2 session signing", () => {
 describe("P2 login & lockout", () => {
   it("logs the jeweller in and getActor reads the session cookie", async () => {
     const res = await loginRoute(
-      post("http://localhost/api/auth/login", { role: "jeweller", pin: "1234" })
+      post("http://localhost/api/auth/login", { role: "jeweller", jewellerId, pin: "1234" })
     );
     expect(res.status).toBe(200);
 
@@ -185,26 +189,26 @@ describe("P2 login & lockout", () => {
   });
 
   it("locks out after 5 wrong PINs and the 6th correct attempt gets 429", async () => {
-    await db.jewellerAccount.update({
-      where: { id: "default" },
+    await db.jeweller.update({
+      where: { id: jewellerId },
       data: { failedAttempts: 0, lockedUntil: null },
     });
 
     for (let i = 0; i < 5; i++) {
       const res = await loginRoute(
-        post("http://localhost/api/auth/login", { role: "jeweller", pin: "9999" })
+        post("http://localhost/api/auth/login", { role: "jeweller", jewellerId, pin: "9999" })
       );
       expect(res.status).toBe(401);
     }
 
     const locked = await loginRoute(
-      post("http://localhost/api/auth/login", { role: "jeweller", pin: "1234" })
+      post("http://localhost/api/auth/login", { role: "jeweller", jewellerId, pin: "1234" })
     );
     expect(locked.status).toBe(429);
     const body = (await locked.json()) as { error?: string };
     expect(body.error).toMatch(/too many wrong pin/i);
 
-    const account = await db.jewellerAccount.findUniqueOrThrow({ where: { id: "default" } });
+    const account = await db.jeweller.findUniqueOrThrow({ where: { id: jewellerId } });
     expect(account.failedAttempts).toBe(5);
     expect(account.lockedUntil).not.toBeNull();
   });

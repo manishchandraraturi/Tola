@@ -44,6 +44,9 @@ model Slip {
   pieceWeightGrams      Float?
   scrapWeightGrams      Float?
   wastageActualPct      Float?
+  // P5-04a: nullable so slips created before multi-jeweller keep working.
+  jewellerId            String?
+  jeweller              Jeweller?      @relation(fields: [jewellerId], references: [id])
   fairFlag              String?
   disputed              Boolean        @default(false)
   disputeNote           String?
@@ -139,9 +142,10 @@ model DisputeEvent {
   @@index([slipId])
 }
 
-// A jeweller who owns the business.
-model JewellerAccount {
-  id             String    @id @default("default")
+// A jeweller who owns a business. P5-04a: many jewellers share one deployment,
+// so each row is its own account and slips point back at it.
+model Jeweller {
+  id             String    @id @default(cuid())
   name           String    @default("Sri Lakshmi Jewellers")
   city           String    @default("Bengaluru")
   pinHash        String
@@ -149,6 +153,7 @@ model JewellerAccount {
   failedAttempts Int       @default(0)
   lockedUntil    DateTime?
   updatedAt      DateTime  @updatedAt
+  slips          Slip[]
 }
 
 // Append-only, hash-linked record. Tampering shows.// hashVersion 1 = old format (no proof in payload).// hashVersion 2 = new format (proof included).model LedgerEntry {

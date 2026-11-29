@@ -716,7 +716,7 @@ export async function reseed(client?: typeof db) {
   await dbClient.disputeEvent.deleteMany({});
   await dbClient.slip.deleteMany({});
   await dbClient.karigar.deleteMany({});
-  await dbClient.jewellerAccount.deleteMany({});
+  await dbClient.jeweller.deleteMany({});
   await dbClient.otpChallenge.deleteMany({});
   await dbClient.notificationLog.deleteMany({});
   await dbClient.alertLog.deleteMany({});
@@ -732,8 +732,12 @@ export async function reseed(client?: typeof db) {
       pinSalt: salt,
     };
   };
-  await dbClient.jewellerAccount.create({
-    data: { id: "default", ...pin("1234") },
+  // P5-04a: two shops, each with its own PIN, so they log in separately.
+  const sriLakshmi = await dbClient.jeweller.create({
+    data: { name: "Sri Lakshmi Jewellers", city: "Bengaluru", ...pin("1234") },
+  });
+  const mumbaiGold = await dbClient.jeweller.create({
+    data: { name: "Mumbai Gold Palace", city: "Mumbai", ...pin("1234") },
   });
 
   const day = (y: number, m: number, d: number, h = 10, min = 0) =>
@@ -757,7 +761,7 @@ export async function reseed(client?: typeof db) {
 
   const s211 = await dbClient.slip.create({
     data: {
-      number: 211, karigarId: suresh.id, weightGrams: 12.2, purity: "22K",
+      number: 211, jewellerId: sriLakshmi.id, karigarId: suresh.id, weightGrams: 12.2, purity: "22K",
       job: "Bangle set (2)", dueDate: day(Y, 11, 2), wastageAgreedPct: 3.5,
       status: "SETTLED", pieceWeightGrams: 11.62, scrapWeightGrams: 0.14,
       wastageActualPct: computeWastage(12.2, 11.62, 0.14, "22K").pct,
@@ -772,7 +776,7 @@ export async function reseed(client?: typeof db) {
   });
   const s212 = await dbClient.slip.create({
     data: {
-      number: 212, karigarId: meena.id, weightGrams: 8.6, purity: "22K",
+      number: 212, jewellerId: sriLakshmi.id, karigarId: meena.id, weightGrams: 8.6, purity: "22K",
       job: "Jhumkas (1 pair)", dueDate: day(Y, 11, 5), wastageAgreedPct: 4,
       status: "SETTLED", pieceWeightGrams: 8.14, scrapWeightGrams: 0.12,
       wastageActualPct: computeWastage(8.6, 8.14, 0.12, "22K").pct,
@@ -787,7 +791,7 @@ export async function reseed(client?: typeof db) {
   });
   const s213 = await dbClient.slip.create({
     data: {
-      number: 213, karigarId: suresh.id, weightGrams: 18.75, purity: "22K",
+      number: 213, jewellerId: sriLakshmi.id, karigarId: suresh.id, weightGrams: 18.75, purity: "22K",
       job: "Anklets (1 pair)", dueDate: day(Y, 11, 18), wastageAgreedPct: 3,
       status: "WORKING", makingCharges: makingCharges(18.75),
       customerName: "Deepa Menon", customerPhone: "+91 90080 55732",
@@ -797,7 +801,7 @@ export async function reseed(client?: typeof db) {
   });
   const s214 = await dbClient.slip.create({
     data: {
-      number: 214, karigarId: ravi.id, weightGrams: 25.4, purity: "22K",
+      number: 214, jewellerId: sriLakshmi.id, karigarId: ravi.id, weightGrams: 25.4, purity: "22K",
       job: "Necklace set", isWedding: true, dueDate: day(Y, 11, 12), wastageAgreedPct: 3,
       status: "ISSUED", makingCharges: makingCharges(25.4),
       customerName: "Priya & Arjun", customerPhone: "+91 90080 66845",
@@ -807,7 +811,7 @@ export async function reseed(client?: typeof db) {
   });
   const s215 = await dbClient.slip.create({
     data: {
-      number: 215, karigarId: meena.id, weightGrams: 14.0, purity: "18K",
+      number: 215, jewellerId: mumbaiGold.id, karigarId: meena.id, weightGrams: 14.0, purity: "18K",
       job: "Ring set (2)", dueDate: day(Y, 11, 11), wastageAgreedPct: 3,
       status: "RETURNED", pieceWeightGrams: 13.35, scrapWeightGrams: 0.15,
       wastageActualPct: computeWastage(14.0, 13.35, 0.15, "18K").pct,

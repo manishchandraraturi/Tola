@@ -5,9 +5,19 @@ import { checkLoginRateLimit, clientIpFromRequest } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
+// P5-04a: the login screen needs the list of shops to pick from. Names and ids
+// only — PIN hashes, salts and lockout state never leave the server.
+export async function GET() {
+  const jewellers = await db.jeweller.findMany({
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, city: true },
+  });
+  return NextResponse.json({ jewellers }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function POST(req: Request) {
   const body = await req.json();
-  const { role, karigarId, pin } = body;
+  const { role, karigarId, jewellerId, pin } = body;
 
   // Validate role
   if (role !== "jeweller" && role !== "karigar") {
@@ -34,8 +44,14 @@ export async function POST(req: Request) {
   }
 
   if (role === "jeweller") {
-    const account = await db.jewellerAccount.findUnique({ where: { id: "default" } });
-    if (!account) return NextResponse.json({ error: "Jeweller account not seeded." }, { status: 500 });
+    // P5-04a: a jeweller logs in as one specific shop, so the PIN is checked
+    // against that row (and its own lockout), not a shared singleton.
+    if (!jewellerId || typeof jewellerId !== "string") {
+      return NextResponse.json({ error: "Select a jeweller" }, { status: 400 });
+    }
+
+    const account = await db.jeweller.findUnique({ where: { id: jewellerId } });
+    if (!account) return NextResponse.json({ error: "Jeweller not found." }, { status: 404 });
 
     if (account.lockedUntil && account.lockedUntil.getTime() > Date.now()) {
       return NextResponse.json(
@@ -47,13 +63,13 @@ export async function POST(req: Request) {
     const valid = verifyPin(pin, account.pinHash, account.pinSalt);
     if (!valid) {
       // Count the miss; five misses lock the account for five minutes.
-      const updated = await db.jewellerAccount.update({
-        where: { id: "default" },
+      const updated = await db.jeweller.update({
+        where: { id: account.id },
         data: { failedAttempts: { increment: 1 } },
       });
       if (updated.failedAttempts >= 5) {
-        await db.jewellerAccount.update({
-          where: { id: "default" },
+        await db.jeweller.update({
+          where: { id: account.id },
           data: { lockedUntil: new Date(Date.now() + 5 * 60 * 1000) },
         });
       }
@@ -61,13 +77,22 @@ export async function POST(req: Request) {
     }
 
     // Success: reset lockout and failed attempts
-    await db.jewellerAccount.update({
-      where: { id: "default" },
+    await db.jeweller.update({
+      where: { id: account.id },
       data: { failedAttempts: 0, lockedUntil: null },
     });
 
-    const token = signSession({ role: "jeweller" });
-    const res = NextResponse.json({ ok: true, actor: { role: "jeweller", actorString: "jeweller", name: "Sri Lakshmi Jewellers" } });
+    const token = signSession({ role: "jeweller", jewellerId: account.id });
+    const res = NextResponse.json({
+      ok: true,
+      jewellerId: account.id,
+      actor: {
+        role: "jeweller",
+        jewellerId: account.id,
+        actorString: "jeweller",
+        name: account.name,
+      },
+    });
     res.cookies.set("tola_session", token, { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 7 });
     return res;
   } else {
