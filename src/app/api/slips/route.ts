@@ -111,6 +111,8 @@ export async function POST(req: NextRequest) {
     const slip = await db.slip.create({
       data: {
         number,
+        // P5-04b: the slip belongs to the shop that issued it.
+        jewellerId: actor.jewellerId ?? null,
         karigarId,
         weightGrams: Math.round(weightGrams * 100) / 100,
         purity,

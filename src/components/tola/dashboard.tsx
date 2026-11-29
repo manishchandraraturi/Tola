@@ -161,7 +161,7 @@ export default function Dashboard({
           <div className="hidden flex-col leading-tight sm:flex">
             <span className="font-sketch text-sm font-bold text-ink">{state.jeweller.name}</span>
             <span className="font-hand text-xs text-ink-soft">
-              {state.jeweller.city} · prototype: one jeweller, three karigars
+              {state.jeweller.city} · {state.karigars.length} karigars
             </span>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">

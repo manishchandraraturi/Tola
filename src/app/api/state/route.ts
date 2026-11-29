@@ -39,12 +39,17 @@ export async function GET(req: Request) {
     },
   });
   const isKarigar = actor.role === "karigar";
+  // P5-04b: a jeweller only ever sees the slips their own shop issued. Karigars
+  // keep seeing every slip issued to them, whichever jeweller it came from.
+  const isJeweller = actor.role === "jeweller";
   const karigars = isKarigar
     ? karigarsAll.filter((k) => k.id === actor.karigarId)
     : karigarsAll;
   const slips = isKarigar
     ? slipsAll.filter((s) => s.karigarId === actor.karigarId)
-    : slipsAll;
+    : isJeweller
+      ? slipsAll.filter((s) => s.jewellerId === actor.jewellerId)
+      : slipsAll;
 
   // Slips created before P8 have no customer link yet; backfill one so every
   // slip in the demo can be shared.
@@ -61,8 +66,8 @@ export async function GET(req: Request) {
     include: { slip: { select: { number: true } } },
   });
   const visibleSlipIds = new Set(slips.map((s) => s.id));
-  // A karigar's ledger view is limited to entries attached to their own slips.
-  const ledger = isKarigar
+  // Karigars see only entries on their own slips; a jeweller only their shop's.
+  const ledger = isKarigar || isJeweller
     ? ledgerAll.filter((e) => e.slipId !== null && visibleSlipIds.has(e.slipId))
     : ledgerAll;
 
@@ -137,7 +142,7 @@ export async function GET(req: Request) {
   const disputeEventsAll = await db.disputeEvent.findMany({
     select: { slipId: true, kind: true, createdAt: true },
   });
-  const disputeEvents = isKarigar
+  const disputeEvents = isKarigar || isJeweller
     ? disputeEventsAll.filter((e) => visibleSlipIds.has(e.slipId))
     : disputeEventsAll;
   const dMetrics = disputeMetrics(disputeEvents);
@@ -148,8 +153,17 @@ export async function GET(req: Request) {
   // Fair-wastage v2: trade-wide benchmark ranges by job keyword.
   const benchmarks = await db.wastageBenchmark.findMany({ orderBy: { keyword: "asc" } });
 
+  // The shop header follows the session: each jeweller sees their own name.
+  const jewellerRow = isJeweller
+    ? await db.jeweller.findUnique({ where: { id: actor.jewellerId } })
+    : await db.jeweller.findFirst({ orderBy: { name: "asc" } });
+
   return NextResponse.json({
-    jeweller: { name: "Sri Lakshmi Jewellers", city: "Bengaluru", rate: MAKING_CHARGE_PER_GRAM },
+    jeweller: {
+      name: jewellerRow?.name ?? "Jeweller",
+      city: jewellerRow?.city ?? "",
+      rate: MAKING_CHARGE_PER_GRAM,
+    },
     plan: { cap: KARIGAR_PLAN_CAP, proposedRupees: PROPOSED_PLAN_RUPEES, label: "proposed" },
     benchmarks: benchmarks.map((b) => ({
       keyword: b.keyword,

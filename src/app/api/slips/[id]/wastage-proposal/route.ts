@@ -91,6 +91,15 @@ export async function POST(
         { status: 403 }
       );
 
+    // P5-04b: only the shop that issued the slip may answer its proposal.
+    const owned = await db.slip.findUnique({
+      where: { id },
+      select: { jewellerId: true },
+    });
+    if (!owned) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
+    if (owned.jewellerId && owned.jewellerId !== actor.jewellerId)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
     const result = await respondWastageProposal(db, {
       slipId: id,
       side: "jeweller",

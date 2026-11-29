@@ -31,6 +31,9 @@ export async function POST(
       { error: "This slip belongs to another karigar." },
       { status: 403 }
     );
+  // P5-04b: another shop's dispute is none of this jeweller's business.
+  if (actor.role === "jeweller" && slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (slip.status !== "RETURNED")
     return NextResponse.json(
       { error: `Disputes are flagged on RETURNED slips; this one is ${slip.status}.` },

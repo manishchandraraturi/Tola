@@ -32,6 +32,9 @@ export async function POST(
       { error: "This slip belongs to another karigar." },
       { status: 403 }
     );
+  // P5-04b: a jeweller may only touch slips their own shop issued.
+  if (actor.role === "jeweller" && slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (slip.status !== "RETURNED")
     return NextResponse.json({ error: `Slip is ${slip.status}; approvals happen after return.` }, { status: 400 });
   if (slip.disputed)
