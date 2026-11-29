@@ -46,7 +46,21 @@ export async function POST(
   if (piece + scrap > slip.weightGrams)
     return NextResponse.json({ error: "Piece + scrap cannot weigh more than the gold issued." }, { status: 400 });
 
-  const wastage = computeWastage(slip.weightGrams, piece, scrap, slip.purity);
+  // P5-03: scrap the refiner already recovered comes off the loss, so the
+  // ledger balances: issued - piece - scrap - recovered = unaccounted.
+  const recovered = await db.scrapLot.aggregate({
+    where: { slipId: id },
+    _sum: { recoveredG: true },
+  });
+  const refinerRecoveredGrams = Math.round((recovered._sum.recoveredG ?? 0) * 100) / 100;
+
+  const wastage = computeWastage(
+    slip.weightGrams,
+    piece,
+    scrap,
+    slip.purity,
+    refinerRecoveredGrams
+  );
   const actual = wastage.pct;
 
   // Fair-wastage: compare with this pair's history (settled slips of this karigar).
@@ -78,10 +92,10 @@ export async function POST(
 
   await appendLedger(
     "RETURN",
-    `Slip #${slip.number} returned — piece ${piece.toFixed(2)} g + scrap ${scrap.toFixed(2)} g. Wastage: ${wastage.pct}% (${wastage.lostGrams.toFixed(2)} g lost, ${wastage.lostFineGrams.toFixed(2)} g fine at ${slip.purity}), agreed was ${slip.wastageAgreedPct}%.`,
+    `Slip #${slip.number} returned — piece ${piece.toFixed(2)} g + scrap ${scrap.toFixed(2)} g. Refiner recovered ${refinerRecoveredGrams.toFixed(2)} g. Wastage: ${wastage.pct}% (${wastage.lostGrams.toFixed(2)} g lost, ${wastage.lostFineGrams.toFixed(2)} g fine at ${slip.purity}), agreed was ${slip.wastageAgreedPct}%.`,
     slip.id
   );
   await appendLedger("FLAG", `Fair-wastage on slip #${slip.number}: ${verdict.text}`, slip.id);
 
-  return NextResponse.json({ slip: updated, verdict, wastage });
+  return NextResponse.json({ slip: updated, verdict, wastage, refinerRecoveredGrams });
 }

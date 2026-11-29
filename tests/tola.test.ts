@@ -52,6 +52,15 @@ describe("computeWastage", () => {
     expect(computeWastage(14.0, 13.35, 0.15, "18K").pct).toBe(3.57);
   });
 
+  it("takes refiner-recovered scrap off the loss", () => {
+    // P5-03: 100 issued - 95 piece - 2 scrap - 1 refiner recovered = 2 g lost.
+    expect(computeWastage(100, 95, 2, "22K", 1)).toEqual({
+      lostGrams: 2,
+      lostFineGrams: 1.83,
+      pct: 2,
+    });
+  });
+
   it("reports the loss in raw and fine grams", () => {
     // P5-02: 3 g lost at 22K is 3 * 0.916 = 2.75 g of fine (24K) gold.
     expect(computeWastage(100, 95, 2, "22K")).toEqual({

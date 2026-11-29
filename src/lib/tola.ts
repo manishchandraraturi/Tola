@@ -20,10 +20,12 @@ export function computeWastage(
   issued: number,
   piece: number,
   scrap: number,
-  purity: string = "22K"
+  purity: string = "22K",
+  refinerRecoveredGrams: number = 0
 ): WastageResult {
-  // Wastage = what is neither in the finished piece nor recoverable scrap.
-  const lost = issued - piece - scrap;
+  // Wastage = what is neither in the finished piece, handed back as scrap, nor
+  // later recovered by the refiner from that scrap (P5-03).
+  const lost = issued - piece - scrap - refinerRecoveredGrams;
   const lostGrams = Math.round(lost * 100) / 100;
   const lostFineGrams = Math.round(lostGrams * purityFactor(purity) * 100) / 100;
   const pct = Math.round((lost / issued) * 10000) / 100; // percent, 2 decimals

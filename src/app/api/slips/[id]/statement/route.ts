@@ -17,7 +17,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
 
   // Ownership for a karigar was enforced above; a jeweller sees every slip.
-  const slip = await db.slip.findUnique({ where: { id }, include: { karigar: true, payment: true } });
+  const slip = await db.slip.findUnique({
+    where: { id },
+    include: { karigar: true, payment: true, scrapLots: { orderBy: { refinedAt: "asc" } } },
+  });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
 
   const entries = await db.ledgerEntry.findMany({
@@ -60,6 +63,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         pieceWeightGrams: slip.pieceWeightGrams,
         scrapWeightGrams: slip.scrapWeightGrams,
         wastageActualPct: slip.wastageActualPct,
+        // P5-03: refiner recoveries, so the statement can show the reconciliation.
+        scrapLots: slip.scrapLots.map((lot) => ({
+          id: lot.id,
+          recoveredG: lot.recoveredG,
+          refinedAt: lot.refinedAt,
+          refinerProof: lot.refinerProof,
+        })),
         makingCharges: slip.makingCharges,
         karigar: { name: slip.karigar.name, phone: slip.karigar.phone },
         createdAt: slip.createdAt,
