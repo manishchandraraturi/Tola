@@ -26,7 +26,9 @@ import { GET as readState } from "@/app/api/state/route";
 import { POST as approveSlip } from "@/app/api/slips/[id]/approve/route";
 import { POST as returnSlip } from "@/app/api/slips/[id]/return/route";
 import { POST as disputeSlip } from "@/app/api/slips/[id]/dispute/route";
+import { PATCH as patchSlip } from "@/app/api/slips/[id]/route";
 import { GET as readStatement } from "@/app/api/slips/[id]/statement/route";
+import { POST as payPayment } from "@/app/api/payments/[id]/pay/route";
 import { GET as exportAudit } from "@/app/api/audit/export/route";
 
 const dbFile = hoisted.url.replace(/^file:/, "");
@@ -41,6 +43,8 @@ const seeded = {
   /** A karigar who exists but has never been issued gold. */
   unlinkedId: "",
   sriLakshmiSlipId: "",
+  sriLakshmiPaymentId: "",
+  sriLakshmiCustomerName: "",
   mumbaiGoldSlipId: "",
   workingSlipId: "",
 };
@@ -50,11 +54,12 @@ type StateBody = {
   slips: Array<{ number: number; jewellerId: string | null }>;
   karigars: Array<{ id: string; name: string }>;
   ledger: Array<{ slipId: string | null }>;
+  agentRuns: Array<{ id: string; agent: string; jewellerId: string | null }>;
   stats: { openSlips: number; goldOut: number };
 };
 
 function call(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH",
   path: string,
   cookie: string,
   body?: Record<string, unknown>
@@ -114,6 +119,15 @@ beforeAll(async () => {
   ).id;
   seeded.mumbaiGoldSlipId = (await db.slip.findFirstOrThrow({ where: { number: 215 } })).id;
   seeded.workingSlipId = (await db.slip.findFirstOrThrow({ where: { number: 213 } })).id;
+
+  // #211 is Sri Lakshmi's paid slip: it carries the payment the cross-tenant
+  // "pay" attempt below aims at.
+  const paid211 = await db.slip.findFirstOrThrow({ where: { number: 211 } });
+  seeded.sriLakshmiPaymentId = (
+    await db.payment.findFirstOrThrow({ where: { slipId: paid211.id } })
+  ).id;
+  const slip214 = await db.slip.findUniqueOrThrow({ where: { id: seeded.sriLakshmiSlipId } });
+  seeded.sriLakshmiCustomerName = slip214.customerName ?? "";
 
   seeded.unlinkedId = (
     await db.karigar.create({
@@ -243,6 +257,67 @@ describe("P9-01 export isolation", () => {
     const mumbaiCsv = await mumbaiRes.text();
     expect(slipNumbersIn(mumbaiCsv)).toEqual([215]);
     expect(mumbaiCsv).not.toMatch(/^(211|212|213|214),/m);
+  });
+});
+
+describe("P9-02 remaining cross-tenant leaks", () => {
+  it("refuses Mumbai Gold rewriting the customer on Sri Lakshmi's slip (403)", async () => {
+    const res = await patchSlip(
+      call("PATCH", `/api/slips/${seeded.sriLakshmiSlipId}`, asJeweller(seeded.mumbaiGoldId), {
+        customerName: "Hijacked Name",
+        customerPhone: "+91 99999 99999",
+      }),
+      routeParams(seeded.sriLakshmiSlipId)
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()) as { error?: string }).toMatchObject({ error: "Forbidden" });
+
+    const slip = await db.slip.findUniqueOrThrow({ where: { id: seeded.sriLakshmiSlipId } });
+    expect(slip.customerName).toBe(seeded.sriLakshmiCustomerName);
+    expect(slip.customerPhone).not.toBe("+91 99999 99999");
+  });
+
+  it("refuses Mumbai Gold recording a UPI reference on Sri Lakshmi's payment (403)", async () => {
+    const before = await db.payment.findUniqueOrThrow({
+      where: { id: seeded.sriLakshmiPaymentId },
+    });
+
+    const res = await payPayment(
+      call("POST", `/api/payments/${seeded.sriLakshmiPaymentId}/pay`, asJeweller(seeded.mumbaiGoldId), {
+        upiRef: "410011112222",
+      }),
+      routeParams(seeded.sriLakshmiPaymentId)
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()) as { error?: string }).toMatchObject({ error: "Forbidden" });
+
+    const after = await db.payment.findUniqueOrThrow({ where: { id: seeded.sriLakshmiPaymentId } });
+    expect(after.upiRef).toBe(before.upiRef);
+    expect(after.status).toBe(before.status);
+  });
+
+  it("shows each jeweller only their own AgentRun trace", async () => {
+    const run = await db.agentRun.create({
+      data: {
+        jewellerId: seeded.sriLakshmiId,
+        agent: "Settler",
+        input: "Slip #212 · Jhumkas (1 pair)",
+        decision: "rule · Rs 3270",
+        provider: "rule",
+        latencyMs: 12,
+        fallback: true,
+      },
+    });
+
+    const other = await stateFor(asJeweller(seeded.mumbaiGoldId));
+    expect(other.agentRuns.map((r) => r.id)).not.toContain(run.id);
+    expect(other.agentRuns).toEqual([]);
+
+    const owner = await stateFor(asJeweller(seeded.sriLakshmiId));
+    expect(owner.agentRuns.map((r) => r.id)).toContain(run.id);
+    for (const r of owner.agentRuns) {
+      expect(r.jewellerId).toBe(seeded.sriLakshmiId);
+    }
   });
 });
 

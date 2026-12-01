@@ -19,7 +19,8 @@ export async function POST(
   const actor = await requireJeweller(req);
   if (actor instanceof NextResponse) return actor;
 
-  // Validate before recording anything.
+  // Validate before recording anything. Body shape is not tenant data, so this
+  // stays ahead of the ownership lookup and keeps the 400 contract.
   const parsed = PayPaymentSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
@@ -27,6 +28,15 @@ export async function POST(
       { status: 400 }
     );
   }
+
+  // P9-02: only the shop that owes this payment may record its UPI reference.
+  const payment = await db.payment.findUnique({
+    where: { id },
+    select: { id: true, slip: { select: { jewellerId: true } } },
+  });
+  if (!payment) return NextResponse.json({ error: "Payment not found." }, { status: 404 });
+  if (payment.slip.jewellerId && payment.slip.jewellerId !== actor.jewellerId)
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const result = await recordUpiPayment(db, {
     paymentId: id,

@@ -18,8 +18,15 @@ export async function PATCH(
 
   const body = await req.json();
 
-  const slip = await db.slip.findUnique({ where: { id }, select: { id: true } });
+  const slip = await db.slip.findUnique({
+    where: { id },
+    select: { id: true, jewellerId: true },
+  });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
+  // P9-02: customer details belong to the shop that issued the slip. Another
+  // jeweller's session must not be able to rewrite the name on this link.
+  if (slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const customerName = String(body.customerName ?? "").trim().slice(0, 80) || null;
   const customerPhone = String(body.customerPhone ?? "").trim().slice(0, 24) || null;

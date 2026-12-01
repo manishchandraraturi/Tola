@@ -245,8 +245,11 @@ model NotificationLog {
 
 // P6-06: the Agent Trace. One row per LLM attempt, written by the agent routes.
 model AgentRun {
-  id        String   @id @default(cuid())
-  agent     String
+  id         String   @id @default(cuid())
+  // P9-02: the shop whose session produced this agent answer. Nullable because
+  // a karigar session has no single shop, and old rows predate the column.
+  jewellerId String?
+  agent      String
   input     String
   decision  String?
   provider  String

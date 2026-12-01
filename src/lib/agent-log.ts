@@ -24,11 +24,14 @@ export async function logAgentRun(
   decision: string | null,
   provider: string,
   latencyMs: number,
-  fallback: boolean
+  fallback: boolean,
+  /** P9-02: the shop whose session produced the answer; absent for karigars. */
+  jewellerId?: string
 ): Promise<void> {
   try {
     await db.agentRun.create({
       data: {
+        jewellerId: jewellerId ?? null,
         agent,
         input: redactAgentInput(input),
         decision: decision ? redactAgentInput(decision) : null,

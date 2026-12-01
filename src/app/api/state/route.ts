@@ -155,8 +155,13 @@ export async function GET(req: Request) {
 
   // P6-06: the Agent Trace. Only the jeweller sees how the agents answered;
   // a karigar's payload never carries the workshop's model history.
+  // P9-02: and a jeweller only sees their own shop's runs, never another's.
   const agentRuns = isJeweller
-    ? await db.agentRun.findMany({ orderBy: { createdAt: "desc" }, take: 20 })
+    ? await db.agentRun.findMany({
+        where: { jewellerId: actor.jewellerId },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      })
     : [];
 
   // The shop header follows the session: each jeweller sees their own name.

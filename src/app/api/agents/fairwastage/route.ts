@@ -76,7 +76,8 @@ export async function GET(req: NextRequest) {
             `${verdict.level} · ${source}`,
             llm.fallback ? "rule" : "openai",
             llm.latencyMs,
-            llm.fallback
+            llm.fallback,
+            actor.jewellerId
           );
 
           return {

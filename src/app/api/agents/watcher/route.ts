@@ -37,7 +37,8 @@ export async function GET(req: NextRequest) {
     `${drafted} drafted by the model, ${alerts.length - drafted} on the template`,
     drafted ? "openai" : "rule",
     Date.now() - draftingStartedAt,
-    alerts.length > 0 && drafted === 0
+    alerts.length > 0 && drafted === 0,
+    actor.jewellerId
   );
 
   return NextResponse.json({

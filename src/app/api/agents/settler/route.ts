@@ -97,7 +97,8 @@ export async function POST(req: NextRequest) {
     `${source} · Rs ${amount}`,
     llm.fallback ? "rule" : "openai",
     llm.latencyMs,
-    llm.fallback
+    llm.fallback,
+    actor.jewellerId
   );
 
   return NextResponse.json({ statement, summary, source });
