@@ -15,7 +15,7 @@ No more paper slips. No more *"I said 3%!" / "No, we said 4%!"*
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=for-the-badge&logo=prisma&logoColor=white)
 ![Tailwind](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
-![Vitest](https://img.shields.io/badge/tests-253_passing-2ea44f?style=for-the-badge&logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-318_passing-2ea44f?style=for-the-badge&logo=vitest&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-offline--first-F5A623?style=for-the-badge)
 ![i18n](https://img.shields.io/badge/EN_·_हिन्दी_·_ಕನ್ನಡ-8B5CF6?style=for-the-badge)
 
@@ -104,6 +104,9 @@ Low literacy, patchy signal, cheap phones, so:
 | 🔑 **OTP signatures** | Issue, return approval and settlement need a 6-digit OTP: hash-only storage, 5-minute expiry, 3 attempts. |
 | 🙈 **Strict data isolation** | PIN-based auth for jeweller and karigars. A karigar sees **only** their own slips, balances and ledger entries. |
 | ✅ **Server-side validation** | Every API route validates strictly on the server. |
+| 🔥 **Refiner trust** | A refiner's public link can log recovered scrap, but the lot starts `PENDING`. It only reduces wastage after the jeweller acknowledges it with an OTP, and it can never push the slip past the grams issued. |
+
+A fuller account — including what each control does *not* protect — is in [`SECURITY.md`](./SECURITY.md).
 
 ---
 
@@ -121,7 +124,7 @@ Low literacy, patchy signal, cheap phones, so:
 | Language | TypeScript |
 | UI | Tailwind CSS 4, shadcn/ui, custom Sketch Notebook design system |
 | Database | Prisma ORM + **SQLite** (prototype). PostgreSQL is the production design |
-| Testing | Vitest: **253 passing tests** across 18 files |
+| Testing | Vitest: **318 passing tests** across 21 files |
 | Architecture | Full-stack Next.js, server-side API routes, offline-first PWA |
 
 ---
@@ -150,6 +153,9 @@ NEXT_PUBLIC_DEMO=1 npm run dev
 
 Open **http://localhost:3000** 🎉 — demo PINs **1234** (jeweller), **1111 / 2222 / 3333** (karigars).
 
+Optional: add `LYZR_API_KEY` and `LYZR_AGENT_ID` to `.env` to route Fair-Wastage through a
+Lyzr-hosted agent; without them the same endpoint answers from the local rule.
+
 ### 🎭 `NEXT_PUBLIC_DEMO=1`
 
 Demo mode is the difference between a watchable staging build and a production one:
@@ -172,7 +178,7 @@ A 90-second walkthrough for judges is in [`DEMO_SCRIPT.md`](./DEMO_SCRIPT.md).
 | `npm run dev` | Start the dev server on port 3000 |
 | `npm run build` | Production build with strict type checking |
 | `npm start` | Serve the production build |
-| `npm test` | Run all 253 Vitest tests |
+| `npm test` | Run all 318 Vitest tests |
 | `npm run test:watch` | Tests in watch mode |
 | `npm run lint` | ESLint |
 | `npm run check:routes` | Route sanity check |
@@ -184,7 +190,7 @@ Deploying to Vercel or Render, or moving to PostgreSQL? See [`DEPLOYMENT.md`](./
 
 ## ✅ Quality
 
-- 🧪 **253 tests**: ledger integrity (tampering, reordering, deletion), auth privacy, OTP expiry/reuse, payment flows, fair-wastage bands
+- 🧪 **318 tests**: ledger integrity (tampering, reordering, deletion), auth privacy, cross-tenant isolation, OTP expiry/reuse, payment flows, refiner scrap acknowledgement, fair-wastage bands, i18n parity and offline signature gating
 - 🧹 **0 lint errors · 0 TypeScript errors**
 - 📦 **Production build verified**, Prisma client generated via `postinstall`
 
@@ -206,35 +212,43 @@ assets/                # README images
 
 ## 🧭 Prototype vs Production
 
-This prototype uses Next.js 16 + SQLite. The pitch deck proposes FastAPI + PostgreSQL + Lyzr for production.
+This prototype uses Next.js 16 + SQLite. The pitch deck proposes FastAPI + PostgreSQL + Lyzr for
+production.
 
 | | This repository (running now) | Pitch deck / production design |
 |---|---|---|
 | Web + API | **Next.js 16 App Router**, React 19, TypeScript | Python **FastAPI** services |
 | Database | **Prisma + SQLite** (`db/custom.db`), one file | **PostgreSQL**, managed, with backups |
-| Agents | In-process code in `src/lib/agents.ts` + `src/lib/llm.ts` | **Lyzr**-hosted agent orchestration |
+| Agents | In-process rules in `src/lib/agents.ts`; optional **Lyzr** (Fair-Wastage) and OpenAI wording via `src/lib/llm.ts` | **Lyzr**-hosted orchestration for all four agents |
 | Messaging | `NotificationLog` demo outbox | WhatsApp Cloud API / SMS gateway |
 | Payments | UPI **deep links** only; no money moves | PSP integration and settlement reconciliation |
 | Auth | PIN + scrypt hash, signed cookie session | OIDC / phone OTP through a provider |
 
-None of the right-hand column exists in this repo. It is the design, not a claim.
+Apart from the optional Lyzr call in Fair-Wastage, none of the right-hand column exists in this
+repo. It is the design, not a claim.
 
-## 🧠 Deterministic AI Adapters
+## 🧠 AI Adapters: Lyzr, OpenAI, or Rules
 
-To prevent hallucinations and API costs, the agents use local rule-based fallbacks unless `OPENAI_API_KEY` is provided.
+Every agent has a deterministic path, so the app works with no AI keys at all. A hosted model may
+reword the verdict; it never computes the number or changes the decision.
 
-- **No key → nothing leaves the machine.** Every agent computes its answer with deterministic code:
+- **Fair-Wastage tries Lyzr first.** When `LYZR_API_KEY` and `LYZR_AGENT_ID` are set,
+  `/api/agents/fairwastage` calls a **Lyzr**-hosted agent (`callLyzrAgent` in `src/lib/llm.ts`). If
+  that fails or is unconfigured it tries the OpenAI seam (`callLlm`), and if that also fails it uses
+  the local `fairVerdict` rule. The response carries a `source` of `lyzr`, `llm` or `rule`, so the
+  path taken is never a guess.
+- **No key → nothing leaves the machine.** Every agent can answer with deterministic code:
   `scribeParse` (regex + Kannada/Hindi digit maps), `watcherAlerts` (date rules and ranking),
   `fairVerdict` (pair history + trade benchmarks), `makingCharges`/`computeWastage` (the money).
 - **Key present → the model only rewords.** It may write the sentence, never the number or the
   decision. Fair-wastage and Watcher results pass through an accusatory-word guardrail and fall back
   to the template if they fail. The Settler's figures are computed before any model call.
 - **Every attempt is recorded.** `AgentRun` rows (Agents tab → **Agent Trace**) show agent, provider
-  (`LLM` or `Rule`), latency, fallback flag and timestamp; inputs are redacted and truncated to 200
-  characters, so no phone number is stored.
-- **Configuration is optional:** `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`
-  (default `gpt-4o-mini`). A bad key, a slow model or invalid JSON degrades to the rule path; it never
-  blocks a jeweller.
+  (`Lyzr`, `LLM` or `Rule`), latency, fallback flag and timestamp, scoped to the signed-in jeweller.
+  Inputs are redacted and truncated to 200 characters, so no phone number is stored.
+- **Configuration is optional:** `LYZR_API_KEY` + `LYZR_AGENT_ID` for Lyzr, or `OPENAI_API_KEY`,
+  `OPENAI_BASE_URL`, `OPENAI_MODEL` (default `gpt-4o-mini`) for OpenAI. A bad key, a slow model or
+  invalid JSON degrades to the next path; it never blocks a jeweller.
 
 🎭 **Demo adapters.** WhatsApp/SMS, UPI payouts and voice/photo input are real interfaces running as
 **DEMO** adapters, visibly labelled in the UI.
