@@ -8,6 +8,10 @@ export const dynamic = "force-dynamic";
 // tsx/ts-node, and installing one just to run a seed is not worth a dependency.
 // It only adds rows; the five demo slips stay where they are.
 export async function POST(req: Request) {
+  // P9-01: same two gates, same order as /api/seed — the demo flag first, then
+  // the jeweller session, so a non-demo build never reveals that a seed exists.
+  if (process.env.NEXT_PUBLIC_DEMO !== "1")
+    return NextResponse.json({ error: "Demo mode disabled" }, { status: 403 });
   const actor = await requireJeweller(req);
   if (actor instanceof NextResponse) return actor;
 

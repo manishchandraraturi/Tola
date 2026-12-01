@@ -16,12 +16,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (guard instanceof NextResponse) return guard;
   }
 
-  // Ownership for a karigar was enforced above; a jeweller sees every slip.
+  // Ownership for a karigar was enforced above.
   const slip = await db.slip.findUnique({
     where: { id },
     include: { karigar: true, payment: true, scrapLots: { orderBy: { refinedAt: "asc" } } },
   });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
+  // P9-01: a jeweller reads their own shop's statements, never another shop's.
+  if (actor.role === "jeweller" && slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const entries = await db.ledgerEntry.findMany({
     where: { slipId: id },

@@ -11,7 +11,11 @@ export async function GET(req: Request) {
   const actor = await requireJeweller(req);
   if (actor instanceof NextResponse) return actor;
   try {
+    // P9-01: the CSV carries the session's shop only. The ledger chain is still
+    // verified over every entry — chain integrity is a property of the whole
+    // append-only log — but only this shop's rows are exported.
     const slips = await db.slip.findMany({
+      where: { jewellerId: actor.jewellerId },
       orderBy: { number: "asc" },
       include: { karigar: { select: { name: true } }, payment: true },
     });
