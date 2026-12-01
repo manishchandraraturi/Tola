@@ -26,8 +26,15 @@ export default async function StatementPage({
   });
 
   // P5-03: issued - piece - scrap - refiner recovered = unaccounted loss.
+  // P9-03b: only lots the jeweller acknowledged may reduce the loss. A pending
+  // refiner claim is shown on its own line, so it is visible but never counted.
   const g2 = (n: number) => Math.round(n * 100) / 100;
-  const refinerRecoveredGrams = g2(slip.scrapLots.reduce((a, lot) => a + lot.recoveredG, 0));
+  const acknowledgedLots = slip.scrapLots.filter((lot) => lot.status === "ACKNOWLEDGED");
+  const pendingLots = slip.scrapLots.filter((lot) => lot.status !== "ACKNOWLEDGED");
+  const refinerRecoveredGrams = g2(
+    acknowledgedLots.reduce((a, lot) => a + lot.recoveredG, 0)
+  );
+  const pendingRecoveredGrams = g2(pendingLots.reduce((a, lot) => a + lot.recoveredG, 0));
   const pieceGrams = slip.pieceWeightGrams ?? 0;
   const scrapGrams = slip.scrapWeightGrams ?? 0;
   const unaccountedGrams = g2(slip.weightGrams - pieceGrams - scrapGrams - refinerRecoveredGrams);
@@ -90,6 +97,12 @@ export default async function StatementPage({
             <p>Returned piece: <b>{pieceGrams.toFixed(2)} g</b></p>
             <p>Scrap: <b>{scrapGrams.toFixed(2)} g</b></p>
             <p>Refiner recovered: <b>{refinerRecoveredGrams.toFixed(2)} g</b></p>
+            {pendingLots.length > 0 && (
+              <p className="text-ink-soft">
+                Pending refiner: <b>{pendingRecoveredGrams.toFixed(2)} g</b> — not counted until the
+                jeweller acknowledges
+              </p>
+            )}
             <p className="col-span-2">
               Unaccounted loss: <b>{unaccountedGrams.toFixed(2)} g</b>
             </p>
@@ -100,6 +113,7 @@ export default async function StatementPage({
                 <li key={lot.id}>
                   Refiner lot: {lot.recoveredG.toFixed(2)} g recovered · {dt(lot.refinedAt)}
                   {lot.refinerProof ? ` · ${lot.refinerProof}` : ""}
+                  {lot.status === "ACKNOWLEDGED" ? " · acknowledged" : " · pending acknowledgement"}
                 </li>
               ))}
             </ul>
