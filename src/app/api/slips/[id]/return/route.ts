@@ -51,8 +51,10 @@ export async function POST(
 
   // P5-03: scrap the refiner already recovered comes off the loss, so the
   // ledger balances: issued - piece - scrap - recovered = unaccounted.
+  // P9-03: only lots the jeweller has acknowledged count. A pending refiner
+  // claim is not allowed to shrink the wastage on its own.
   const recovered = await db.scrapLot.aggregate({
-    where: { slipId: id },
+    where: { slipId: id, status: "ACKNOWLEDGED" },
     _sum: { recoveredG: true },
   });
   const refinerRecoveredGrams = Math.round((recovered._sum.recoveredG ?? 0) * 100) / 100;

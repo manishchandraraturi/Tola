@@ -25,6 +25,9 @@ export function computeWastage(
 ): WastageResult {
   // Wastage = what is neither in the finished piece, handed back as scrap, nor
   // later recovered by the refiner from that scrap (P5-03).
+  // P9-03: `refinerRecoveredGrams` must be the sum of ACKNOWLEDGED scrap lots
+  // only. A refiner's pending claim is not evidence, so it never comes off the
+  // loss. The caller owns that filter; this function stays pure.
   const lost = issued - piece - scrap - refinerRecoveredGrams;
   const lostGrams = Math.round(lost * 100) / 100;
   const lostFineGrams = Math.round(lostGrams * purityFactor(purity) * 100) / 100;

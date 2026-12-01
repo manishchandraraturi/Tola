@@ -105,12 +105,18 @@ model SlipPhoto {
 // P10: scrap recovered by the refiner, linked to the slip it came from.
 // refinerProof holds the demo OTP/receipt string for the refiner's signature.
 model ScrapLot {
-  id           String   @id @default(cuid())
-  slipId       String
-  slip         Slip     @relation(fields: [slipId], references: [id], onDelete: Cascade)
-  recoveredG   Float
-  refinedAt    DateTime @default(now())
-  refinerProof String?
+  id               String    @id @default(cuid())
+  slipId           String
+  slip             Slip      @relation(fields: [slipId], references: [id], onDelete: Cascade)
+  recoveredG       Float
+  // P9-03: a refiner's claim is only a claim. It reduces wastage once the
+  // jeweller acknowledges it with an OTP. Lots created before this column
+  // default to PENDING and must be acknowledged too.
+  status           String    @default("PENDING")
+  acknowledgedAt   DateTime?
+  acknowledgedProof String?
+  refinedAt        DateTime  @default(now())
+  refinerProof     String?
 
   @@index([slipId])
 }

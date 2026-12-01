@@ -37,6 +37,7 @@ import { POST as returnSlip } from "@/app/api/slips/[id]/return/route";
 import { POST as disputeSlip } from "@/app/api/slips/[id]/dispute/route";
 import { GET as readStatement } from "@/app/api/slips/[id]/statement/route";
 import { POST as wastageProposal } from "@/app/api/slips/[id]/wastage-proposal/route";
+import { POST as acknowledgeScrap } from "@/app/api/slips/[id]/acknowledge-scrap/route";
 import { POST as recordPayment } from "@/app/api/payments/[id]/pay/route";
 import { POST as confirmPayment } from "@/app/api/payments/[id]/confirm/route";
 import { GET as exportAudit } from "@/app/api/audit/export/route";
@@ -171,6 +172,7 @@ const ROUTE_CLASSIFICATION: Array<{
   { method: "POST", path: "/api/seed/scale", access: "jeweller", note: "demo flag first, then jeweller" },
   { method: "POST", path: "/api/slips", access: "jeweller", note: "issues gold" },
   { method: "PATCH", path: "/api/slips/[id]", access: "jeweller", note: "customer details" },
+  { method: "POST", path: "/api/slips/[id]/acknowledge-scrap", access: "jeweller", note: "OTP-signed acceptance of a refiner lot" },
   { method: "POST", path: "/api/slips/[id]/approve", access: "session", note: "side comes from the session" },
   { method: "POST", path: "/api/slips/[id]/confirm", access: "karigar", note: "owning karigar only" },
   { method: "POST", path: "/api/slips/[id]/dispute", access: "session", note: "either side, own shop" },
@@ -241,6 +243,14 @@ const anonymousProbes: Array<{ route: string; call: () => Promise<Response>; err
   {
     route: "PATCH /api/slips/[id]",
     call: () => patchSlip(request("PATCH", "/api/slips/unknown"), routeParams("unknown")),
+  },
+  {
+    route: "POST /api/slips/[id]/acknowledge-scrap",
+    call: () =>
+      acknowledgeScrap(
+        request("POST", "/api/slips/unknown/acknowledge-scrap"),
+        routeParams("unknown")
+      ),
   },
   {
     route: "POST /api/slips/[id]/approve",
