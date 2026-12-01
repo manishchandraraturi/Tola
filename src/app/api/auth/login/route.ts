@@ -2,12 +2,17 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { signSession, verifyPin } from "@/lib/auth";
 import { checkLoginRateLimit, clientIpFromRequest } from "@/lib/rate-limit";
+import { seedIfEmpty } from "@/lib/tola";
 
 export const dynamic = "force-dynamic";
 
 // P5-04a: the login screen needs the list of shops to pick from. Names and ids
 // only — PIN hashes, salts and lockout state never leave the server.
 export async function GET() {
+  // A brand-new database has no shop to log in as, so the demo seed has to run
+  // before the login screen asks for the list. seedIfEmpty() is a no-op once a
+  // karigar exists, so this never touches a workshop that is already in use.
+  await seedIfEmpty();
   const jewellers = await db.jeweller.findMany({
     orderBy: { name: "asc" },
     select: { id: true, name: true, city: true },

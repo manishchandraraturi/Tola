@@ -16,6 +16,11 @@ const CSP = [
 const nextConfig: NextConfig = {
   // Hide the floating dev route indicator (the "N" badge) in development.
   devIndicators: false,
+  // Docker Desktop already holds port 3000 on the IPv6 side, so the app is
+  // opened at http://127.0.0.1:3000. Next only trusts "localhost" by default
+  // and otherwise refuses its own dev assets (HMR, chunks), which leaves the
+  // page stuck on the loading splash.
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   reactStrictMode: false,
   async headers() {
     return [

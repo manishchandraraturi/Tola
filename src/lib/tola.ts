@@ -871,7 +871,7 @@ export async function reseed(client?: typeof db) {
   await appendLedger("ISSUE", "Slip #215 issued — 14.00 g, 18K, ring set, to Meena Naik. Agreed wastage 3%.", s215.id, day(-9), dbClient);
   await appendLedger("TAP", "Both taps done: Meena confirmed slip #215. Gold 14.00 g now shows in her account.", s215.id, day(-9, 13, 20), dbClient);
   await appendLedger("RETURN", "Slip #215 returned — piece 13.35 g + scrap 0.15 g. Wastage worked out at 3.57%, agreed was 3%. Fair-wastage agent: within her usual range.", s215.id, day(-1, 16, 40), dbClient);
-  await appendLedger("FLAG", `Fair-wastage on slip #215: ${verdict215}`, s215.id, day(-1, 16, 41), dbClient);
+  await appendLedger("FLAG", `Fair-wastage on slip #215: ${verdict215.text}`, s215.id, day(-1, 16, 41), dbClient);
 }
 
 // ---- P7-02: the scale seed ---------------------------------------------------
