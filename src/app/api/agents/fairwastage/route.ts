@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { ensureBenchmarks, fairVerdict, pairBand } from "@/lib/tola";
 import { requireSession } from "@/lib/auth";
-import { callLlm } from "@/lib/llm";
+import { callLlm, callLyzrAgent } from "@/lib/llm";
 import { logAgentRun } from "@/lib/agent-log";
 import { fairWastagePrompt, isAccusatory } from "@/lib/agents";
 
@@ -59,14 +59,40 @@ export async function GET(req: NextRequest) {
           // P6-03: the model may reword the verdict, never re-decide it. Level
           // and evidence stay exactly as computed; the text is replaced only
           // when the rewrite is safe, so an accusatory sentence never leaves.
+          //
+          // P9-08: when Lyzr is configured it gets the first try; a missing key,
+          // a slow agent or an unreadable reply drops straight through to the
+          // OpenAI-compatible call and then to the deterministic sentence.
           let text = verdict.text;
-          let source: "llm" | "rule" = "rule";
-          const llm = await callLlm(fairWastagePrompt(verdict.evidence), ExplanationSchema, 4000);
-          if (!llm.fallback && llm.data) {
-            const explanation = llm.data.explanation.trim();
-            if (explanation && !isAccusatory(explanation)) {
+          let source: "lyzr" | "llm" | "rule" = "rule";
+          let provider: "lyzr" | "openai" | "rule" = "rule";
+          let fallback = true;
+          let latencyMs = 0;
+          const prompt = fairWastagePrompt(verdict.evidence);
+
+          if (process.env.LYZR_API_KEY) {
+            const lyzr = await callLyzrAgent(prompt, 8000);
+            latencyMs += lyzr.latencyMs;
+            const explanation = lyzr.data?.explanation.trim();
+            if (!lyzr.fallback && explanation && !isAccusatory(explanation)) {
               text = explanation;
-              source = "llm";
+              source = "lyzr";
+              provider = "lyzr";
+              fallback = false;
+            }
+          }
+
+          if (source === "rule") {
+            const llm = await callLlm(prompt, ExplanationSchema, 4000);
+            latencyMs += llm.latencyMs;
+            if (!llm.fallback && llm.data) {
+              const explanation = llm.data.explanation.trim();
+              if (explanation && !isAccusatory(explanation)) {
+                text = explanation;
+                source = "llm";
+                provider = "openai";
+                fallback = false;
+              }
             }
           }
 
@@ -74,9 +100,9 @@ export async function GET(req: NextRequest) {
             "Fair-Wastage",
             verdict.evidence,
             `${verdict.level} · ${source}`,
-            llm.fallback ? "rule" : "openai",
-            llm.latencyMs,
-            llm.fallback,
+            provider,
+            latencyMs,
+            fallback,
             actor.jewellerId
           );
 
