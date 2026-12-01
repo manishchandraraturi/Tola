@@ -26,6 +26,7 @@ function fineGrams(weightGrams: number, purity: string): number {
   return Math.round(weightGrams * (PURITY_FACTOR[purity] ?? 1.0) * 100) / 100;
 }
 import { OtpDialog } from "./otp-dialog";
+import { useTranslation } from "./language-switcher";
 
 async function post(url: string, body?: unknown) {
   const res = await fetch(url, {
@@ -67,6 +68,7 @@ type OtpTask = {
 /** Asks the server for an OTP challenge, then opens the shared OtpDialog. */
 export function useOtpAction(onDone: () => void) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const [task, setTask] = React.useState<OtpTask | null>(null);
   const [challengeId, setChallengeId] = React.useState<string | null>(null);
   const [demoCode, setDemoCode] = React.useState<string | null>(null);
@@ -84,7 +86,7 @@ export function useOtpAction(onDone: () => void) {
         targetId: next.targetId,
       });
       const id = String(r.challengeId ?? "");
-      if (!id) throw new Error("The OTP challenge did not come back. Try again.");
+      if (!id) throw new Error(t("otp.challengeFailed"));
       // OtpDialog reads the challenge id from localStorage.
       try {
         localStorage.setItem("tota_otp_challenge_id", id);
@@ -95,8 +97,8 @@ export function useOtpAction(onDone: () => void) {
       setTask(next);
       setAttempt((n) => n + 1);
       toast({
-        title: "OTP sent",
-        description: "Enter the 6-digit code from the DEMO SMS inbox to sign this step.",
+        title: t("otp.sent"),
+        description: t("otp.sentHint"),
       });
       if (process.env.NEXT_PUBLIC_DEMO === "1") {
         // Demo build: show the code beside the dialog so the flow is testable.
@@ -110,7 +112,7 @@ export function useOtpAction(onDone: () => void) {
       }
     } catch (e) {
       toast({
-        title: "Could not send the OTP",
+        title: t("otp.sendFailed"),
         description: e instanceof Error ? e.message : "Try again",
         variant: "destructive",
       });
@@ -138,7 +140,7 @@ export function useOtpAction(onDone: () => void) {
       setError(message);
       // Keep the same challenge open so the code can simply be re-entered.
       setAttempt((n) => n + 1);
-      toast({ title: "Signature not accepted", description: message, variant: "destructive" });
+      toast({ title: t("otp.rejected"), description: message, variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -157,7 +159,7 @@ export function useOtpAction(onDone: () => void) {
         {error && <p className="font-hand text-sm font-bold text-marker-red">{error}</p>}
         {demoCode && (
           <p className="font-hand text-sm text-ink-soft">
-            Demo OTP: <b className="text-ink">{demoCode}</b>
+            {t("otp.demoCode")} <b className="text-ink">{demoCode}</b>
           </p>
         )}
         <OtpDialog
@@ -752,6 +754,7 @@ export function PaymentPanel({
   compact?: boolean;
 }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   // P7-04: an OTP signature needs the server. Offline, the buttons are locked
   // rather than queued — a signature is never replayed from the queue.
   const online = useOnlineStatus();
@@ -818,7 +821,7 @@ export function PaymentPanel({
       const r = await post(`/api/payments/${pay.id}/confirm`, { action: "request" });
       setChallengeId(r.challengeId);
       setDemoCode(r.demoCode ?? null);
-      toast({ title: "OTP sent", description: "Check the DEMO SMS inbox on this phone." });
+      toast({ title: t("otp.sent"), description: t("otp.sentHint") });
     } catch (e) {
       toast({ title: "Could not send the OTP", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
     } finally {
@@ -896,11 +899,11 @@ export function PaymentPanel({
               disabled={busy || upiRef.length !== 12 || !online}
               onClick={recordPay}
             >
-              I paid — save ref
+              {t("payment.saveRef")}
             </SketchButton>
           </div>
           {!online && (
-            <p className="font-hand text-xs text-marker-red">Internet required for signatures.</p>
+            <p className="font-hand text-xs text-marker-red">{t("offline.signature_disabled")}</p>
           )}
           {payment.upiRef && (
             <p className="font-hand text-xs text-ink-soft">
@@ -926,7 +929,7 @@ export function PaymentPanel({
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                 inputMode="numeric"
-                placeholder="6-digit OTP"
+                placeholder={t("otp.enter")}
                 className={`w-28 ${inputCls}`}
               />
               <SketchButton
@@ -935,7 +938,7 @@ export function PaymentPanel({
                 disabled={busy || code.length !== 6 || !online}
                 onClick={confirmOtp}
               >
-                Confirm receipt
+                {t("otp.confirmReceipt")}
               </SketchButton>
               {demoCode && (
                 <span className="font-hand text-xs text-ink-soft">Demo OTP: {demoCode}</span>
@@ -948,11 +951,11 @@ export function PaymentPanel({
               disabled={busy || !payment.upiRef || !online}
               onClick={requestOtp}
             >
-              I received it
+              {t("otp.received")}
             </SketchButton>
           )}
           {!online && (
-            <p className="font-hand text-xs text-marker-red">Internet required for signatures.</p>
+            <p className="font-hand text-xs text-marker-red">{t("offline.signature_disabled")}</p>
           )}
         </div>
       )}
@@ -964,6 +967,7 @@ export function PaymentPanel({
 
 export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () => void }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   // P7-04: approval, confirmation and payment are OTP signatures — online only.
   const online = useOnlineStatus();
   const [busy, setBusy] = React.useState(false);
@@ -1070,7 +1074,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
               Simulate: he taps confirm on his phone
             </SketchButton>
             {!online && (
-              <span className="font-hand text-sm text-marker-red">Internet required for signatures.</span>
+              <span className="font-hand text-sm text-marker-red">{t("offline.signature_disabled")}</span>
             )}
           </div>
           {slip.wastageProposalStatus === "PENDING" && (
@@ -1227,6 +1231,11 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                 (tap either side here to see both approvals — on two real phones they are two people)
               </span>
             </div>
+            {!online && (
+              <p className="mt-2 font-hand text-sm font-bold text-marker-red">
+                {t("offline.signature_disabled")}
+              </p>
+            )}
             {otpDialog}
 
             <div className="mt-4">

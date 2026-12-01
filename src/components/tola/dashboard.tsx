@@ -162,7 +162,7 @@ export default function Dashboard({
           <div className="hidden flex-col leading-tight sm:flex">
             <span className="font-sketch text-sm font-bold text-ink">{state.jeweller.name}</span>
             <span className="font-hand text-xs text-ink-soft">
-              {state.jeweller.city} · {state.karigars.length} karigars
+              {state.jeweller.city} · {t("dash.karigarCount", { count: state.karigars.length })}
             </span>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -736,6 +736,7 @@ function Agents({
 // P6-06: proof that the models are running. Every row is a real LLM attempt the
 // agent routes wrote down, including the ones that fell back to a rule.
 function AgentTrace({ runs }: { runs: AgentRunRow[] }) {
+  const { t } = useTranslation();
   const labels: Record<string, string> = {
     Scribe: "Scribe",
     "Fair-Wastage": "Fair-Wastage",
@@ -745,39 +746,36 @@ function AgentTrace({ runs }: { runs: AgentRunRow[] }) {
   return (
     <SketchBox tone="white" variant="a" className="px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="font-sketch text-lg font-bold text-ink">Agent Trace · every model call, on the record</p>
+        <p className="font-sketch text-lg font-bold text-ink">{t("trace.title")}</p>
         <span className="stamp ml-auto" style={{ background: "var(--marker-yellow)", border: "2px solid #B99420", color: "var(--ink)" }}>
-          {runs.length} run{runs.length === 1 ? "" : "s"}
+          {runs.length === 1 ? t("trace.runOne") : t("trace.runs", { count: runs.length })}
         </span>
       </div>
-      <p className="mt-1 font-hand text-sm text-ink-soft">
-        Each row is one attempt. “Rule” means the model was unavailable or its answer was refused, so the
-        deterministic wording shipped instead.
-      </p>
+      <p className="mt-1 font-hand text-sm text-ink-soft">{t("trace.subtitle")}</p>
       {runs.length === 0 ? (
-        <p className="mt-3 font-hand text-sm text-ink-soft">
-          No agent has run yet. Draft a slip with the Scribe, or open the Fair-Wastage panel, and the trace fills up.
-        </p>
+        <p className="mt-3 font-hand text-sm text-ink-soft">{t("trace.empty")}</p>
       ) : (
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[560px] border-collapse text-left font-hand text-sm text-ink">
             <thead>
               <tr className="border-b-[2px] border-ink font-sketch text-xs uppercase tracking-wide">
-                <th className="py-1 pr-3">Agent</th>
-                <th className="py-1 pr-3">Provider</th>
-                <th className="py-1 pr-3">Latency</th>
-                <th className="py-1 pr-3">Fallback</th>
-                <th className="py-1 pr-3">What it saw</th>
-                <th className="py-1">When</th>
+                <th className="py-1 pr-3">{t("trace.agent")}</th>
+                <th className="py-1 pr-3">{t("trace.provider")}</th>
+                <th className="py-1 pr-3">{t("trace.latency")}</th>
+                <th className="py-1 pr-3">{t("trace.fallback")}</th>
+                <th className="py-1 pr-3">{t("trace.saw")}</th>
+                <th className="py-1">{t("trace.when")}</th>
               </tr>
             </thead>
             <tbody>
               {runs.map((r) => (
                 <tr key={r.id} className="border-b border-dashed border-ink/30 align-top">
                   <td className="py-1 pr-3 font-sketch font-bold">{labels[r.agent] ?? r.agent}</td>
-                  <td className="py-1 pr-3">{r.provider === "openai" ? "LLM" : "Rule"}</td>
+                  <td className="py-1 pr-3">
+                    {r.provider === "rule" ? "Rule" : r.provider === "lyzr" ? "Lyzr" : "LLM"}
+                  </td>
                   <td className="py-1 pr-3">{r.latencyMs} ms</td>
-                  <td className="py-1 pr-3">{r.fallback ? "yes — rule used" : "no — model used"}</td>
+                  <td className="py-1 pr-3">{r.fallback ? t("trace.ruleUsed") : t("trace.modelUsed")}</td>
                   <td className="max-w-[220px] truncate py-1 pr-3 text-ink-soft" title={r.input}>
                     {r.decision ? `${r.input} → ${r.decision}` : r.input}
                   </td>

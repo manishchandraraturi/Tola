@@ -135,20 +135,20 @@ export default function KarigarView({
       const data = await post("/api/karigar/passport/toggle");
       if (!data.passportEnabled || !data.passportToken) {
         setPassportLink(null);
-        toast({ title: "Passport turned off", description: "Your public link no longer opens." });
+        toast({ title: t("passport.off"), description: t("passport.offHint") });
         return;
       }
       const url = `${window.location.origin}/passport/${data.passportToken}`;
       setPassportLink(url);
       try {
         await navigator.clipboard.writeText(url);
-        toast({ title: "Passport link copied!", description: "Share it with a new jeweller or a lender." });
+        toast({ title: t("passport.copied"), description: t("passport.copiedHint") });
       } catch {
-        toast({ title: "Passport is on", description: "Copy the link from the banner above." });
+        toast({ title: t("passport.on"), description: t("passport.onHint") });
       }
     } catch (e) {
       toast({
-        title: "Could not change your Passport",
+        title: t("passport.failed"),
         description: e instanceof Error ? e.message : "Try again",
         variant: "destructive",
       });
@@ -185,7 +185,7 @@ export default function KarigarView({
               onClick={sharePassport}
               className="!px-3 !py-1.5 text-sm min-h-12"
             >
-              {passportLink ? "Turn Off Passport" : "Share My Passport"}
+              {passportLink ? t("passport.turnOff") : t("passport.share")}
             </SketchButton>
             <SketchButton
               tone="paper"
@@ -193,14 +193,14 @@ export default function KarigarView({
               disabled={mySlips.length === 0}
               className="!px-3 !py-1.5 text-sm min-h-12"
             >
-              Download My Record (CSV)
+              {t("passport.downloadRecord")}
             </SketchButton>
             <SketchButton
               tone="paper"
               onClick={onLogout}
               className="!px-3 !py-1.5 text-sm min-h-12"
             >
-              Logout
+              {t("action.logout")}
             </SketchButton>
             <LanguageSwitcher />
           </div>
@@ -213,11 +213,9 @@ export default function KarigarView({
         <div className="mx-auto w-full max-w-6xl px-4 pt-3">
           <div className="flex flex-wrap items-center gap-2 border-[2px] border-[var(--green-line)] bg-[var(--green-fill)] px-3 py-2 sketch-c">
             <BadgeCheck className="h-4 w-4 text-[var(--green-ink)]" />
-            <p className="font-hand text-sm text-ink">Public passport:</p>
+            <p className="font-hand text-sm text-ink">{t("passport.public")}</p>
             <code className="break-all font-mono text-xs text-ink">{passportLink}</code>
-            <p className="ml-auto font-hand text-xs text-ink-soft">
-              counts, timing and wastage only — no phone, no money
-            </p>
+            <p className="ml-auto font-hand text-xs text-ink-soft">{t("passport.privacy")}</p>
           </div>
         </div>
       )}
@@ -395,6 +393,7 @@ function WhatsAppChat({
   exampleSlip?: number;
 }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const [messages, setMessages] = React.useState<ChatMessage[]>(() => [
     {
       from: "tola",
@@ -424,8 +423,8 @@ function WhatsAppChat({
       ]);
       if (data.command === "ok" && data.challengeId) {
         toast({
-          title: "OTP sent",
-          description: "Open the slip and tap “I received it” to enter the code.",
+          title: t("otp.sent"),
+          description: `Open the slip and tap “${t("otp.received")}” to enter the code.`,
         });
       }
     } catch {
@@ -514,6 +513,7 @@ function MySlipRow({
   onRefresh: () => void;
 }) {
   const { request, dialog, busy } = useOtpAction(onRefresh);
+  const { t } = useTranslation();
   // P7-04: my taps are OTP signatures, so they need the server.
   const online = useOnlineStatus();
   const due = new Date(slip.dueDate);
@@ -570,6 +570,12 @@ function MySlipRow({
         </div>
       )}
 
+      {slip.status === "ISSUED" && !online && (
+        <p className="mt-1 font-hand text-sm font-bold text-marker-red">
+          {t("offline.signature_disabled")}
+        </p>
+      )}
+
       {dialog}
 
       {slip.status === "ISSUED" && (
@@ -581,7 +587,7 @@ function MySlipRow({
           <div className="flex flex-wrap items-center gap-2">
             <TapChip label="Jeweller" checked={slip.jewellerApproved} who="jeweller" />
             <TapChip
-              label="My approval"
+              label={t("action.approve")}
               checked={slip.karigarApproved}
               who="karigar"
               disabled={slip.disputed || busy || !online}
@@ -597,6 +603,11 @@ function MySlipRow({
               }
             />
           </div>
+          {!online && (
+            <p className="font-hand text-sm font-bold text-marker-red">
+              {t("offline.signature_disabled")}
+            </p>
+          )}
           {dialog}
           {slip.disputed && (
             <p className="font-hand text-xs font-bold text-marker-red">
