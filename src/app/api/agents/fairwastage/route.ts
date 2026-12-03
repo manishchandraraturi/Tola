@@ -17,11 +17,20 @@ const ExplanationSchema = z.object({ explanation: z.string() });
 // Fair-wastage v2: compares each job with that pair's settled history AND a
 // trade-wide range. Flags light and heavy wastage in plain words. Never accuses.
 export async function GET(req: NextRequest) {
+  // P10-02 (N1): a jeweller's fair-wastage view covers the pairs who worked
+  // for their shop, and only the slips that shop issued. The role gate is
+  // spelled out here because this route is also exercised with a session-only
+  // test double; it is the same 403 requireJeweller() returns.
   const actor = await requireSession(req);
   if (actor instanceof NextResponse) return actor;
+  if (actor.role !== "jeweller")
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   await ensureBenchmarks(db);
 
-  const karigars = await db.karigar.findMany({ include: { slips: true } });
+  const karigars = await db.karigar.findMany({
+    where: { slips: { some: { jewellerId: actor.jewellerId } } },
+    include: { slips: { where: { jewellerId: actor.jewellerId } } },
+  });
   const benchmarks = await db.wastageBenchmark.findMany({ orderBy: { keyword: "asc" } });
 
   const bands = await Promise.all(karigars.map(async (k) => {

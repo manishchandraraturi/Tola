@@ -30,6 +30,8 @@ import { PATCH as patchSlip } from "@/app/api/slips/[id]/route";
 import { GET as readStatement } from "@/app/api/slips/[id]/statement/route";
 import { POST as payPayment } from "@/app/api/payments/[id]/pay/route";
 import { GET as exportAudit } from "@/app/api/audit/export/route";
+import { GET as readWatcher } from "@/app/api/agents/watcher/route";
+import { POST as runScribe } from "@/app/api/agents/scribe/route";
 
 const dbFile = hoisted.url.replace(/^file:/, "");
 
@@ -342,5 +344,103 @@ describe("P9-01 karigar across shops", () => {
     expect(state.karigars.map((k) => k.id)).toEqual([seeded.unlinkedId]);
     expect(state.stats.openSlips).toBe(0);
     expect(state.stats.goldOut).toBe(0);
+  });
+});
+
+describe("P10-02 agent routes and notifications (N1, N2, N4)", () => {
+  // Keep the agent routes deterministic: with no provider key they use their
+  // rule fallback instead of calling out to Lyzr/OpenAI.
+  beforeAll(() => {
+    vi.stubEnv("LYZR_API_KEY", "");
+    vi.stubEnv("OPENAI_API_KEY", "");
+  });
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("refuses a karigar calling the Watcher agent (403)", async () => {
+    const res = await readWatcher(
+      call("GET", "/api/agents/watcher", asKarigar(seeded.raviId))
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()) as { error?: string }).toMatchObject({ error: "Forbidden" });
+  });
+
+  it("gives Mumbai Gold only its own shop's Watcher alerts", async () => {
+    const res = await readWatcher(
+      call("GET", "/api/agents/watcher", asJeweller(seeded.mumbaiGoldId))
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { alerts: Array<{ slipNumber: number }> };
+    expect(body.alerts.length).toBeGreaterThan(0);
+    for (const alert of body.alerts) {
+      expect(alert.slipNumber).toBe(215);
+    }
+  });
+
+  it("refuses a jeweller approving a slip with no owning shop (403)", async () => {
+    const orphan = await db.slip.create({
+      data: {
+        number: 9901,
+        karigarId: seeded.raviId,
+        jewellerId: null,
+        weightGrams: 5,
+        purity: "22K",
+        job: "Orphan slip",
+        dueDate: new Date(Date.now() + 3 * 86400000),
+        wastageAgreedPct: 3,
+        status: "RETURNED",
+        pieceWeightGrams: 4.9,
+        scrapWeightGrams: 0.05,
+        wastageActualPct: 1,
+      },
+    });
+
+    const res = await approveSlip(
+      call("POST", `/api/slips/${orphan.id}/approve`, asJeweller(seeded.sriLakshmiId), {
+        side: "jeweller",
+      }),
+      routeParams(orphan.id)
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()) as { error?: string }).toMatchObject({ error: "Forbidden" });
+
+    const after = await db.slip.findUniqueOrThrow({ where: { id: orphan.id } });
+    expect(after.jewellerApproved).toBe(false);
+    expect(after.jewellerApprovedAt).toBeNull();
+  });
+
+  it("lets a karigar parse a sentence but matches only their own name", async () => {
+    // Scribe stays usable for both roles (invariant 3), but a karigar's
+    // dropdown holds only them, so another karigar's name is not matched.
+    const text = "25.4 grams 22K necklace set for Ravi Kumar due 12 Nov";
+
+    const asMeena = await runScribe(
+      call("POST", "/api/agents/scribe", asKarigar(seeded.meenaId), { text })
+    );
+    expect(asMeena.status).toBe(200);
+    const meenaBody = (await asMeena.json()) as { karigarId: string | null; parsed: { weight?: number } };
+    expect(meenaBody.karigarId).toBeNull();
+    expect(meenaBody.parsed.weight).toBe(25.4);
+
+    const asRavi = await runScribe(
+      call("POST", "/api/agents/scribe", asKarigar(seeded.raviId), { text })
+    );
+    expect(asRavi.status).toBe(200);
+    const raviBody = (await asRavi.json()) as { karigarId: string | null };
+    expect(raviBody.karigarId).toBe(seeded.raviId);
+  });
+
+  it("keeps the Scribe dropdown to the jeweller's own karigars", async () => {
+    // Ravi works for Sri Lakshmi only; when Mumbai Gold parses his name it must
+    // not be matched out of another shop's roster.
+    const res = await runScribe(
+      call("POST", "/api/agents/scribe", asJeweller(seeded.mumbaiGoldId), {
+        text: "25.4 grams 22K necklace set for Ravi Kumar due 12 Nov",
+      })
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { karigarId: string | null };
+    expect(body.karigarId).toBeNull();
   });
 });

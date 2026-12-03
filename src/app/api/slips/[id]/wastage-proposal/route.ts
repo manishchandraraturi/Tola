@@ -97,7 +97,7 @@ export async function POST(
       select: { jewellerId: true },
     });
     if (!owned) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
-    if (owned.jewellerId && owned.jewellerId !== actor.jewellerId)
+    if (owned.jewellerId !== actor.jewellerId)
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const result = await respondWastageProposal(db, {

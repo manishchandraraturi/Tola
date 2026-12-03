@@ -35,7 +35,7 @@ export async function POST(
     select: { id: true, slip: { select: { jewellerId: true } } },
   });
   if (!payment) return NextResponse.json({ error: "Payment not found." }, { status: 404 });
-  if (payment.slip.jewellerId && payment.slip.jewellerId !== actor.jewellerId)
+  if (payment.slip.jewellerId !== actor.jewellerId)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const result = await recordUpiPayment(db, {

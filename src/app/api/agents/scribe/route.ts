@@ -66,7 +66,16 @@ export async function POST(req: NextRequest) {
     actor.jewellerId
   );
 
-  const karigars = await db.karigar.findMany({ orderBy: { createdAt: "asc" } });
+  // P10-02 (N1): both roles may parse a sentence, but the dropdown a jeweller
+  // matches against is their own shop's karigars, and a karigar only ever
+  // matches themselves.
+  const karigars = await db.karigar.findMany({
+    where:
+      actor.role === "jeweller"
+        ? { slips: { some: { jewellerId: actor.jewellerId } } }
+        : { id: actor.karigarId },
+    orderBy: { createdAt: "asc" },
+  });
   const matched = matchKarigar(text, karigars);
 
   const missing: string[] = [];

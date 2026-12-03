@@ -40,7 +40,7 @@ export async function POST(
   const slip = await db.slip.findUnique({ where: { id }, include: { karigar: true } });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
   // P5-04b: recording a return is the owning shop's act.
-  if (slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+  if (slip.jewellerId !== actor.jewellerId)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (slip.status !== "ISSUED" && slip.status !== "WORKING")
     return NextResponse.json({ error: `Slip is already ${slip.status}.` }, { status: 400 });

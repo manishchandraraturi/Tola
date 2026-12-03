@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { watcherAlerts } from "@/lib/tola";
-import { requireSession } from "@/lib/auth";
+import { requireJeweller } from "@/lib/auth";
 import { logAgentRun } from "@/lib/agent-log";
 import { draftWatcherAlerts } from "@/lib/agents";
 
@@ -11,9 +11,12 @@ export const dynamic = "force-dynamic";
 // P6-04: the ranking and the numbers stay deterministic — only the wording is
 // drafted, and each alert says whether it came from the model or the template.
 export async function GET(req: NextRequest) {
-  const actor = await requireSession(req);
+  // P10-02 (N1): only a jeweller runs the Watcher, and only over their own
+  // shop's slips. A karigar session gets 403 instead of the whole workshop.
+  const actor = await requireJeweller(req);
   if (actor instanceof NextResponse) return actor;
   const slips = await db.slip.findMany({
+    where: { jewellerId: actor.jewellerId },
     include: { karigar: true },
     orderBy: { dueDate: "asc" },
   });

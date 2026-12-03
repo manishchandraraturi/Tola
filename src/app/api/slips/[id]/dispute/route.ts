@@ -32,7 +32,7 @@ export async function POST(
       { status: 403 }
     );
   // P5-04b: another shop's dispute is none of this jeweller's business.
-  if (actor.role === "jeweller" && slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+  if (actor.role === "jeweller" && slip.jewellerId !== actor.jewellerId)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (slip.status !== "RETURNED")
     return NextResponse.json(
