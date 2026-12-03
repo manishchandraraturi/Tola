@@ -239,7 +239,7 @@ describe("OTP challenges", () => {
     if (!result.ok) expect(result.error).toMatch(/does not match this actor|already consumed/i);
   });
 
-  it("9. rate limiting rejects 2nd challenge within 10 minutes for same actor", async () => {
+  it("9. rate limiting rejects a 2nd challenge for the same actor, purpose and slip", async () => {
     const actor = "jeweller:t9";
     // First challenge should succeed
     const first = await createOtpChallenge(
@@ -249,9 +249,10 @@ describe("OTP challenges", () => {
     expect(first.ok).toBe(true);
     if (!first.ok) return;
 
-    // Second attempt within 10 minutes should be rate-limited
+    // P10-06d: the window is per (actor, purpose, target), so an identical
+    // request within 10 minutes is still rate-limited.
     const second = await createOtpChallenge(
-      { actor, purpose: "confirm", targetId: "slip-9b" },
+      { actor, purpose: "confirm", targetId: "slip-9a" },
       client
     );
     expect(second.ok).toBe(false);
@@ -288,5 +289,46 @@ describe("OTP challenges", () => {
     );
     expect(locked.ok).toBe(false);
     if (!locked.ok) expect(locked.error).toMatch(/locked out/i);
+  });
+});
+
+// P10-06d: the rate limit used to count every challenge for an actor, so a
+// karigar could not confirm a slip and then approve it in the same session.
+// It is now scoped to (actor, purpose, target).
+describe("OTP rate limit scoping", () => {
+  it("allows confirm then approve for one actor and slip, and still refuses a duplicate confirm", async () => {
+    const actor = "jeweller:scope-purpose";
+    const target = "slip-scope-1";
+
+    const confirm = await createOtpChallenge({ actor, purpose: "confirm", targetId: target }, client);
+    expect(confirm.ok).toBe(true);
+
+    // Would have been 429 while the limit ignored the purpose.
+    const approve = await createOtpChallenge({ actor, purpose: "approve", targetId: target }, client);
+    expect(approve.ok).toBe(true);
+
+    const duplicate = await createOtpChallenge({ actor, purpose: "confirm", targetId: target }, client);
+    expect(duplicate.ok).toBe(false);
+    if (!duplicate.ok) {
+      expect(duplicate.status).toBe(429);
+      expect(duplicate.error).toMatch(/wait at least 10 minutes/i);
+    }
+  });
+
+  it("treats a different slip as a different tuple", async () => {
+    const actor = "jeweller:scope-target";
+
+    const first = await createOtpChallenge({ actor, purpose: "approve", targetId: "slip-a" }, client);
+    expect(first.ok).toBe(true);
+
+    const second = await createOtpChallenge({ actor, purpose: "approve", targetId: "slip-b" }, client);
+    expect(second.ok).toBe(true);
+
+    const sameAgain = await createOtpChallenge(
+      { actor, purpose: "approve", targetId: "slip-a" },
+      client
+    );
+    expect(sameAgain.ok).toBe(false);
+    if (!sameAgain.ok) expect(sameAgain.status).toBe(429);
   });
 });

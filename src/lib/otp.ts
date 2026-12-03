@@ -78,10 +78,15 @@ export async function createOtpChallenge(
   const dbClient = client || db;
   const actor = input.actor;
 
-  // Rate limit: check if a challenge was created for this actor in the last 10 minutes.
+  // Rate limit: one live challenge per (actor, purpose, target) in a 10-minute
+  // window. P10-06d: scoping by purpose lets the same person confirm a slip and
+  // then approve it without waiting ten minutes, while an identical request is
+  // still refused. Scoping by target keeps one slip's limit off another's.
   const recent = await dbClient.otpChallenge.findFirst({
     where: {
       actor,
+      purpose: input.purpose,
+      ...(input.targetId ? { targetId: input.targetId } : {}),
       createdAt: {
         gt: new Date(Date.now() - 10 * 60 * 1000),
       },
