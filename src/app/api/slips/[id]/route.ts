@@ -25,7 +25,7 @@ export async function PATCH(
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
   // P9-02: customer details belong to the shop that issued the slip. Another
   // jeweller's session must not be able to rewrite the name on this link.
-  if (slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+  if (slip.jewellerId !== actor.jewellerId)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const customerName = String(body.customerName ?? "").trim().slice(0, 80) || null;

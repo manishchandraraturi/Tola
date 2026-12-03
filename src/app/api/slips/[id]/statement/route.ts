@@ -23,7 +23,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
   // P9-01: a jeweller reads their own shop's statements, never another shop's.
-  if (actor.role === "jeweller" && slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+  if (actor.role === "jeweller" && slip.jewellerId !== actor.jewellerId)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const entries = await db.ledgerEntry.findMany({

@@ -120,7 +120,9 @@ export async function getActor(
       return {
         role: "jeweller",
         jewellerId: jeweller.id,
-        actorString: "jeweller",
+        // P10-02b: the shop id is part of the actor string, so rows written for
+        // one jeweller (notifications, OTPs) can never read back for another.
+        actorString: `jeweller:${jeweller.id}`,
         name: jeweller.name,
       };
     }

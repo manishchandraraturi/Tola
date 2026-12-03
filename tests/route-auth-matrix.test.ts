@@ -560,32 +560,52 @@ describe("P4-05 input validation", () => {
   });
 });
 
-// P2-04: the Message Log is readable by the jeweller. A plaintext code in it
-// would hand one party the other's OTP, so outside demo mode the digits are
-// masked; the DEMO SMS inbox keeps them for the judges.
+// P2-04 / P10-02b: the Message Log is per shop. A code written for Sri Lakshmi
+// must never reach Mumbai Gold's session; digits are still masked outside demo
+// mode for the shop that does own the row.
 describe("P2-04 notification hygiene", () => {
-  it("masks OTP codes in /api/state notifications unless demo mode is on", async () => {
+  it("scopes the message log to the shop it was written for", async () => {
+    const sriLakshmi = await db.jeweller.findFirstOrThrow({
+      where: { name: "Sri Lakshmi Jewellers" },
+    });
+    const mumbai = await db.jeweller.findFirstOrThrow({ where: { name: "Mumbai Gold Palace" } });
+
+    // Clear this shop's earlier rows so "sees nothing" is unambiguous.
+    await db.notificationLog.deleteMany({ where: { actor: `jeweller:${mumbai.id}` } });
+
     await db.notificationLog.create({
       data: {
         channel: "DEMO_SMS",
         recipient: "9800000000",
-        actor: `karigar:${raviId}`,
+        actor: `jeweller:${sriLakshmi.id}`,
         text: "Tola OTP 424242 for confirm (valid 5 min). Do not share.",
       },
     });
 
+    const sriCookie = `tola_session=${signSession({
+      role: "jeweller",
+      jewellerId: sriLakshmi.id,
+    })}`;
+
     try {
       vi.stubEnv("NEXT_PUBLIC_DEMO", "0");
-      const maskedRes = await readState(request("GET", "/api/state", jewellerCookie()));
-      expect(maskedRes.status).toBe(200);
-      const masked = (await maskedRes.json()) as { notifications: Array<{ text: string }> };
-      const row = masked.notifications.find((n) => n.text.includes("Tola OTP"));
+
+      const otherRes = await readState(request("GET", "/api/state", jewellerCookie()));
+      expect(otherRes.status).toBe(200);
+      expect(
+        ((await otherRes.json()) as { notifications: unknown[] }).notifications
+      ).toEqual([]);
+
+      const ownRes = await readState(request("GET", "/api/state", sriCookie));
+      expect(ownRes.status).toBe(200);
+      const own = (await ownRes.json()) as { notifications: Array<{ text: string }> };
+      const row = own.notifications.find((n) => n.text.includes("Tola OTP"));
       expect(row).toBeDefined();
       expect(row!.text).not.toContain("424242");
       expect(row!.text).toContain("***");
 
       vi.stubEnv("NEXT_PUBLIC_DEMO", "1");
-      const demoRes = await readState(request("GET", "/api/state", jewellerCookie()));
+      const demoRes = await readState(request("GET", "/api/state", sriCookie));
       expect(demoRes.status).toBe(200);
       const demo = (await demoRes.json()) as { notifications: Array<{ text: string }> };
       expect(demo.notifications.some((n) => n.text.includes("424242"))).toBe(true);

@@ -72,7 +72,10 @@ export async function GET(req: Request) {
     : ledgerAll;
 
   // Recent outbound messages (watcher reminders, OTPs) for the Message Log.
+  // P10-02b: rows are written under the author's actor string, which carries
+  // the shop id for a jeweller, so each session reads only its own messages.
   const notificationsRaw = await db.notificationLog.findMany({
+    where: { actor: actor.actorString },
     orderBy: { createdAt: "desc" },
     take: 20,
   });

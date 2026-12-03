@@ -40,7 +40,7 @@ export async function POST(
   });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
   // Another shop's scrap is none of this jeweller's business.
-  if (slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+  if (slip.jewellerId !== actor.jewellerId)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));

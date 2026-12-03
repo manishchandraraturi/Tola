@@ -185,7 +185,8 @@ describe("P2 login & lockout", () => {
 
     const actor = await getActor(get("http://localhost/api/state", cookieFor(token)));
     expect(actor?.role).toBe("jeweller");
-    expect(actor?.actorString).toBe("jeweller");
+    // P10-02b: the actor string now carries the shop id.
+    expect(actor?.actorString.startsWith("jeweller:")).toBe(true);
   });
 
   it("locks out after 5 wrong PINs and the 6th correct attempt gets 429", async () => {

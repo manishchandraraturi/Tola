@@ -32,6 +32,7 @@ import { POST as payPayment } from "@/app/api/payments/[id]/pay/route";
 import { GET as exportAudit } from "@/app/api/audit/export/route";
 import { GET as readWatcher } from "@/app/api/agents/watcher/route";
 import { POST as runScribe } from "@/app/api/agents/scribe/route";
+import { POST as acknowledgeScrap } from "@/app/api/slips/[id]/acknowledge-scrap/route";
 
 const dbFile = hoisted.url.replace(/^file:/, "");
 
@@ -57,6 +58,7 @@ type StateBody = {
   karigars: Array<{ id: string; name: string }>;
   ledger: Array<{ slipId: string | null }>;
   agentRuns: Array<{ id: string; agent: string; jewellerId: string | null }>;
+  notifications: Array<{ id: string; actor: string; text: string }>;
   stats: { openSlips: number; goldOut: number };
 };
 
@@ -442,5 +444,82 @@ describe("P10-02 agent routes and notifications (N1, N2, N4)", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { karigarId: string | null };
     expect(body.karigarId).toBeNull();
+  });
+
+  it("refuses a jeweller touching a slip with no owning shop on every route", async () => {
+    const orphan = await db.slip.create({
+      data: {
+        number: 9902,
+        karigarId: seeded.raviId,
+        jewellerId: null,
+        weightGrams: 5,
+        purity: "22K",
+        job: "Orphan slip 2",
+        dueDate: new Date(Date.now() + 3 * 86400000),
+        wastageAgreedPct: 3,
+        status: "RETURNED",
+        pieceWeightGrams: 4.9,
+        scrapWeightGrams: 0.05,
+        wastageActualPct: 1,
+      },
+    });
+    const cookie = asJeweller(seeded.sriLakshmiId);
+    const before = await db.slip.findUniqueOrThrow({ where: { id: orphan.id } });
+
+    const patched = await patchSlip(
+      call("PATCH", `/api/slips/${orphan.id}`, cookie, { customerName: "Hijacked Name" }),
+      routeParams(orphan.id)
+    );
+    expect(patched.status).toBe(403);
+
+    const statement = await readStatement(
+      call("GET", `/api/slips/${orphan.id}/statement`, cookie),
+      routeParams(orphan.id)
+    );
+    expect(statement.status).toBe(403);
+
+    const ack = await acknowledgeScrap(
+      call("POST", `/api/slips/${orphan.id}/acknowledge-scrap`, cookie, {}),
+      routeParams(orphan.id)
+    );
+    expect(ack.status).toBe(403);
+
+    const after = await db.slip.findUniqueOrThrow({ where: { id: orphan.id } });
+    expect(after.customerName).toBe(before.customerName);
+    expect(after.jewellerId).toBeNull();
+  });
+
+  it("keeps each shop's message log to that shop", async () => {
+    const forSriLakshmi = await db.notificationLog.create({
+      data: {
+        channel: "DEMO_SMS",
+        recipient: "jeweller",
+        actor: `jeweller:${seeded.sriLakshmiId}`,
+        text: "Tola OTP 246801 for login (valid 5 min). Do not share.",
+        isDemo: true,
+      },
+    });
+    const forMumbaiGold = await db.notificationLog.create({
+      data: {
+        channel: "DEMO_SMS",
+        recipient: "jeweller",
+        actor: `jeweller:${seeded.mumbaiGoldId}`,
+        text: "Tola OTP 135790 for login (valid 5 min). Do not share.",
+        isDemo: true,
+      },
+    });
+
+    const mumbai = await stateFor(asJeweller(seeded.mumbaiGoldId));
+    const mumbaiIds = mumbai.notifications.map((n) => n.id);
+    expect(mumbaiIds).toContain(forMumbaiGold.id);
+    expect(mumbaiIds).not.toContain(forSriLakshmi.id);
+    for (const row of mumbai.notifications) {
+      expect(row.actor).toBe(`jeweller:${seeded.mumbaiGoldId}`);
+    }
+
+    const sriLakshmi = await stateFor(asJeweller(seeded.sriLakshmiId));
+    const sriIds = sriLakshmi.notifications.map((n) => n.id);
+    expect(sriIds).toContain(forSriLakshmi.id);
+    expect(sriIds).not.toContain(forMumbaiGold.id);
   });
 });

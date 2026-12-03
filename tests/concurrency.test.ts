@@ -152,7 +152,8 @@ describe("P9-03b acknowledge-scrap OTP purpose", () => {
       where: { id: body.challengeId },
     });
     expect(challenge.purpose).toBe("acknowledge-scrap");
-    expect(challenge.actor).toBe("jeweller");
+    // P10-02b: the actor string carries the shop id.
+    expect(challenge.actor.startsWith("jeweller:")).toBe(true);
     expect(challenge.targetId).toBe(seeded.slipId);
   });
 });
