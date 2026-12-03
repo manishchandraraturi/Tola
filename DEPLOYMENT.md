@@ -1,119 +1,236 @@
 # Deploying Tola
 
-Tola is a Next.js 16 app (App Router) with Prisma. Build and run:
+Tola is a Next.js 16 app (App Router) with Prisma and a hash-linked ledger. It
+ships with two Prisma schemas:
+
+| File | Provider | Used for |
+| --- | --- | --- |
+| `prisma/schema.prisma` | SQLite | Local development, tests, the demo laptop |
+| `prisma/schema.postgres.prisma` | PostgreSQL | Vercel / Neon deployments |
+
+The Postgres schema is **generated** from the SQLite one — never edit it by hand:
 
 ```bash
-npm install          # runs "postinstall": prisma generate
-npm run build        # next build (also type-checks)
-npm run start        # next start
+npm run db:schema:pg        # regenerate prisma/schema.postgres.prisma
+npm run db:schema:pg:check  # fail if the committed mirror is stale (CI)
 ```
 
-`npm run start` serves the production build on http://localhost:3000.
+`tests/schema-parity.test.ts` fails if the two files differ in anything except
+the `datasource` block, so models, fields and types cannot drift.
 
-## Database
+## Local dev (SQLite)
 
-`prisma/schema.prisma` currently uses SQLite for local development:
-
-```prisma
-datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
-}
+```bash
+npm install        # postinstall runs prisma generate (SQLite client)
+npm run db:migrate # create + apply migrations against DATABASE_URL
+npm run seed       # demo workshop: 2 jewellers, 3 karigars, slips #211–#215
+npm run dev        # http://localhost:3000
 ```
 
-**For Vercel deployment, change the provider to `postgresql` and update `DATABASE_URL`.**
+Demo PINs: jeweller `1234`, Ravi `1111`, Suresh `2222`, Meena `3333`.
 
-A serverless host has no writable disk, so a `file:` database will not work there:
-
-1. Provision a Postgres database and set `DATABASE_URL` to its connection string.
-2. Change the datasource block to:
-   ```prisma
-   datasource db {
-     provider = "postgresql"
-     url      = env("DATABASE_URL")
-   }
-   ```
-3. Run `npx prisma generate`, then `npx prisma migrate deploy` to apply the
-   checked-in baseline in `prisma/migrations/` to that database.
-4. Seed the demo story once with `npm run seed` (or `POST /api/seed`), or create
-   the jeweller pin in `/api/auth/login` flow as the app expects.
-
-### Schema changes and seeding
-
-The schema has a checked-in baseline in `prisma/migrations/`, so a fresh clone
-never needs `db push`:
+`DATABASE_URL` defaults to `file:./db/custom.db` in `.env` (copy `.env.example`).
+`db/custom.db` is git-ignored; the database is never committed.
 
 | Command | What it does |
 | --- | --- |
-| `npm run seed` | Seed the demo on an **empty** database. Refuses a populated one. |
+| `npm run seed` | Seed an **empty** database. Refuses a populated one. |
 | `npm run seed -- --force` | Wipe the demo rows and seed again. |
 | `npm run db:migrate` | Create + apply a migration after editing `schema.prisma`. |
-| `npm run db:push` | Sync the schema without a migration file (dev only, no data-loss flag). |
+| `npm run db:push` | Sync the schema without a migration file (dev only). |
 | `npm run db:reset` | Drop the database and replay every migration. |
+| `npm test` | Vitest against throwaway SQLite files. |
 
-`prisma/seed.js` is plain CommonJS and talks to Prisma directly, so it runs with
-`node prisma/seed.js` — no `tsx`/`ts-node` download required. It duplicates
-`reseed()` from `src/lib/tola.ts` (two jewellers, three karigars, slips
-#211–#215, the paid UPI settlements, the hash-linked ledger entries and the
-wastage benchmarks) and scrypt-hashes the demo PINs exactly like `hashPin()`.
+## Vercel + Neon Postgres
 
-## Database Backup and Restore
+Serverless hosts have no writable disk, so the app runs on Postgres there.
 
-The local database is one SQLite file, `db/custom.db` (the path in
-`DATABASE_URL`). A backup is a file copy taken while the app is stopped.
+### 1. Create the database
 
-### Backup
+1. Create a free project at <https://neon.tech>.
+2. Copy **both** connection strings from the dashboard:
+   - the **pooled** string (host contains `-pooler`) — what the app uses;
+   - the **direct** string — what schema pushes and seeds use, because the
+     pooler does not support every DDL statement.
+
+### 2. Environment variables
+
+Set these in **Vercel → Project → Settings → Environment Variables**
+(Production and Preview), and mirror them in `.env.example` placeholders only.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Neon **pooled** connection string (`postgresql://…?sslmode=require`). |
+| `DIRECT_URL` | recommended | Neon **direct** connection string. Stored for `prisma db push` / `migrate` and for future `directUrl` support; the current `datasource` blocks only read `DATABASE_URL`, so the app ignores it. |
+| `AUTH_SECRET` | yes | Signs the session cookie (`src/lib/auth.ts`). Without it a dev fallback is used — unsafe on the public internet. |
+| `CRON_SECRET` | yes | Vercel sends `Authorization: Bearer <CRON_SECRET>` to the daily Watcher cron. GET `/api/agents/watcher/run` returns 401 without it. |
+| `NEXT_PUBLIC_DEMO` | recommended | `"1"` keeps demo affordances (demo login hint, ledger tamper/repair APIs). **Use `"0"` for a public deployment.** |
+| `DEMO_RESET_ENABLED` | optional | **Reserved — not read by this build.** Documented here so the intended switch has a home; today the demo reset paths are gated by `NEXT_PUBLIC_DEMO` only. |
+| `LYZR_API_KEY` | optional | Enables the Lyzr-hosted Fair-Wastage agent. Unset ⇒ OpenAI seam, then the rule. |
+| `LYZR_AGENT_ID` | optional | The Lyzr agent id used with the key above. |
+| `AI_DAILY_CAP` | optional | **Reserved — not read by this build.** There is currently no per-day AI spend cap in code; the agents fall back to deterministic answers when no key is set. |
+| `OPENAI_API_KEY` | optional | Wording for Scribe/Watcher/Settler, and Fair-Wastage's second seam. Never exposed to the browser. |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` | optional | WhatsApp Cloud API; without them notifications are written to `DEMO_SMS`. |
+
+`.env` is git-ignored. Never commit real values, and never paste them into a
+terminal that records history.
+
+### 3. Build command
+
+In **Vercel → Settings → Build & Development Settings**, set the build command to:
 
 ```bash
-# stop `npm run dev` / `npm start` first, so no WAL file is mid-write
+npm run build:pg
+```
+
+That regenerates the Postgres schema mirror, generates a Postgres-flavoured
+Prisma client, and runs `next build`. (Vercel installs with `npm install`,
+whose `postinstall` generates the SQLite client — `build:pg` replaces it before
+the build, so the deployed app speaks Postgres.)
+
+### 4. Prepare the database once
+
+From a machine with the Neon strings (a laptop is fine — nothing is written to
+the local SQLite file):
+
+```bash
+# 1. Postgres client + schema (db push is fine for the first deploy;
+#    switch to `npm run db:migrate:pg` once you check in PG migrations)
+DATABASE_URL="<neon-direct>" npm run db:generate:pg
+DATABASE_URL="<neon-direct>" npx prisma db push --schema prisma/schema.postgres.prisma
+
+# 2. Seed the demo story exactly once (refuses a populated database)
+DATABASE_URL="<neon-direct>" node prisma/seed.js --force
+```
+
+The seed talks to the **generated client**, so `db:generate:pg` must run first.
+After seeding, regenerate the SQLite client before local work again:
+
+```bash
+npx prisma generate    # back to SQLite for dev/tests
+```
+
+### 5. Deploy and smoke it
+
+Deploy from the Vercel dashboard (or `vercel --prod`), then:
+
+```bash
+SMOKE_BASE_URL="https://your-app.vercel.app" node scripts/smoke.mjs
+```
+
+`scripts/smoke.mjs` does two things:
+
+1. five anonymous probes — each must answer 401 or 403;
+2. the full two-session lifecycle — jeweller login, karigar login, issue a slip,
+   OTP confirm, record the return, OTP approve as each side, `GET
+   /api/ledger/verify` and a signed statement.
+
+It prints `✅ SMOKE PASSED` and exits 0, or lists the failing step and exits 1.
+It needs a **demo-mode** server (`NEXT_PUBLIC_DEMO=1`) with the `DEMO_SMS`
+channel, because the OTP code is read from the demo notification log.
+
+`vercel.json` schedules the Watcher once a day at 06:00 UTC
+(`0 6 * * *`) via `GET /api/agents/watcher/run`. Vercel signs that call with
+`CRON_SECRET`; without `CRON_SECRET` set every cron call gets 401.
+
+## Railway / Fly fallback (SQLite on a volume)
+
+If Postgres is unavailable, run the same build on a host with a persistent disk.
+SQLite is a single-writer database: run **one** instance, never a autoscaled
+fleet.
+
+```bash
+# build
+npm install && npm run build
+# start
+DATABASE_URL="file:/data/tola.db" npm run start
+```
+
+- Attach a volume and mount it at `/data`; `DATABASE_URL` must point inside it.
+- First boot only: `DATABASE_URL="file:/data/tola.db" npx prisma db push` then
+  `DATABASE_URL="file:/data/tola.db" node prisma/seed.js`.
+- Railway: set `DATABASE_URL` as a service variable and mount the volume at the
+  same path. Fly: `fly volumes create tola_data --size 1` and mount it in
+  `fly.toml` at `/data`.
+- The app enables WAL and a 10 s busy timeout on its Prisma client
+  (`src/lib/db.ts`), which keeps concurrent writes from failing with
+  `SQLITE_BUSY`, but it does not make SQLite suitable for multiple instances.
+- Cron: use the platform scheduler (`railway cron` / Fly Machines) to call
+  `GET /api/agents/watcher/run` with the bearer secret, since `vercel.json`
+  only applies to Vercel.
+
+## Backup and restore
+
+### SQLite (`db/custom.db`)
+
+A backup is a file copy taken while the app is stopped.
+
+```bash
+# stop `npm run dev` / `npm start` first
 cp db/custom.db "db/custom.db.backup-$(date +%F)"
 ```
 
-If the server is still running, copy the sidecar files too — `custom.db-wal` and
-`custom.db-shm` hold committed pages that have not been checkpointed yet:
+If the server is still running, copy the sidecars too — `custom.db-wal` and
+`custom.db-shm` hold committed pages that have not been checkpointed:
 
 ```bash
 cp db/custom.db db/custom.db-wal db/custom.db-shm /path/to/backup/
 ```
 
-Keep the copy outside the repo (or in an ignored folder): `db/*.db` is not
-versioned, and a database file should never be committed.
+Keep the copy outside the repo (`db/*.db` is not versioned).
 
-### Restore
+Restore:
 
 ```bash
-# stop the app first
+# 1. stop the app
+# 2. replace the file
 cp /path/to/backup/custom.db db/custom.db
-# drop stale sidecars so SQLite does not replay an old transaction
+# 3. drop stale sidecars so SQLite does not replay an old transaction
 rm -f db/custom.db-wal db/custom.db-shm db/custom.db-journal
 ```
 
-Then check it worked without a database browser:
+Check the copy without a database browser:
 
 ```bash
 node prisma/seed.js
 ```
 
 A restored database prints `ERROR: Database is not empty. Use --force to
-overwrite.` and exits 1 — that is the success signal. If it instead seeds the
-demo, the copy was empty or missing and the restore did not take. If
-`prisma/schema.prisma` changed since the backup, replay migrations with
-`npm run db:reset` after restoring, or apply the missing ones with
-`npx prisma migrate deploy`.
+overwrite.` and exits 1 — that is the success signal. If it seeds the demo
+instead, the copy was empty or missing and the restore did not take. If the
+schema changed since the backup, apply migrations with
+`npx prisma migrate deploy`, or replay them with `npm run db:reset`.
 
-## Environment variables
+### Postgres (Neon)
 
-Set these in the hosting dashboard (see `.env.example`):
+Use Neon's point-in-time restore / branch feature, or:
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `DATABASE_URL` | yes | Prisma connection string |
-| `AUTH_SECRET` | yes in production | Signs the session cookie in `src/lib/auth.ts`. Without it a dev fallback is used, which is unsafe on the public internet. |
-| `NEXT_PUBLIC_DEMO` | recommended | `"1"` shows demo affordances (demo login hint, ledger tamper button). Use `"0"` for a real deployment. |
-| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` | no | WhatsApp Cloud API; falls back to `DEMO_SMS` logging. |
-| `OPENAI_API_KEY` | no | Enables the Scribe voice/photo routes. |
+```bash
+pg_dump "$DIRECT_URL" --no-owner --format=custom > tola-$(date +%F).dump
+pg_restore --clean --no-owner --dbname "$DIRECT_URL" tola-2026-01-01.dump
+```
 
-`.env` is git-ignored and must never be committed. `.env.example` holds placeholders only.
+The ledger is append-only by convention, not by database constraint: a restore
+rolls back appended entries, so tell both parties after one.
+
+## After the hackathon: rotate every key
+
+Anything typed into a demo laptop or a shared dashboard should be considered
+burned. Rotate, in this order, and redeploy after each change:
+
+1. **`LYZR_API_KEY`** — revoke it in the Lyzr dashboard, create a new one, update
+   the Vercel env var. If it was never set, nothing to do.
+2. **`AUTH_SECRET`** — generate a new value
+   (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`).
+   Every existing session cookie becomes invalid, which is the point.
+3. **`CRON_SECRET`** — generate a new value, update Vercel; the daily Watcher
+   cron picks it up on the next run. Until then it gets 401s (safe, not silent
+   data loss).
+4. Also rotate `WHATSAPP_TOKEN` and `OPENAI_API_KEY` if either was ever set, and
+   the Neon database password (Neon → Roles → reset password).
+
+Then verify: `SMOKE_BASE_URL=https://your-app.vercel.app node scripts/smoke.mjs`,
+and confirm `/api/health` returns `{ "ok": true, "db": "up" }`.
 
 ## Public pages
 
@@ -123,3 +240,4 @@ These need no login and are safe to share:
 - `/passport/[token]` — karigar passport (no phone numbers, jeweller names or rupee amounts)
 - `/refiner/[token]` — refiner logged-recovery entry
 - `/statement/[slipId]`, `/statement/karigar/[karigarId]` — printable statements
+- `/api/health` — liveness probe (`{ ok, db, time }`, 503 when the DB is down)

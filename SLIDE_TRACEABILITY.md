@@ -28,6 +28,7 @@ only this table needs updating.
 | 10 | Impact measured live: disputes per month, days from approval to paid, on-time delivery, gold with karigars | `src/lib/tola.ts` (`disputeTrend`, `approvalToPaid`, `onTimeDelivery`, `disputeMetrics`), `/api/state` stats, dashboard Overview, `/audit/export`, `tests/impact-audit.test.ts` | `[Built]` | Metrics are computed live from the seeded ledger, not from field data. Average pay uses the latest-approval → confirmed-receipt clock; on-time % only counts returns that carry a date. Seed dates are relative to today (P7-02), so these numbers never go stale. |
 | 11 | Impact and benefits: karigar work record, refiner trail, customer wedding-piece status | `landing.tsx` (Impact), `/status/[token]` + `/api/status/[token]`, `/refiner/[token]` + `/api/refiner`, `/passport/[token]`, scrap fields on `Slip`, `/statement/[slipId]`, `/statement/karigar/[karigarId]`, `/audit/export` | `[Built]` | Customer status, scrap logging, printable statements, the refiner link and the opt-in Karigar Passport are real and tokenised. Refiner lots start PENDING and only count once the jeweller acknowledges them with an OTP; the passport shows delivered jobs and on-time %, never weights or money. Partner credit is still roadmap. |
 | 12 | Sources and honesty line | `landing.tsx` (Sources) | `[Built]` | The required line is present: "Items marked \"proposed\" (price, pilot) are our design assumptions. No field survey is claimed." |
+| — | **Deployment** | `DEPLOYMENT.md`, `scripts/smoke.mjs`, `prisma/schema.postgres.prisma`, `vercel.json`, `src/app/api/health` | `[Built]` | Vercel + Neon Postgres steps, the SQLite-on-a-volume fallback, backup/restore and key rotation are documented, and `node scripts/smoke.mjs` walks the full two-session lifecycle against a running server. No production deployment has been performed from this repo, so the hosted steps are documented and smoke-tested locally, not exercised on Vercel. |
 
 ## Supporting evidence shown on stage (not slides 2–12)
 
@@ -58,7 +59,7 @@ only this table needs updating.
 ```bash
 npx tsc --noEmit     # 0
 npm run lint         # 0 errors
-npm test             # 21 files / 318 tests
+npm test             # 24 files / 353 tests
 AUTH_SECRET=build-verification-only-secret npm run build   # succeeds
-node scripts/smoke.mjs   # 5/5 endpoints answer 401 or 403
+node scripts/smoke.mjs   # 5/5 anonymous probes + full two-session lifecycle
 ```
