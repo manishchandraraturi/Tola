@@ -14,6 +14,12 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
+    "db:schema:pg": "node scripts/make-pg-schema.mjs",
+    "db:schema:pg:check": "node scripts/make-pg-schema.mjs --check",
+    "db:push:pg": "npm run db:schema:pg && prisma db push --schema prisma/schema.postgres.prisma",
+    "db:generate:pg": "npm run db:schema:pg && prisma generate --schema prisma/schema.postgres.prisma",
+    "db:migrate:pg": "npm run db:schema:pg && prisma migrate deploy --schema prisma/schema.postgres.prisma",
+    "build:pg": "npm run db:generate:pg && next build",
     "seed": "node prisma/seed.js",
     "postinstall": "prisma generate"
   },
