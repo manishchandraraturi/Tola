@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { appendLedger, makingCharges } from "@/lib/tola";
+import { appendLedger, buildUpiLink, makingCharges } from "@/lib/tola";
 import { requireJeweller } from "@/lib/auth";
 import { callLlm } from "@/lib/llm";
 import { logAgentRun } from "@/lib/agent-log";
@@ -48,7 +48,19 @@ export async function POST(req: NextRequest) {
       `Making charges payable: Rs ${amount.toLocaleString("en-IN")}`,
       `Paid on approval of both sides, by UPI.`,
     ],
-    upiLink: `upi://pay?pa=${slip.karigar.phone.replace(/\s/g, "")}@upi&am=${amount}&cu=INR&tn=Tola slip ${slip.number}`,
+    // P10-04 (N5): no `<phone>@upi` guess. Without the karigar's own UPI id
+    // the statement carries no link and says why.
+    upiLink: slip.karigar.upiId
+      ? buildUpiLink({
+          payeeVpa: slip.karigar.upiId,
+          payeeName: slip.karigar.name,
+          amount,
+          note: `Tola slip ${slip.number}`,
+        })
+      : null,
+    upiMessage: slip.karigar.upiId
+      ? null
+      : "Karigar UPI id missing — ask the karigar to add it",
     clockStartedAt: startedAt.toISOString(),
     waitingFor: [
       ...(slip.jewellerApproved ? [] : ["jeweller"]),

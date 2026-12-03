@@ -27,7 +27,13 @@ vi.mock("@/lib/db", () => ({
         makingCharges: null,
         jewellerApproved: false,
         karigarApproved: false,
-        karigar: { id: "karigar-1", name: "Ravi Kumar", phone: "+91 98450 11223" },
+        karigar: {
+          id: "karigar-1",
+          name: "Ravi Kumar",
+          phone: "+91 98450 11223",
+          // P10-04 (N5): a real payee address; the app no longer guesses one.
+          upiId: "ravi.kumar@upi",
+        },
       }),
     },
   },
@@ -141,8 +147,9 @@ describe("Settler summary", () => {
     expect(prompt).toContain("24.10 g");
     expect(prompt).toContain("0.54 g");
     expect(prompt).toContain("Rs 9,650");
-    expect(prompt).toContain("Meena Jewellers");
-    expect(prompt).toContain("Ravi Kumar");
+    // P10-04 (N12): names never go to the model.
+    expect(prompt).not.toContain("Meena Jewellers");
+    expect(prompt).not.toContain("Ravi Kumar");
   });
 
   it("builds the template summary from the same figures", () => {

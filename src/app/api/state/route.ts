@@ -215,7 +215,9 @@ export async function GET(req: Request) {
       openSlips: openByKarigar.get(k.id) ?? 0,
     })),
     slips: slips.map((s) => {
-      const payeeVpa = s.karigar.upiId ?? `${s.karigar.phone.replace(/\D/g, "")}@upi`;
+      // P10-04 (N5): the payee is the karigar's own UPI id or nothing. A
+      // guessed `<phone>@upi` address points at an account that may not exist.
+      const payeeVpa = s.karigar.upiId;
       const amount = s.payment?.amount ?? s.makingCharges ?? 0;
       // P1-07: the refiner link is the jeweller's to hand out. A karigar who
       // held it could log scrap recovery against their own slip, so the key is
@@ -229,12 +231,14 @@ export async function GET(req: Request) {
         payment: s.payment
           ? {
               ...s.payment,
-              upiLink: buildUpiLink({
-                payeeVpa,
-                payeeName: s.karigar.name,
-                amount,
-                note: `Tola Slip ${s.number}`,
-              }),
+              upiLink: payeeVpa
+                ? buildUpiLink({
+                    payeeVpa,
+                    payeeName: s.karigar.name,
+                    amount,
+                    note: `Tola Slip ${s.number}`,
+                  })
+                : null,
             }
           : null,
       };

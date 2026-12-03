@@ -385,12 +385,12 @@ describe("Lyzr agent client", () => {
     const headers = init.headers as Record<string, string>;
     expect(headers["x-api-key"]).toBe("secret-key");
     expect(headers["Content-Type"]).toBe("application/json");
-    expect(JSON.parse(String(init.body))).toEqual({
-      user_id: "tola-user",
-      agent_id: "agent-123",
-      session_id: "tola-session",
-      message: "the evidence",
-    });
+    // P10-04 (N6): the session id is fresh per call, never a shared constant.
+    const sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(sent.user_id).toBe("tola");
+    expect(sent.agent_id).toBe("agent-123");
+    expect(sent.session_id).toMatch(/^tola-[0-9a-f-]{36}$/);
+    expect(sent.message).toBe("the evidence");
   });
 
   it("falls back on a rate limit and a malformed reply, without leaking the key", async () => {

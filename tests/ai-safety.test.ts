@@ -1,0 +1,355 @@
+// P10-04 tests: the payment and AI-safety bugs found in the audit.
+//   N5  — no invented `<phone>@upi` payee
+//   N5b — the karigar sets their own UPI id
+//   N6  — a fresh Lyzr session per call
+//   N7  — a second tap from the same side is refused, not double-settled
+//   N12 — no PII in a model prompt
+// The money paths run against a throwaway SQLite database, like the tenant tests.
+import fs from "node:fs";
+import { execFileSync } from "node:child_process";
+import { NextRequest } from "next/server";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+const hoisted = vi.hoisted(() => {
+  const tmp = process.env.TEMP ?? process.env.TMP ?? "/tmp";
+  const file = `${tmp}/tola-ai-safety-${process.pid}-${Date.now()}.db`.replace(/\\/g, "/");
+  return { url: `file:${file}` };
+});
+
+vi.mock("@/lib/db", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  const db = new PrismaClient({ datasources: { db: { url: hoisted.url } } });
+  return { db };
+});
+
+import { db } from "@/lib/db";
+import { reseed } from "@/lib/tola";
+import { signSession } from "@/lib/auth";
+import { createOtpChallenge } from "@/lib/otp";
+import { callLyzrAgent } from "@/lib/llm";
+import { POST as approveSlip } from "@/app/api/slips/[id]/approve/route";
+import { POST as setUpi } from "@/app/api/karigar/upi/route";
+import { POST as settlerRoute } from "@/app/api/agents/settler/route";
+import { GET as readState } from "@/app/api/state/route";
+
+const dbFile = hoisted.url.replace(/^file:/, "");
+
+const seeded = { jewellerId: "", otherJewellerId: "" };
+
+function request(
+  method: "GET" | "POST",
+  path: string,
+  cookie: string,
+  body?: Record<string, unknown>
+) {
+  const headers: Record<string, string> = { cookie };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  return new NextRequest(`http://localhost${path}`, {
+    method,
+    headers,
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+const routeParams = (id: string) => ({ params: Promise.resolve({ id }) });
+const asJeweller = (jewellerId: string) =>
+  `tola_session=${signSession({ role: "jeweller", jewellerId })}`;
+const asKarigar = (karigarId: string) =>
+  `tola_session=${signSession({ role: "karigar", karigarId })}`;
+
+/**
+ * Mint a fresh OTP for `actor` and read the code out of the demo SMS log.
+ * The library rate-limits one challenge per actor per 10 minutes, so the
+ * actor's old challenges are cleared first.
+ */
+async function otpFor(actor: string, targetId: string) {
+  await db.otpChallenge.deleteMany({ where: { actor } });
+  const challenge = await createOtpChallenge({ actor, purpose: "approve", targetId });
+  expect(challenge.ok).toBe(true);
+  if (!challenge.ok) throw new Error(challenge.error);
+
+  const note = await db.notificationLog.findFirst({
+    where: { actor },
+    orderBy: { createdAt: "desc" },
+  });
+  const code = /Tola OTP (\d{6})/.exec(note?.text ?? "")?.[1];
+  expect(code).toBeTruthy();
+  return { challengeId: challenge.challengeId, code: code as string };
+}
+
+async function returnedSlip(opts: {
+  number: number;
+  jewellerId: string;
+  karigarId: string;
+  job?: string;
+}) {
+  return db.slip.create({
+    data: {
+      number: opts.number,
+      jewellerId: opts.jewellerId,
+      karigarId: opts.karigarId,
+      weightGrams: 10,
+      purity: "22K",
+      job: opts.job ?? "Ring set (2)",
+      dueDate: new Date(Date.now() + 86400000),
+      wastageAgreedPct: 3,
+      status: "RETURNED",
+      pieceWeightGrams: 9.7,
+      scrapWeightGrams: 0.1,
+      wastageActualPct: 2,
+      makingCharges: 3800,
+    },
+  });
+}
+
+beforeAll(async () => {
+  execFileSync(
+    process.execPath,
+    ["node_modules/prisma/build/index.js", "db", "push", "--skip-generate", "--accept-data-loss"],
+    { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: hoisted.url }, stdio: "pipe" }
+  );
+
+  await reseed(db);
+
+  seeded.jewellerId = (
+    await db.jeweller.findFirstOrThrow({ where: { name: "Sri Lakshmi Jewellers" } })
+  ).id;
+  seeded.otherJewellerId = (
+    await db.jeweller.findFirstOrThrow({ where: { name: "Mumbai Gold Palace" } })
+  ).id;
+}, 120_000);
+
+afterAll(async () => {
+  await db.$disconnect();
+  if (fs.existsSync(dbFile)) fs.rmSync(dbFile, { force: true });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("N5 — no invented UPI payee", () => {
+  it("settles without a link and says why when the karigar has no UPI id", async () => {
+    const karigar = await db.karigar.create({
+      data: {
+        name: "No Upi Karigar",
+        phone: "+91 90000 12345",
+        speciality: "Ring sizing",
+        city: "Pune",
+      },
+    });
+    const slip = await returnedSlip({
+      number: 8801,
+      jewellerId: seeded.jewellerId,
+      karigarId: karigar.id,
+    });
+
+    const karigarOtp = await otpFor(`karigar:${karigar.id}`, slip.id);
+    const first = await approveSlip(
+      request("POST", `/api/slips/${slip.id}/approve`, asKarigar(karigar.id), {
+        challengeId: karigarOtp.challengeId,
+        code: karigarOtp.code,
+      }),
+      routeParams(slip.id)
+    );
+    expect(first.status).toBe(200);
+
+    const jewellerOtp = await otpFor(`jeweller:${seeded.jewellerId}`, slip.id);
+    const second = await approveSlip(
+      request("POST", `/api/slips/${slip.id}/approve`, asJeweller(seeded.jewellerId), {
+        challengeId: jewellerOtp.challengeId,
+        code: jewellerOtp.code,
+      }),
+      routeParams(slip.id)
+    );
+    expect(second.status).toBe(200);
+
+    const body = (await second.json()) as {
+      settled: boolean;
+      upiLink: string | null;
+      message: string | null;
+    };
+    expect(body.settled).toBe(true);
+    expect(body.upiLink).toBeNull();
+    expect(body.message).toBe("Karigar UPI id missing — ask the karigar to add it");
+
+    // The state feed must not reintroduce a guessed address either.
+    const stateRes = await readState(
+      request("GET", "/api/state", asJeweller(seeded.jewellerId))
+    );
+    expect(stateRes.status).toBe(200);
+    const state = (await stateRes.json()) as {
+      slips: Array<{ number: number; payment: { upiLink?: string | null } | null }>;
+    };
+    const row = state.slips.find((s) => s.number === 8801);
+    expect(row?.payment).toBeTruthy();
+    expect(row?.payment?.upiLink ?? null).toBeNull();
+  });
+});
+
+describe("N5b — karigar sets their own UPI id", () => {
+  it("accepts a valid UPI id from the karigar who owns the account", async () => {
+    const karigar = await db.karigar.create({
+      data: { name: "Upi Setter", phone: "+91 90000 22222", speciality: "Rings", city: "Pune" },
+    });
+
+    const res = await setUpi(
+      request("POST", "/api/karigar/upi", asKarigar(karigar.id), { upiId: "upi.setter@okhdfc" })
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()) as { upiId: string }).toMatchObject({
+      upiId: "upi.setter@okhdfc",
+    });
+
+    const stored = await db.karigar.findUniqueOrThrow({ where: { id: karigar.id } });
+    expect(stored.upiId).toBe("upi.setter@okhdfc");
+  });
+
+  it("rejects a malformed UPI id and refuses a jeweller", async () => {
+    const karigar = await db.karigar.create({
+      data: {
+        name: "Bad Upi Karigar",
+        phone: "+91 90000 33333",
+        speciality: "Rings",
+        city: "Pune",
+      },
+    });
+
+    const bad = await setUpi(
+      request("POST", "/api/karigar/upi", asKarigar(karigar.id), { upiId: "not-a-upi" })
+    );
+    expect(bad.status).toBe(400);
+
+    const asShop = await setUpi(
+      request("POST", "/api/karigar/upi", asJeweller(seeded.jewellerId), {
+        upiId: "shop@okhdfc",
+      })
+    );
+    expect(asShop.status).toBe(403);
+
+    const stored = await db.karigar.findUniqueOrThrow({ where: { id: karigar.id } });
+    expect(stored.upiId).toBeNull();
+  });
+});
+
+describe("N6 — Lyzr session isolation", () => {
+  it("sends a fresh session id on every call", async () => {
+    vi.stubEnv("LYZR_API_KEY", "test-key-not-real");
+    vi.stubEnv("LYZR_AGENT_ID", "agent-123");
+
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ response: JSON.stringify({ explanation: "ok" }) }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = await callLyzrAgent("evidence one");
+    const second = await callLyzrAgent("evidence two");
+    expect(first.fallback).toBe(false);
+    expect(second.fallback).toBe(false);
+
+    const bodies = fetchMock.mock.calls.map((call) =>
+      JSON.parse(String((call as unknown as [string, RequestInit])[1].body))
+    );
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].session_id).not.toBe(bodies[1].session_id);
+    for (const body of bodies) {
+      expect(body.session_id).toMatch(/^tola-[0-9a-f-]{36}$/);
+      expect(body.user_id).toBe("tola");
+      expect(body.agent_id).toBe("agent-123");
+    }
+  });
+});
+
+describe("N7 — atomic approvals", () => {
+  it("refuses a second tap from the same side (409) instead of settling twice", async () => {
+    const karigar = await db.karigar.create({
+      data: { name: "Double Tap", phone: "+91 90000 44444", speciality: "Rings", city: "Pune" },
+    });
+    const slip = await returnedSlip({
+      number: 8802,
+      jewellerId: seeded.jewellerId,
+      karigarId: karigar.id,
+    });
+
+    const firstOtp = await otpFor(`jeweller:${seeded.jewellerId}`, slip.id);
+    const first = await approveSlip(
+      request("POST", `/api/slips/${slip.id}/approve`, asJeweller(seeded.jewellerId), {
+        challengeId: firstOtp.challengeId,
+        code: firstOtp.code,
+      }),
+      routeParams(slip.id)
+    );
+    expect(first.status).toBe(200);
+    expect(((await first.json()) as { settled: boolean }).settled).toBe(false);
+
+    const secondOtp = await otpFor(`jeweller:${seeded.jewellerId}`, slip.id);
+    const second = await approveSlip(
+      request("POST", `/api/slips/${slip.id}/approve`, asJeweller(seeded.jewellerId), {
+        challengeId: secondOtp.challengeId,
+        code: secondOtp.code,
+      }),
+      routeParams(slip.id)
+    );
+    expect(second.status).toBe(409);
+    expect((await second.json()) as { error?: string }).toMatchObject({
+      error: "Already approved by this side",
+    });
+
+    // Exactly one APPROVE entry for this slip: the loser wrote nothing.
+    // (APPROVE rows carry the slip number in the text, not in slipId.)
+    const approvals = await db.ledgerEntry.count({
+      where: { kind: "APPROVE", text: { contains: "slip #8802" } },
+    });
+    expect(approvals).toBe(1);
+  });
+});
+
+describe("N12 — no PII in model prompts", () => {
+  it("keeps the karigar's name and phone out of the settlement prompt", async () => {
+    const karigar = await db.karigar.create({
+      data: {
+        name: "Meena",
+        phone: "+919876543210",
+        speciality: "Rings",
+        city: "Pune",
+        upiId: "meena@okhdfc",
+      },
+    });
+    const slip = await returnedSlip({
+      number: 8803,
+      jewellerId: seeded.jewellerId,
+      karigarId: karigar.id,
+      job: "Ring set (2)",
+    });
+
+    vi.stubEnv("OPENAI_API_KEY", "test-key-not-real");
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: JSON.stringify({ summary: "ok" }) } }] }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await settlerRoute(
+      request("POST", "/api/agents/settler", asJeweller(seeded.jewellerId), {
+        slipId: slip.id,
+      })
+    );
+    expect(res.status).toBe(200);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    const sent = String(init.body);
+    expect(sent).not.toContain("Meena");
+    expect(sent).not.toContain("9876543210");
+    expect(sent).not.toContain("+919876543210");
+    expect(sent).not.toContain("meena@okhdfc");
+    // The numbers the model is allowed to see are still there.
+    expect(sent).toContain("10.00 g");
+  });
+});

@@ -1,6 +1,7 @@
 // P6-01: the LLM seam for the agentic layer. Everything here is optional by
 // design — with no key, a slow model or a malformed reply, callLlm reports a
 // fallback result and every caller keeps its deterministic answer.
+import crypto from "crypto";
 import { z } from "zod";
 
 export interface LlmResult<T> {
@@ -149,6 +150,11 @@ export async function callLyzrAgent(prompt: string, timeoutMs = 8000): Promise<L
   const latencyMs = () => Date.now() - startedAt;
   const controller = new AbortController();
 
+  // P10-04 (N6): a fresh session per call. A fixed id let one caller's context
+  // bleed into the next (and into another shop's request).
+  const sessionId = `tola-${crypto.randomUUID()}`;
+  const userId = "tola";
+
   try {
     const request = fetch(LYZR_ENDPOINT, {
       method: "POST",
@@ -157,9 +163,9 @@ export async function callLyzrAgent(prompt: string, timeoutMs = 8000): Promise<L
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        user_id: "tola-user",
+        user_id: userId,
         agent_id: agentId,
-        session_id: "tola-session",
+        session_id: sessionId,
         message: prompt,
       }),
       signal: controller.signal,

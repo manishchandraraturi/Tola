@@ -50,6 +50,7 @@ import { POST as requestOtp } from "@/app/api/otp/request/route";
 import { GET as verifyLedger } from "@/app/api/ledger/verify/route";
 import { POST as demoTamper } from "@/app/api/ledger/demo-tamper/route";
 import { POST as togglePassport } from "@/app/api/karigar/passport/toggle/route";
+import { POST as setOwnUpi } from "@/app/api/karigar/upi/route";
 import { GET as fairWastage } from "@/app/api/agents/fairwastage/route";
 import { POST as scribeAgent } from "@/app/api/agents/scribe/route";
 import { POST as settlerAgent } from "@/app/api/agents/settler/route";
@@ -157,6 +158,8 @@ const ROUTE_CLASSIFICATION: Array<{
   { method: "POST", path: "/api/auth/logout", access: "public", note: "clears the cookie" },
   { method: "GET", path: "/api/auth/me", access: "public", note: "session probe; roster only in demo" },
   { method: "POST", path: "/api/karigar/passport/toggle", access: "karigar", note: "own consent only" },
+  // P10-04: the karigar sets their own payout address; no jeweller may.
+  { method: "POST", path: "/api/karigar/upi", access: "karigar", note: "own UPI id only" },
   { method: "GET", path: "/api/karigars", access: "session", note: "plan count" },
   { method: "POST", path: "/api/karigars", access: "jeweller", note: "adds a karigar" },
   { method: "POST", path: "/api/ledger/demo-tamper", access: "jeweller", note: "demo flag first, then jeweller" },
@@ -207,6 +210,7 @@ const anonymousProbes: Array<{ route: string; call: () => Promise<Response>; err
   { route: "POST /api/agents/watcher/run", call: () => watcherRun(request("POST", "/api/agents/watcher/run")) },
   { route: "GET /api/audit/export", call: () => exportAudit(request("GET", "/api/audit/export")) },
   { route: "POST /api/karigar/passport/toggle", call: () => togglePassport(request("POST", "/api/karigar/passport/toggle")) },
+  { route: "POST /api/karigar/upi", call: () => setOwnUpi(request("POST", "/api/karigar/upi")) },
   { route: "GET /api/karigars", call: () => listKarigars(request("GET", "/api/karigars")) },
   { route: "POST /api/karigars", call: () => addKarigarRoute(request("POST", "/api/karigars")) },
   { route: "POST /api/ledger/demo-tamper", call: () => demoTamper(request("POST", "/api/ledger/demo-tamper")) },

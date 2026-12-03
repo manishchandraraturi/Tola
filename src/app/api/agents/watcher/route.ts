@@ -34,11 +34,15 @@ export async function GET(req: NextRequest) {
     )
   );
   const drafted = alerts.filter((a) => a.source === "llm").length;
+  // P10-04 (N9): label the path that actually answered, not a fixed string.
+  // Watcher drafts go through callLlm (OpenAI-compatible); when nothing was
+  // drafted, the deterministic rule wrote every alert.
+  const provider: "lyzr" | "openai" | "rule" = drafted > 0 ? "openai" : "rule";
   await logAgentRun(
     "Watcher",
     `${alerts.length} due alert(s)`,
     `${drafted} drafted by the model, ${alerts.length - drafted} on the template`,
-    drafted ? "openai" : "rule",
+    provider,
     Date.now() - draftingStartedAt,
     alerts.length > 0 && drafted === 0,
     actor.jewellerId

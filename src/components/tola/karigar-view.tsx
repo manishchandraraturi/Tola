@@ -50,6 +50,66 @@ const PHONE_FOOTER_NOTE = OFFLINE_AND_VOICE_LIVE
   ? "works offline, syncs later · voice in Kannada or Hindi"
   : "offline mode and voice: coming in this build";
 
+/**
+ * P10-04 (N5b): the karigar's own payout address. Nothing else in the app may
+ * guess one from a phone number, so this is the only place it gets set.
+ */
+function UpiIdForm({ current, onSaved }: { current: string | null; onSaved: () => void }) {
+  const { toast } = useToast();
+  // Remounted through `key` when the saved value changes, so no sync effect.
+  const [value, setValue] = React.useState(current ?? "");
+  const [saving, setSaving] = React.useState(false);
+
+  async function save() {
+    setSaving(true);
+    try {
+      await post("/api/karigar/upi", { upiId: value.trim() });
+      toast({ title: "UPI id saved", description: "The jeweller can pay you on this id." });
+      onSaved();
+    } catch (e) {
+      toast({
+        title: "Could not save the UPI id",
+        description: (e as Error).message,
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 border-[2px] border-ink bg-white px-2.5 py-2 sketch-c">
+      <label htmlFor="karigar-upi" className="font-hand text-xs text-ink-soft">
+        Where the jeweller pays you
+      </label>
+      <input
+        id="karigar-upi"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="name@bank"
+        autoComplete="off"
+        spellCheck={false}
+        className="mt-1 w-full border-[2px] border-ink bg-paper px-2 py-1.5 font-mono text-sm text-ink sketch-c outline-none"
+      />
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+        <SketchButton
+          tone="green"
+          onClick={save}
+          disabled={saving || !value.trim()}
+          className="min-h-10 !px-3 !py-1 text-xs"
+        >
+          {saving ? "Saving…" : "Save UPI id"}
+        </SketchButton>
+        {current ? (
+          <span className="font-hand text-xs text-ink-soft">Paying to {current}</span>
+        ) : (
+          <span className="font-hand text-xs text-marker-red">No UPI id yet — payments wait for this</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function KarigarView({
   state,
   onRefresh,
@@ -272,6 +332,13 @@ export default function KarigarView({
                   Total received on this phone: <b className="text-ink">{fmtRupees(paidTotal)}</b>
                 </p>
               </div>
+
+              <p className="mt-4 font-sketch text-sm font-bold tracking-wide text-ink-soft">MY UPI ID</p>
+              <UpiIdForm
+                key={me?.upiId ?? "no-upi"}
+                current={me?.upiId ?? null}
+                onSaved={onRefresh}
+              />
             </div>
             <p className="mt-3 text-center font-hand text-sm text-ink-soft">
               {PHONE_FOOTER_NOTE}

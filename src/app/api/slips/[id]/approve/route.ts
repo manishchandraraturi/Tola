@@ -64,7 +64,9 @@ export async function POST(
     const result = await consumeOtpChallenge({
       challengeId,
       code,
-      actor: side === "jeweller" ? "jeweller" : `karigar:${actor.karigarId}`,
+      // P10-04: the challenge is minted with the session's actor string
+      // (`jeweller:<id>` / `karigar:<id>`), so it must be consumed with it.
+      actor: actor.actorString,
       purpose: "approve",
       targetId: id,
     });
@@ -77,21 +79,39 @@ export async function POST(
   }
 
   const now = new Date();
-  const data =
-    side === "jeweller"
-      ? { jewellerApproved: true, jewellerApprovedAt: now }
-      : { karigarApproved: true, karigarApprovedAt: now };
-  const bothNow =
-    (side === "jeweller" ? true : slip.jewellerApproved) &&
-    (side === "karigar" ? true : slip.karigarApproved);
-  const dueAt = bothNow ? paymentDueAt(now) : null;
 
-  const updated = await db.slip.update({
-    where: { id },
-    data: bothNow
-      ? { ...data, status: "SETTLED", settledAt: now, payDueAt: dueAt }
-      : data,
+  // P10-04 (N7): claim this side's tap atomically. Two taps from the same side
+  // racing each other cannot both win: the loser's conditional update matches
+  // no row and it gets a 409 instead of a second settlement.
+  const claim = await db.$transaction(async (tx) => {
+    const taken = await tx.slip.updateMany({
+      where: { id, [side === "jeweller" ? "jewellerApproved" : "karigarApproved"]: false },
+      data:
+        side === "jeweller"
+          ? { jewellerApproved: true, jewellerApprovedAt: now }
+          : { karigarApproved: true, karigarApprovedAt: now },
+    });
+    if (taken.count === 0) return { already: true as const };
+
+    const fresh = await tx.slip.findUniqueOrThrow({ where: { id } });
+    const both = fresh.jewellerApproved && fresh.karigarApproved;
+    const due = both ? paymentDueAt(now) : null;
+    const row = both
+      ? await tx.slip.update({
+          where: { id },
+          data: { status: "SETTLED", settledAt: now, payDueAt: due },
+        })
+      : fresh;
+    return { already: false as const, updated: row, both, due };
   });
+
+  if (claim.already) {
+    return NextResponse.json({ error: "Already approved by this side" }, { status: 409 });
+  }
+
+  const updated = claim.updated;
+  const bothNow = claim.both;
+  const dueAt = claim.due;
 
   await appendLedger(
     {
@@ -104,15 +124,23 @@ export async function POST(
   );
 
   let upiLink: string | null = null;
+  let message: string | null = null;
   if (bothNow) {
     const amount = updated.makingCharges ?? makingCharges(updated.weightGrams, updated.labourRatePerGram);
-    const payeeVpa = slip.karigar.upiId ?? `${slip.karigar.phone.replace(/\D/g, "")}@upi`;
-    upiLink = buildUpiLink({
-      payeeVpa,
-      payeeName: slip.karigar.name,
-      amount,
-      note: `Tola Slip ${slip.number}`,
-    });
+    // P10-04 (N5): never invent a `<phone>@upi` payee. Without a real UPI id
+    // there is nowhere to pay, so the link is null and the caller is told what
+    // is missing rather than being handed a link that cannot work.
+    const payeeVpa = slip.karigar.upiId;
+    if (payeeVpa) {
+      upiLink = buildUpiLink({
+        payeeVpa,
+        payeeName: slip.karigar.name,
+        amount,
+        note: `Tola Slip ${slip.number}`,
+      });
+    } else {
+      message = "Karigar UPI id missing — ask the karigar to add it";
+    }
     // Payment starts PENDING with a 24h clock; it is only PAID after the
     // karigar confirms receipt with an OTP.
     await db.payment.upsert({
@@ -131,5 +159,5 @@ export async function POST(
     );
   }
 
-  return NextResponse.json({ slip: updated, settled: bothNow, payDueAt: dueAt, upiLink });
+  return NextResponse.json({ slip: updated, settled: bothNow, payDueAt: dueAt, upiLink, message });
 }

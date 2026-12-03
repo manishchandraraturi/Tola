@@ -147,7 +147,10 @@ export function settlerPrompt(input: SettlerSummaryInput): string {
     `Do NOT invent any numbers.`,
     `Do NOT add amounts that aren't in the input.`,
     `Be neutral and professional.`,
-    `Jeweller: ${input.jewellerName}. Karigar: ${input.karigarName}.`,
+    // P10-04 (N12): no PII in a model prompt. No names, phones or UPI ids —
+    // only the job's numbers. The names still appear in the sentence the app
+    // renders (deterministicSettlementSummary), which never leaves the server.
+    `Do not mention any person's name, phone number, UPI id or customer.`,
     `Gold issued: ${input.weightGrams.toFixed(2)} g.`,
     `Finished piece returned: ${input.pieceWeight.toFixed(2)} g.`,
     `Scrap recovered: ${input.scrapWeight.toFixed(2)} g.`,
