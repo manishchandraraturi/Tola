@@ -2,8 +2,6 @@
 // karigar-scoped WhatsApp chat commands. Throwaway SQLite DB per run.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { PrismaClient } from "@prisma/client";
@@ -24,63 +22,87 @@ import {
 import { callLlm } from "@/lib/llm";
 import { watcherAlerts } from "@/lib/tola";
 
-// P6-04: the Watcher route drafts wording through the LLM. Mock the model, the
-// session and the app db so this file keeps using its own throwaway SQLite db
-// for everything the send loop does.
+// P6-04: the Watcher route drafts wording through the LLM. Mock the model and
+// the session; the db module is the file's own throwaway SQLite client so the
+// routes under test (P10-06b included) run against real rows.
+const hoisted = vi.hoisted(() => {
+  const tmp = (process.env.TEMP ?? process.env.TMP ?? "/tmp").replace(/\\/g, "/");
+  return { url: `file:${tmp}/tola-notify-${process.pid}-${Date.now()}.db` };
+});
+
+type TestActor = {
+  role: "jeweller" | "karigar";
+  actorString: string;
+  jewellerId?: string;
+  karigarId?: string;
+  name: string;
+};
+
+const DEFAULT_ACTOR: TestActor = {
+  role: "jeweller",
+  actorString: "jeweller:test-jeweller",
+  jewellerId: "test-jeweller",
+  name: "Test Shop",
+};
+
+// The manual-run test needs a different shop, so the session is switchable.
+const authState = vi.hoisted(() => ({
+  actor: {
+    role: "jeweller",
+    actorString: "jeweller:test-jeweller",
+    jewellerId: "test-jeweller",
+    name: "Test Shop",
+  } as TestActor,
+}));
+
 vi.mock("@/lib/auth", () => ({
-  requireSession: async () => ({ role: "jeweller", actorString: "jeweller", name: "Test Shop" }),
-  requireJeweller: async () => ({ role: "jeweller", actorString: "jeweller", name: "Test Shop" }),
+  requireSession: async () => authState.actor,
+  requireJeweller: async () => authState.actor,
 }));
 vi.mock("@/lib/llm", () => ({ callLlm: vi.fn() }));
-vi.mock("@/lib/db", () => ({
-  db: {
-    slip: {
-      findMany: async () => [
-        {
-          id: "slip-901",
-          number: 901,
-          job: "Necklace set",
-          isWedding: true,
-          status: "WORKING",
-          dueDate: new Date(Date.now() + 2 * 86400000),
-          karigarId: "karigar-1",
-          karigar: { id: "karigar-1", name: "Ravi Kumar", phone: "+91 98450 11223" },
-        },
-      ],
-    },
-  },
-}));
+vi.mock("@/lib/db", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  const db = new PrismaClient({ datasources: { db: { url: hoisted.url } } });
+  return { db, initDb: async () => {} };
+});
 
+import { db } from "@/lib/db";
 import { GET as watcherRoute } from "@/app/api/agents/watcher/route";
+import { GET as cronRun, POST as manualRun } from "@/app/api/agents/watcher/run/route";
+import { GET as health } from "@/app/api/health/route";
 
-let dir = "";
-let client: PrismaClient;
+const client: PrismaClient = db;
 let nextNumber = 700;
 
 beforeAll(async () => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "tola-notify-"));
-  const url = `file:${path.join(dir, "notify.db").replace(/\\/g, "/")}`;
   execFileSync(
     process.execPath,
     ["node_modules/prisma/build/index.js", "db", "push", "--skip-generate", "--accept-data-loss"],
-    { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: url }, stdio: "pipe" }
+    { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: hoisted.url }, stdio: "pipe" }
   );
-  client = new PrismaClient({ datasources: { db: { url } } });
 }, 120_000);
 
 beforeEach(async () => {
+  authState.actor = { ...DEFAULT_ACTOR };
   await client.alertLog.deleteMany({});
   await client.otpChallenge.deleteMany({});
   await client.notificationLog.deleteMany({});
   await client.payment.deleteMany({});
   await client.ledgerEntry.deleteMany({});
   await client.slip.deleteMany({});
+  await client.karigarLink.deleteMany({});
+  await client.agentRun.deleteMany({});
+  await client.jeweller.deleteMany({});
   await client.karigar.deleteMany({});
 });
 
 afterAll(async () => {
   await client?.$disconnect();
-  if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  const file = hoisted.url.replace(/^file:/, "");
+  for (const suffix of ["", "-wal", "-shm"]) {
+    const target = `${file}${suffix}`;
+    if (fs.existsSync(target)) fs.rmSync(target, { force: true });
+  }
 });
 
 async function makeKarigar(name = "Ravi Kumar", phone = "+91 98450 11223") {
@@ -89,12 +111,17 @@ async function makeKarigar(name = "Ravi Kumar", phone = "+91 98450 11223") {
   });
 }
 
+async function makeShop(name: string) {
+  return client.jeweller.create({ data: { name, pinHash: "hash", pinSalt: "salt" } });
+}
+
 type SlipOverrides = {
   status?: string;
   weightGrams?: number;
   isWedding?: boolean;
   job?: string;
   dueDate?: Date;
+  jewellerId?: string;
 };
 
 async function makeSlip(karigarId: string, overrides: SlipOverrides = {}) {
@@ -372,6 +399,36 @@ describe("WhatsApp chat", () => {
 // ---- Watcher drafting (P6-04) -----------------------------------------------
 
 describe("Watcher drafting", () => {
+  // The route now reads the real throwaway database, so seed the slip these
+  // expectations are written against (undoing the fake it used to be given).
+  beforeEach(async () => {
+    // The route is tenant-scoped (P10-02), so the slip belongs to the shop the
+    // mocked session stands for.
+    const jeweller = await client.jeweller.create({
+      data: {
+        id: DEFAULT_ACTOR.jewellerId as string,
+        name: "Test Shop",
+        pinHash: "hash",
+        pinSalt: "salt",
+      },
+    });
+    const k = await makeKarigar();
+    await client.slip.create({
+      data: {
+        number: 901,
+        jewellerId: jeweller.id,
+        karigarId: k.id,
+        weightGrams: 10,
+        purity: "22K",
+        job: "Necklace set",
+        isWedding: true,
+        status: "WORKING",
+        dueDate: new Date(Date.now() + 2 * 86400000),
+        wastageAgreedPct: 3,
+      },
+    });
+  });
+
   type ResponseBody = {
     alerts: Array<{ message: string; source: string; level: string; daysLeft: number; job: string }>;
     summary: string;
@@ -506,5 +563,113 @@ describe("Watcher drafting", () => {
     expect(watcherPrompt({ level: "overdue", daysUntilDue: -4, job: "Bangle set", isWedding: false })).toContain(
       "4 days past its due date"
     );
+  });
+});
+
+// ---- Cron, manual run and health (P10-06b) ----------------------------------
+
+describe("Watcher cron and health", () => {
+  const SECRET = "test-cron-secret-not-real";
+
+  function cronRequest(authorization?: string) {
+    const headers: Record<string, string> = {};
+    if (authorization) headers.authorization = authorization;
+    return new NextRequest("http://localhost/api/agents/watcher/run", {
+      method: "GET",
+      headers,
+    });
+  }
+
+  async function shopWithWeddingSlip(shop: string, karigar: string, phone: string) {
+    const jeweller = await makeShop(shop);
+    const k = await makeKarigar(karigar, phone);
+    const slip = await makeSlip(k.id, { jewellerId: jeweller.id, isWedding: true });
+    return { jeweller, karigar: k, slip };
+  }
+
+  it("rejects a cron request with no Authorization header", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    const res = await cronRun(cronRequest());
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects a cron request with the wrong bearer", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    const res = await cronRun(cronRequest("Bearer definitely-not-it"));
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects every cron request when CRON_SECRET is not configured", async () => {
+    vi.stubEnv("CRON_SECRET", "");
+    const res = await cronRun(cronRequest("Bearer "));
+    expect(res.status).toBe(401);
+  });
+
+  it("runs every shop with the cron bearer and dedups the second run", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    await shopWithWeddingSlip("Shop A", "A Karigar", "+91 90000 11111");
+    await shopWithWeddingSlip("Shop B", "B Karigar", "+91 90000 22222");
+
+    const first = await cronRun(cronRequest(`Bearer ${SECRET}`));
+    expect(first.status).toBe(200);
+    const body = (await first.json()) as {
+      ran: number;
+      sent: number;
+      jewellers: Array<{ jewellerId: string; sent: number }>;
+    };
+    expect(body.ran).toBe(2);
+    expect(body.sent).toBe(2);
+    expect(body.jewellers.map((j) => j.sent)).toEqual([1, 1]);
+
+    const sentAfterFirst = await client.notificationLog.count();
+    expect(sentAfterFirst).toBe(2);
+
+    // Same day, same AlertLog key: nothing goes out twice.
+    const second = await cronRun(cronRequest(`Bearer ${SECRET}`));
+    expect(second.status).toBe(200);
+    const secondBody = (await second.json()) as { sent: number };
+    expect(secondBody.sent).toBe(0);
+    expect(await client.notificationLog.count()).toBe(sentAfterFirst);
+
+    // One trace row per shop, labelled with the path that ran it.
+    const traces = await client.agentRun.findMany({
+      where: { agent: "Watcher", input: "run:GET" },
+    });
+    expect(traces).toHaveLength(4);
+    expect(traces.map((t) => t.provider)).toEqual(["rule", "rule", "rule", "rule"]);
+  });
+
+  it("manual POST touches only the calling shop", async () => {
+    const a = await shopWithWeddingSlip("Shop A", "A Karigar", "+91 90000 11111");
+    const b = await shopWithWeddingSlip("Shop B", "B Karigar", "+91 90000 22222");
+    authState.actor = {
+      role: "jeweller",
+      actorString: `jeweller:${a.jeweller.id}`,
+      jewellerId: a.jeweller.id,
+      name: a.jeweller.name,
+    };
+
+    const res = await manualRun(
+      new NextRequest("http://localhost/api/agents/watcher/run", { method: "POST" })
+    );
+    expect(res.status).toBe(200);
+
+    expect(await client.alertLog.count({ where: { slipId: a.slip.id } })).toBeGreaterThan(0);
+    expect(await client.alertLog.count({ where: { slipId: b.slip.id } })).toBe(0);
+    expect(await client.notificationLog.count({ where: { recipient: b.karigar.phone } })).toBe(0);
+
+    const trace = await client.agentRun.findFirstOrThrow({
+      where: { agent: "Watcher", input: "run:POST" },
+    });
+    expect(trace.jewellerId).toBe(a.jeweller.id);
+  });
+
+  it("answers the health probe with the database up", async () => {
+    const res = await health();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; db: string; time: string };
+    expect(body.ok).toBe(true);
+    expect(body.db).toBe("up");
+    expect(new Date(body.time).toString()).not.toBe("Invalid Date");
   });
 });

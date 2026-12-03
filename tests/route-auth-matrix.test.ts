@@ -151,6 +151,9 @@ const ROUTE_CLASSIFICATION: Array<{
   { method: "POST", path: "/api/agents/scribe", access: "session", note: "scribe draft" },
   { method: "POST", path: "/api/agents/settler", access: "jeweller", note: "settler drafts a statement" },
   { method: "GET", path: "/api/agents/watcher", access: "session", note: "due-date alerts" },
+  // P10-06b: the cron bearer is the authorisation here, not a session.
+  { method: "GET", path: "/api/agents/watcher/run", access: "public", note: "daily cron; Bearer CRON_SECRET" },
+  { method: "GET", path: "/api/health", access: "public", note: "liveness/readiness probe" },
   { method: "POST", path: "/api/agents/watcher/run", access: "jeweller", note: "sends reminders" },
   { method: "GET", path: "/api/audit/export", access: "jeweller", note: "CSV, scoped to the session's shop" },
   { method: "GET", path: "/api/auth/login", access: "public", note: "shop picker" },
