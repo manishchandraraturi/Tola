@@ -137,8 +137,11 @@ describe("P9-03 refiner trust", () => {
       where: { slipId: seeded.workingSlipId, status: "PENDING" },
     });
 
+    // P10-04b: challenges are minted for `jeweller:<id>`; the route consumes
+    // the session's actor string, so the challenge has to carry it too.
+    const jewellerActor = `jeweller:${seeded.sriLakshmiId}`;
     const challenge = await createOtpChallenge({
-      actor: "jeweller",
+      actor: jewellerActor,
       purpose: SCRAP_PURPOSE,
       targetId: seeded.workingSlipId,
     });
@@ -147,7 +150,7 @@ describe("P9-03 refiner trust", () => {
 
     // The demo SMS inbox is how the code reaches the jeweller's handset.
     const note = await db.notificationLog.findFirstOrThrow({
-      where: { actor: "jeweller", channel: "DEMO_SMS" },
+      where: { actor: jewellerActor, channel: "DEMO_SMS" },
       orderBy: { createdAt: "desc" },
     });
     const code = /Tola OTP (\d{6})/.exec(note.text)?.[1];

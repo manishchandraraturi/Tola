@@ -52,7 +52,9 @@ export async function POST(
     const result = await consumeOtpChallenge({
       challengeId,
       code,
-      actor: side,
+      // P10-04b: challenges are minted with the session's actor string
+      // (`jeweller:<id>` / `karigar:<id>`), so they must be consumed with it.
+      actor: actor.actorString,
       purpose: "resolve-dispute",
       targetId: id,
     });

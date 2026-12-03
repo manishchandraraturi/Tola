@@ -40,7 +40,8 @@ export async function POST(
     const result = await consumeOtpChallenge({
       challengeId,
       code,
-      actor: actor.role,
+      // P10-04b: minted as `jeweller:<id>` / `karigar:<id>`; a bare role never matches.
+      actor: actor.actorString,
       purpose: "approve",
       targetId: id,
     });

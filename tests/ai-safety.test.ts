@@ -23,7 +23,7 @@ vi.mock("@/lib/db", async () => {
 });
 
 import { db } from "@/lib/db";
-import { reseed } from "@/lib/tola";
+import { reseed, submitWastageProposal } from "@/lib/tola";
 import { signSession } from "@/lib/auth";
 import { createOtpChallenge } from "@/lib/otp";
 import { callLyzrAgent } from "@/lib/llm";
@@ -31,6 +31,9 @@ import { POST as approveSlip } from "@/app/api/slips/[id]/approve/route";
 import { POST as setUpi } from "@/app/api/karigar/upi/route";
 import { POST as settlerRoute } from "@/app/api/agents/settler/route";
 import { GET as readState } from "@/app/api/state/route";
+import { POST as disputeRoute } from "@/app/api/slips/[id]/dispute/route";
+import { POST as wastageRoute } from "@/app/api/slips/[id]/wastage-proposal/route";
+import { POST as acknowledgeScrapRoute } from "@/app/api/slips/[id]/acknowledge-scrap/route";
 
 const dbFile = hoisted.url.replace(/^file:/, "");
 
@@ -57,14 +60,22 @@ const asJeweller = (jewellerId: string) =>
 const asKarigar = (karigarId: string) =>
   `tola_session=${signSession({ role: "karigar", karigarId })}`;
 
+type CreatePurpose = Parameters<typeof createOtpChallenge>[0]["purpose"];
+// The scrap purpose is narrowed inside its route rather than in the library type.
+type TestPurpose = CreatePurpose | "acknowledge-scrap";
+
 /**
  * Mint a fresh OTP for `actor` and read the code out of the demo SMS log.
  * The library rate-limits one challenge per actor per 10 minutes, so the
  * actor's old challenges are cleared first.
  */
-async function otpFor(actor: string, targetId: string) {
+async function otpFor(actor: string, targetId: string, purpose: TestPurpose = "approve") {
   await db.otpChallenge.deleteMany({ where: { actor } });
-  const challenge = await createOtpChallenge({ actor, purpose: "approve", targetId });
+  const challenge = await createOtpChallenge({
+    actor,
+    purpose: purpose as CreatePurpose,
+    targetId,
+  });
   expect(challenge.ok).toBe(true);
   if (!challenge.ok) throw new Error(challenge.error);
 
@@ -351,5 +362,112 @@ describe("N12 — no PII in model prompts", () => {
     expect(sent).not.toContain("meena@okhdfc");
     // The numbers the model is allowed to see are still there.
     expect(sent).toContain("10.00 g");
+  });
+});
+
+// P10-04b: these three routes consumed the literal "jeweller" while challenges
+// are minted for `jeweller:<id>`, so every jeweller OTP was rejected. Each test
+// mints the challenge exactly the way /api/otp/request does.
+describe("P10-04b — jeweller OTP actor", () => {
+  async function jewellerKarigar(name: string, phone: string) {
+    return db.karigar.create({
+      data: { name, phone, speciality: "Rings", city: "Pune" },
+    });
+  }
+
+  it("accepts a jeweller's dispute OTP minted for jeweller:<id>", async () => {
+    const karigar = await jewellerKarigar("Dispute Karigar", "+91 90000 55555");
+    const slip = await returnedSlip({
+      number: 8804,
+      jewellerId: seeded.jewellerId,
+      karigarId: karigar.id,
+    });
+
+    const otp = await otpFor(`jeweller:${seeded.jewellerId}`, slip.id, "resolve-dispute");
+    const res = await disputeRoute(
+      request("POST", `/api/slips/${slip.id}/dispute`, asJeweller(seeded.jewellerId), {
+        challengeId: otp.challengeId,
+        code: otp.code,
+        note: "Scrap weight looks off",
+      }),
+      routeParams(slip.id)
+    );
+    expect(res.status).toBe(200);
+
+    const after = await db.slip.findUniqueOrThrow({ where: { id: slip.id } });
+    expect(after.disputed).toBe(true);
+    const logged = await db.ledgerEntry.count({
+      where: { kind: "DISPUTE", text: { contains: `slip #${slip.number}` } },
+    });
+    expect(logged).toBe(1);
+  });
+
+  it("accepts a jeweller's wastage-proposal OTP minted for jeweller:<id>", async () => {
+    const karigar = await jewellerKarigar("Wastage Karigar", "+91 90000 66666");
+    const slip = await db.slip.create({
+      data: {
+        number: 8805,
+        jewellerId: seeded.jewellerId,
+        karigarId: karigar.id,
+        weightGrams: 8,
+        purity: "22K",
+        job: "Bangle (1)",
+        dueDate: new Date(Date.now() + 86400000),
+        wastageAgreedPct: 3,
+        status: "ISSUED",
+      },
+    });
+
+    const proposal = await submitWastageProposal(db, {
+      slipId: slip.id,
+      karigarId: karigar.id,
+      pct: 4,
+      note: "Tight bangle",
+    });
+    expect(proposal.ok).toBe(true);
+
+    const otp = await otpFor(`jeweller:${seeded.jewellerId}`, slip.id);
+    const res = await wastageRoute(
+      request(
+        "POST",
+        `/api/slips/${slip.id}/wastage-proposal`,
+        asJeweller(seeded.jewellerId),
+        { challengeId: otp.challengeId, code: otp.code, action: "accept" }
+      ),
+      routeParams(slip.id)
+    );
+    expect(res.status).toBe(200);
+
+    const after = await db.slip.findUniqueOrThrow({ where: { id: slip.id } });
+    expect(after.wastageAgreedPct).toBe(4);
+  });
+
+  it("accepts a jeweller's scrap-acknowledgement OTP minted for jeweller:<id>", async () => {
+    const karigar = await jewellerKarigar("Scrap Karigar", "+91 90000 77777");
+    const slip = await returnedSlip({
+      number: 8806,
+      jewellerId: seeded.jewellerId,
+      karigarId: karigar.id,
+    });
+    const lot = await db.scrapLot.create({
+      data: { slipId: slip.id, recoveredG: 0.1 },
+    });
+
+    const otp = await otpFor(`jeweller:${seeded.jewellerId}`, slip.id, "acknowledge-scrap");
+    const res = await acknowledgeScrapRoute(
+      request(
+        "POST",
+        `/api/slips/${slip.id}/acknowledge-scrap`,
+        asJeweller(seeded.jewellerId),
+        { challengeId: otp.challengeId, code: otp.code, lotId: lot.id }
+      ),
+      routeParams(slip.id)
+    );
+    expect(res.status).toBe(200);
+
+    const after = await db.scrapLot.findUniqueOrThrow({ where: { id: lot.id } });
+    expect(after.status).toBe("ACKNOWLEDGED");
+    expect(after.acknowledgedProof).toBeTruthy();
+    expect(after.acknowledgedAt).toBeTruthy();
   });
 });

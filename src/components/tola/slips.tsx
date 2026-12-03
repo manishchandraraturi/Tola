@@ -873,13 +873,18 @@ export function PaymentPanel({
       ) : side === "jeweller" ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-3">
-            {upiLink && (
+            {upiLink ? (
               <a
                 href={upiLink}
                 className="border-[2.5px] border-ink bg-[var(--marker-yellow)] px-3 py-1.5 font-sketch text-sm font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
               >
                 Open UPI app to pay {fmtRupees(payment.amount)}
               </a>
+            ) : (
+              // P10-04b: no id means no link — say what is missing instead.
+              <p className="font-hand text-sm text-[var(--red-ink)]">
+                Ask the karigar to add their UPI ID
+              </p>
             )}
             {qr && (
               <img src={qr} alt="UPI QR code" className="h-[90px] w-[90px] border-[2px] border-ink bg-white p-1 sketch-c" />
@@ -976,7 +981,8 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
   const [scrap, setScrap] = React.useState("");
   const [statement, setStatement] = React.useState<null | {
     lines: string[];
-    upiLink: string;
+    // P10-04b: null when the karigar has not set a UPI id — never a guessed one.
+    upiLink: string | null;
     clockStartedAt: string;
     waitingFor: string[];
     receipt?: { slipNumber: number; headSeq: number; headHash: string; issuedAt: string };
@@ -1255,10 +1261,17 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                       <li key={l}>• {l}</li>
                     ))}
                   </ul>
-                  <p className="mt-2 flex items-center gap-2 font-hand text-sm text-[var(--blue-ink)]">
-                    <span className="font-sketch font-bold">UPI link ready:</span>
-                    <code className="rounded bg-[var(--blue-fill)] px-1.5 py-0.5 text-xs">{statement.upiLink}</code>
-                  </p>
+                  {statement.upiLink ? (
+                    <p className="mt-2 flex items-center gap-2 font-hand text-sm text-[var(--blue-ink)]">
+                      <span className="font-sketch font-bold">UPI link ready:</span>
+                      <code className="rounded bg-[var(--blue-fill)] px-1.5 py-0.5 text-xs">{statement.upiLink}</code>
+                    </p>
+                  ) : (
+                    // P10-04b: the Settler now returns null instead of a fake link.
+                    <p className="mt-2 font-hand text-sm text-[var(--red-ink)]">
+                      Ask the karigar to add their UPI ID
+                    </p>
+                  )}
                   <p className="mt-1 font-hand text-sm text-ink-soft">
                     Payment clock started {fmtDateTime(statement.clockStartedAt)} · waiting for:{" "}
                     {statement.waitingFor.length ? statement.waitingFor.join(" + ") : "nobody — both tapped"}

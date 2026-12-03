@@ -1087,7 +1087,9 @@ function SettlerConsole({
   onRefresh: () => void;
 }) {
   const [slipId, setSlipId] = React.useState(slips[0]?.id ?? "");
-  const [out, setOut] = React.useState<null | { lines: string[]; upiLink: string; clockStartedAt: string; waitingFor: string[] }>(null);
+  // P10-04b: the Settler sends null (not a guessed `<phone>@upi`) when the
+  // karigar has no UPI id, so the payload type has to allow it.
+  const [out, setOut] = React.useState<null | { lines: string[]; upiLink: string | null; clockStartedAt: string; waitingFor: string[] }>(null);
   const [busy, setBusy] = React.useState(false);
   const { toast } = useToast();
 

@@ -95,7 +95,8 @@ export async function POST(
     const result = await consumeOtpChallenge({
       challengeId,
       code,
-      actor: "jeweller",
+      // P10-04b: the challenge is minted for `jeweller:<id>`, not a bare role.
+      actor: actor.actorString,
       purpose: SCRAP_PURPOSE,
       targetId: slip.id,
     });
