@@ -9,10 +9,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 const hoisted = vi.hoisted(() => {
   const tmp = process.env.TEMP ?? process.env.TMP ?? "/tmp";
   const file = `${tmp}/tola-concurrency-${process.pid}-${Date.now()}.db`.replace(/\\/g, "/");
-  // 20 simultaneous mutations need more than Prisma's default SQLite pool; the
-  // wider pool and longer socket timeout keep the test measuring the number
-  // race, not the test harness's connection queue.
-  return { url: `file:${file}?connection_limit=10&socket_timeout=60` };
+  // P10-05 (N10): 20 simultaneous mutations used to lock the file and die as
+  // P1008 Socket timeout. One connection plus WAL and a busy timeout (applied
+  // in beforeAll) makes the writes queue instead of colliding.
+  return { url: `file:${file}?connection_limit=1&socket_timeout=60` };
 });
 
 vi.mock("@/lib/db", async () => {
@@ -58,6 +58,11 @@ beforeAll(async () => {
     ["node_modules/prisma/build/index.js", "db", "push", "--skip-generate", "--accept-data-loss"],
     { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: hoisted.url }, stdio: "pipe" }
   );
+
+  // P10-05 (N10): WAL is stored in the database file, so this covers every
+  // connection; busy_timeout covers the single connection this client uses.
+  await db.$queryRawUnsafe(`PRAGMA journal_mode=WAL;`);
+  await db.$queryRawUnsafe(`PRAGMA busy_timeout=10000;`);
 
   await reseed(db);
 
