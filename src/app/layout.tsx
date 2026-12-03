@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { ServiceWorkerRegister } from "@/components/tola/sw-register";
+import { DemoBanner } from "@/components/tola/demo-banner";
 
 const patrickHand = localFont({
   src: "../../public/fonts/patrick-hand-400.ttf",
@@ -56,6 +57,7 @@ export default function RootLayout({
       <body
         className={`${patrickHand.variable} ${comicNeue.variable} ${caveat.variable} antialiased`}
       >
+        {process.env.NEXT_PUBLIC_DEMO === "1" && <DemoBanner />}
         {children}
         <Toaster />
         <ServiceWorkerRegister />
