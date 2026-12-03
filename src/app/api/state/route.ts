@@ -42,14 +42,27 @@ export async function GET(req: Request) {
   // P5-04b: a jeweller only ever sees the slips their own shop issued. Karigars
   // keep seeing every slip issued to them, whichever jeweller it came from.
   const isJeweller = actor.role === "jeweller";
-  const karigars = isKarigar
-    ? karigarsAll.filter((k) => k.id === actor.karigarId)
-    : karigarsAll;
   const slips = isKarigar
     ? slipsAll.filter((s) => s.karigarId === actor.karigarId)
     : isJeweller
       ? slipsAll.filter((s) => s.jewellerId === actor.jewellerId)
       : slipsAll;
+  // P10-03 (N3): a shop sees the karigars linked to it, plus anyone who already
+  // holds one of its slips (legacy rows from before links existed). It no longer
+  // sees every karigar in the database.
+  const links = isJeweller
+    ? await db.karigarLink.findMany({
+        where: { jewellerId: actor.jewellerId },
+        select: { karigarId: true },
+      })
+    : [];
+  const linkedKarigarIds = new Set(links.map((l) => l.karigarId));
+  const workingKarigarIds = new Set(slips.map((s) => s.karigarId));
+  const karigars = isKarigar
+    ? karigarsAll.filter((k) => k.id === actor.karigarId)
+    : isJeweller
+      ? karigarsAll.filter((k) => linkedKarigarIds.has(k.id) || workingKarigarIds.has(k.id))
+      : karigarsAll;
 
   // Slips created before P8 have no customer link yet; backfill one so every
   // slip in the demo can be shared.

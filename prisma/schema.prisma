@@ -25,6 +25,9 @@ model Karigar {
   passportEnabled Boolean   @default(false)
   createdAt      DateTime  @default(now())
   slips          Slip[]
+  // P10-03: the shops this person works for. A karigar is one row, not one
+  // row per shop.
+  jewellerLinks  KarigarLink[]
 }
 
 // A gold slip: gold issued to a karigar for job-work.
@@ -160,6 +163,7 @@ model Jeweller {
   lockedUntil    DateTime?
   updatedAt      DateTime  @updatedAt
   slips          Slip[]
+  karigarLinks   KarigarLink[]
 }
 
 // Append-only, hash-linked record. Tampering shows.
@@ -247,6 +251,20 @@ model NotificationLog {
   text      String
   isDemo    Boolean  @default(true)
   createdAt DateTime @default(now())
+}
+
+// P10-03 (N3): which shops a karigar works for. Before this, every jeweller's
+// roster was the global Karigar table, so one shop could see another's workers.
+// A karigar can be linked to several shops; the pair is unique.
+model KarigarLink {
+  id         String   @id @default(cuid())
+  jewellerId String
+  karigarId  String
+  createdAt  DateTime @default(now())
+  jeweller   Jeweller @relation(fields: [jewellerId], references: [id])
+  karigar    Karigar  @relation(fields: [karigarId], references: [id])
+
+  @@unique([jewellerId, karigarId])
 }
 
 // P6-06: the Agent Trace. One row per LLM attempt, written by the agent routes.

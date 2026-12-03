@@ -33,6 +33,7 @@ import { GET as exportAudit } from "@/app/api/audit/export/route";
 import { GET as readWatcher } from "@/app/api/agents/watcher/route";
 import { POST as runScribe } from "@/app/api/agents/scribe/route";
 import { POST as acknowledgeScrap } from "@/app/api/slips/[id]/acknowledge-scrap/route";
+import { POST as addKarigarRoute } from "@/app/api/karigars/route";
 
 const dbFile = hoisted.url.replace(/^file:/, "");
 
@@ -521,5 +522,61 @@ describe("P10-02 agent routes and notifications (N1, N2, N4)", () => {
     const sriIds = sriLakshmi.notifications.map((n) => n.id);
     expect(sriIds).toContain(forSriLakshmi.id);
     expect(sriIds).not.toContain(forMumbaiGold.id);
+  });
+
+  it("shows a jeweller only the karigars linked to their shop", async () => {
+    const sriOnly = await db.karigar.create({
+      data: {
+        name: "Sri Only Karigar",
+        phone: "+91 95555 11111",
+        speciality: "Ring sizing",
+        city: "Pune",
+      },
+    });
+    await db.karigarLink.create({
+      data: { jewellerId: seeded.sriLakshmiId, karigarId: sriOnly.id },
+    });
+
+    const mumbai = await stateFor(asJeweller(seeded.mumbaiGoldId));
+    const mumbaiIds = mumbai.karigars.map((k) => k.id);
+    // The global roster leak: Ravi works for Sri Lakshmi, not Mumbai Gold.
+    expect(mumbaiIds).not.toContain(seeded.raviId);
+    expect(mumbaiIds).not.toContain(sriOnly.id);
+    // Meena does hold Mumbai Gold's slip #215, so she belongs on that roster.
+    expect(mumbaiIds).toContain(seeded.meenaId);
+
+    const sri = await stateFor(asJeweller(seeded.sriLakshmiId));
+    expect(sri.karigars.map((k) => k.id)).toContain(sriOnly.id);
+  });
+
+  it("links an existing karigar to a second shop instead of duplicating", async () => {
+    const before = await db.karigar.count();
+    const input = {
+      name: "Shared Karigar",
+      phone: "+91 95555 22222",
+      speciality: "Bangles",
+      city: "Mysuru",
+    };
+
+    const first = await addKarigarRoute(
+      call("POST", "/api/karigars", asJeweller(seeded.sriLakshmiId), input)
+    );
+    expect(first.status).toBe(200);
+    const created = (await first.json()) as { karigar: { id: string } };
+    expect(await db.karigar.count()).toBe(before + 1);
+
+    // Same phone from another shop: link the person, do not create a twin.
+    const second = await addKarigarRoute(
+      call("POST", "/api/karigars", asJeweller(seeded.mumbaiGoldId), input)
+    );
+    expect(second.status).toBe(200);
+    const linked = (await second.json()) as { karigar: { id: string } };
+    expect(linked.karigar.id).toBe(created.karigar.id);
+    expect(await db.karigar.count()).toBe(before + 1);
+
+    const again = await addKarigarRoute(
+      call("POST", "/api/karigars", asJeweller(seeded.mumbaiGoldId), input)
+    );
+    expect(again.status).toBe(409);
   });
 });

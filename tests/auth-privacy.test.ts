@@ -179,6 +179,10 @@ describe("P2 login & lockout", () => {
     );
     expect(res.status).toBe(200);
 
+    // P10-03: the response actor string carries the shop id, like getActor().
+    const body = (await res.json()) as { actor: { actorString: string } };
+    expect(body.actor.actorString).toBe(`jeweller:${jewellerId}`);
+
     const setCookie = res.headers.get("set-cookie") ?? "";
     const token = setCookie.match(/tola_session=([^;]+)/)?.[1] ?? "";
     expect(token).not.toBe("");

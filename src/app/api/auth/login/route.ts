@@ -94,7 +94,8 @@ export async function POST(req: Request) {
       actor: {
         role: "jeweller",
         jewellerId: account.id,
-        actorString: "jeweller",
+        // P10-03: the shop id belongs in the actor string, matching getActor().
+        actorString: `jeweller:${account.id}`,
         name: account.name,
       },
     });

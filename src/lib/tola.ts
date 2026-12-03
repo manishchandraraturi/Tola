@@ -718,6 +718,7 @@ export async function reseed(client?: typeof db) {
   await dbClient.ledgerEntry.deleteMany({});
   await dbClient.disputeEvent.deleteMany({});
   await dbClient.slip.deleteMany({});
+  await dbClient.karigarLink.deleteMany({});
   await dbClient.karigar.deleteMany({});
   await dbClient.jeweller.deleteMany({});
   await dbClient.otpChallenge.deleteMany({});
@@ -765,6 +766,16 @@ export async function reseed(client?: typeof db) {
   });
   const meena = await dbClient.karigar.create({
     data: { name: "Meena Naik", phone: "+91 97402 88391", speciality: "Jhumkas & rings, from home", city: "Tumakuru", upiId: "meena.naik@upi", passportToken: crypto.randomUUID(), passportEnabled: true, ...pin("3333") },
+  });
+
+  // P10-03 (N3): the demo roster is a set of links, not one global list.
+  await dbClient.karigarLink.createMany({
+    data: [
+      { jewellerId: sriLakshmi.id, karigarId: ravi.id },
+      { jewellerId: sriLakshmi.id, karigarId: suresh.id },
+      { jewellerId: sriLakshmi.id, karigarId: meena.id },
+      { jewellerId: mumbaiGold.id, karigarId: meena.id },
+    ],
   });
 
   const s211 = await dbClient.slip.create({
@@ -917,18 +928,21 @@ export async function seedScale(client?: typeof db): Promise<SeedScaleResult> {
 
   const karigars: Array<{ id: string }> = [];
   for (let i = 0; i < 8; i += 1) {
-    karigars.push(
-      await dbClient.karigar.create({
-        data: {
-          name: `Scale Karigar ${i + 1}`,
-          phone: `+91 91000 0${String(1000 + i)}`,
-          speciality: SCALE_JOBS[i % SCALE_JOBS.length],
-          city: SCALE_CITIES[i % SCALE_CITIES.length],
-          upiId: `scale.karigar${i + 1}@upi`,
-          passportToken: crypto.randomUUID(),
-        },
-      })
-    );
+    const created = await dbClient.karigar.create({
+      data: {
+        name: `Scale Karigar ${i + 1}`,
+        phone: `+91 91000 0${String(1000 + i)}`,
+        speciality: SCALE_JOBS[i % SCALE_JOBS.length],
+        city: SCALE_CITIES[i % SCALE_CITIES.length],
+        upiId: `scale.karigar${i + 1}@upi`,
+        passportToken: crypto.randomUUID(),
+      },
+    });
+    // P10-03: scale karigars belong to this shop through a link.
+    await dbClient.karigarLink.create({
+      data: { jewellerId: shop.id, karigarId: created.id },
+    });
+    karigars.push(created);
   }
 
   const highest = await dbClient.slip.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
@@ -1072,6 +1086,11 @@ export interface AddKarigarInput {
   phone: string;
   speciality: string;
   city: string;
+  /**
+   * P10-03 (N3): the shop adding the karigar. When present, the person is
+   * linked to that shop instead of a second global row being created.
+   */
+  jewellerId?: string;
 }
 
 export type AddKarigarResult =
@@ -1090,7 +1109,10 @@ export async function addKarigar(
   const speciality = (input.speciality ?? "").trim();
   const city = (input.city ?? "").trim();
 
-  const count = await client.karigar.count();
+  // The plan counts the shop's own karigars, not the global table.
+  const count = input.jewellerId
+    ? await client.karigarLink.count({ where: { jewellerId: input.jewellerId } })
+    : await client.karigar.count();
   if (!name || !phone || !speciality || !city) {
     return {
       ok: false,
@@ -1110,9 +1132,45 @@ export async function addKarigar(
     };
   }
 
+  // P10-03 (N3): a karigar is a person, not a per-shop row. If somebody with
+  // this phone already exists, link them to this shop instead of duplicating.
+  if (input.jewellerId) {
+    const existing = await client.karigar.findFirst({ where: { phone } });
+    if (existing) {
+      const alreadyLinked = await client.karigarLink.findUnique({
+        where: {
+          jewellerId_karigarId: { jewellerId: input.jewellerId, karigarId: existing.id },
+        },
+      });
+      if (alreadyLinked) {
+        return {
+          ok: false,
+          error: `${existing.name} is already on your karigar list.`,
+          status: 409,
+          count,
+          cap,
+        };
+      }
+      await client.karigarLink.create({
+        data: { jewellerId: input.jewellerId, karigarId: existing.id },
+      });
+      return {
+        ok: true,
+        karigar: { id: existing.id, name: existing.name },
+        count: count + 1,
+        cap,
+      };
+    }
+  }
+
   const karigar = await client.karigar.create({
     data: { name, phone, speciality, city },
   });
+  if (input.jewellerId) {
+    await client.karigarLink.create({
+      data: { jewellerId: input.jewellerId, karigarId: karigar.id },
+    });
+  }
   return {
     ok: true,
     karigar: { id: karigar.id, name: karigar.name },

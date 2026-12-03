@@ -286,6 +286,7 @@ async function clearDemoData(client) {
   await client.ledgerEntry.deleteMany({});
   await client.disputeEvent.deleteMany({});
   await client.slip.deleteMany({});
+  await client.karigarLink.deleteMany({});
   await client.karigar.deleteMany({});
   await client.jeweller.deleteMany({});
   await client.otpChallenge.deleteMany({});
@@ -359,6 +360,16 @@ async function reseed(client = prisma) {
       passportEnabled: true,
       ...pin("3333"),
     },
+  });
+
+  // P10-03 (N3): the demo roster is a set of shop links, not one global list.
+  await dbClient.karigarLink.createMany({
+    data: [
+      { jewellerId: sriLakshmi.id, karigarId: ravi.id },
+      { jewellerId: sriLakshmi.id, karigarId: suresh.id },
+      { jewellerId: sriLakshmi.id, karigarId: meena.id },
+      { jewellerId: mumbaiGold.id, karigarId: meena.id },
+    ],
   });
 
   const s211 = await dbClient.slip.create({

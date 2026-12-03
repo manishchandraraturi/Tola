@@ -10,7 +10,11 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const actor = await requireSession(req);
   if (actor instanceof NextResponse) return actor;
-  const count = await db.karigar.count();
+  // P10-03: the plan size is the shop's own roster, not the global table.
+  const count =
+    actor.role === "jeweller"
+      ? await db.karigarLink.count({ where: { jewellerId: actor.jewellerId } })
+      : await db.karigar.count();
   return NextResponse.json({
     count,
     cap: KARIGAR_PLAN_CAP,
@@ -28,6 +32,8 @@ export async function POST(req: NextRequest) {
     phone: String(body.phone ?? ""),
     speciality: String(body.speciality ?? ""),
     city: String(body.city ?? ""),
+    // P10-03: link to the calling shop instead of creating a global row.
+    jewellerId: actor.jewellerId,
   });
 
   if (!result.ok) {
