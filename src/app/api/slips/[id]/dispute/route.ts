@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireSession } from "@/lib/auth";
 import { appendLedger } from "@/lib/tola";
+import { consumeOtpChallenge } from "@/lib/otp";
 
 export const dynamic = "force-dynamic";
 
@@ -12,28 +14,62 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+
+  // The flagging side is taken from the signed session, never from the body.
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
+  const side = actor.role;
+
   const body = await req.json().catch(() => ({}));
-  const side = String(body.side ?? "");
   const note = String(body.note ?? "").trim().slice(0, 300);
   const resolve = Boolean(body.resolve);
 
-  if (side !== "jeweller" && side !== "karigar")
-    return NextResponse.json({ error: "side must be 'jeweller' or 'karigar'." }, { status: 400 });
-
   const slip = await db.slip.findUnique({ where: { id }, include: { karigar: true } });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
+  if (actor.role === "karigar" && slip.karigarId !== actor.karigarId)
+    return NextResponse.json(
+      { error: "This slip belongs to another karigar." },
+      { status: 403 }
+    );
+  // P5-04b: another shop's dispute is none of this jeweller's business.
+  if (actor.role === "jeweller" && slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (slip.status !== "RETURNED")
     return NextResponse.json(
       { error: `Disputes are flagged on RETURNED slips; this one is ${slip.status}.` },
       { status: 400 }
     );
 
+  // Read OTP challenge request body
+  const { challengeId, code } = body;
+  if (!challengeId || !code) {
+    return NextResponse.json({ error: "OTP required" }, { status: 400 });
+  }
+
+  // Verify OTP before any DB mutation
+  let proof: string;
+  try {
+    const result = await consumeOtpChallenge({
+      challengeId,
+      code,
+      actor: side,
+      purpose: "resolve-dispute",
+      targetId: id,
+    });
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+    proof = result.proof;
+  } catch (err) {
+    return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+  }
+
   const who = side === "jeweller" ? "Jeweller" : slip.karigar.name;
 
   // ---- resolve an open dispute ----
   if (resolve) {
     if (!slip.disputed)
-      return NextResponse.json({ error: "There is no open dispute on this slip." }, { status: 400 });
+      return NextResponse.json({ error: "There is no open dispute on this slit." }, { status: 400 });
     const updated = await db.slip.update({
       where: { id },
       data: { disputed: false },

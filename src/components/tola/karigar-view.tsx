@@ -19,9 +19,16 @@ import {
   type StateResponse,
   type SlipRow,
 } from "./types";
-import { DisputeBox, WastageProposalBox, PaymentPanel, PaymentClockChip } from "./slips";
+import {
+  DisputeBox,
+  WastageProposalBox,
+  PaymentPanel,
+  PaymentClockChip,
+  useOtpAction,
+} from "./slips";
 import { useToast } from "@/hooks/use-toast";
 import { OfflineBanner } from "./offline-banner";
+import { useOnlineStatus } from "@/lib/offline";
 import { LanguageSwitcher, useTranslation } from "./language-switcher";
 
 async function post(url: string, body?: unknown) {
@@ -57,6 +64,7 @@ export default function KarigarView({
   const { toast } = useToast();
   const { t } = useTranslation();
   const [karigarId, setKarigarId] = React.useState(state.karigars[0]?.id ?? "");
+  const [passportLink, setPassportLink] = React.useState<string | null>(null);
   const me = state.karigars.find((k) => k.id === karigarId) ?? state.karigars[0];
   const mySlips = state.slips.filter((s) => s.karigarId === karigarId);
   const paidTotal = mySlips.reduce((a, s) => a + (s.payment?.amount ?? 0), 0);
@@ -70,25 +78,80 @@ export default function KarigarView({
     return { avg, n: vals.length, bench };
   })();
 
-  async function act(fn: () => Promise<unknown>, done: string) {
-    try {
-      await fn();
-      toast({ title: done, description: "Both sides see the same entry now." });
-      onRefresh();
-    } catch (e) {
-      toast({ title: "Could not do that", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
-    }
+  // P5-06: the karigar's own record, as a spreadsheet. Built from mySlips only,
+  // so a signed-in karigar can never export anyone else's work.
+  function downloadRecord() {
+    const header = [
+      "Slip Number",
+      "Job",
+      "Weight (g)",
+      "Agreed Wastage %",
+      "Actual Wastage %",
+      "Due Date",
+      "Status",
+      "Labour Charges (₹)",
+    ];
+    const cell = (value: string | number | null | undefined) => {
+      const text = value === null || value === undefined ? "" : String(value);
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows = mySlips.map((s) =>
+      [
+        s.number,
+        s.job,
+        s.weightGrams.toFixed(2),
+        s.wastageAgreedPct,
+        s.wastageActualPct ?? "",
+        fmtDate(s.dueDate),
+        s.status,
+        s.payment?.amount ?? s.makingCharges ?? 0,
+      ]
+        .map(cell)
+        .join(",")
+    );
+    // The BOM keeps the rupee sign readable in Excel.
+    const csv = `\uFEFF${[header.map(cell).join(","), ...rows].join("\r\n")}`;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "my-tola-record.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast({
+      title: "Record downloaded",
+      description: `${mySlips.length} slip${mySlips.length === 1 ? "" : "s"} exported.`,
+    });
   }
 
-  // P14: share his public passport. Only delivered-job proof travels — no
-  // phone number, jeweller name or money is on that page.
+  // P14 / P1-05: the public passport is opt-in. The button asks the server to
+  // flip this karigar's consent; the token comes back from the server, so the
+  // link is never built from the (enumerable) karigar id. Only delivered-job
+  // proof travels — no phone number, jeweller name or money is on that page.
   async function sharePassport() {
-    const url = `${window.location.origin}/passport/${karigarId}`;
     try {
-      await navigator.clipboard.writeText(url);
-      toast({ title: "Passport link copied!", description: "Share it with a new jeweller or a lender." });
-    } catch {
-      toast({ title: "Could not copy the link", description: url });
+      const data = await post("/api/karigar/passport/toggle");
+      if (!data.passportEnabled || !data.passportToken) {
+        setPassportLink(null);
+        toast({ title: t("passport.off"), description: t("passport.offHint") });
+        return;
+      }
+      const url = `${window.location.origin}/passport/${data.passportToken}`;
+      setPassportLink(url);
+      try {
+        await navigator.clipboard.writeText(url);
+        toast({ title: t("passport.copied"), description: t("passport.copiedHint") });
+      } catch {
+        toast({ title: t("passport.on"), description: t("passport.onHint") });
+      }
+    } catch (e) {
+      toast({
+        title: t("passport.failed"),
+        description: e instanceof Error ? e.message : "Try again",
+        variant: "destructive",
+      });
     }
   }
 
@@ -101,7 +164,9 @@ export default function KarigarView({
               <ArrowLeft className="h-4 w-4" /> {t("karigar.back")}
             </span>
           </SketchButton>
-          <p className="font-sketch text-xl font-bold text-ink">{t("karigar.title")}</p>
+          <p className="font-sketch text-xl font-bold text-ink">
+            {me?.name ? `${me.name}'s Tola` : t("karigar.title")}
+          </p>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="font-hand text-sm text-ink-soft">{t("karigar.viewingAs")}</span>
             <select
@@ -120,14 +185,22 @@ export default function KarigarView({
               onClick={sharePassport}
               className="!px-3 !py-1.5 text-sm min-h-12"
             >
-              Share My Passport
+              {passportLink ? t("passport.turnOff") : t("passport.share")}
+            </SketchButton>
+            <SketchButton
+              tone="paper"
+              onClick={downloadRecord}
+              disabled={mySlips.length === 0}
+              className="!px-3 !py-1.5 text-sm min-h-12"
+            >
+              {t("passport.downloadRecord")}
             </SketchButton>
             <SketchButton
               tone="paper"
               onClick={onLogout}
               className="!px-3 !py-1.5 text-sm min-h-12"
             >
-              Logout
+              {t("action.logout")}
             </SketchButton>
             <LanguageSwitcher />
           </div>
@@ -135,6 +208,17 @@ export default function KarigarView({
       </header>
 
       <OfflineBanner />
+
+      {passportLink && (
+        <div className="mx-auto w-full max-w-6xl px-4 pt-3">
+          <div className="flex flex-wrap items-center gap-2 border-[2px] border-[var(--green-line)] bg-[var(--green-fill)] px-3 py-2 sketch-c">
+            <BadgeCheck className="h-4 w-4 text-[var(--green-ink)]" />
+            <p className="font-hand text-sm text-ink">{t("passport.public")}</p>
+            <code className="break-all font-mono text-xs text-ink">{passportLink}</code>
+            <p className="ml-auto font-hand text-xs text-ink-soft">{t("passport.privacy")}</p>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         <div className="grid gap-8 lg:grid-cols-[auto_1fr]">
@@ -161,7 +245,7 @@ export default function KarigarView({
                   <p className="font-hand text-sm text-ink-soft">No slips yet.</p>
                 )}
                 {mySlips.map((s) => (
-                  <MySlipRow key={s.id} slip={s} me={me?.name ?? "Karigar"} onAct={act} onRefresh={onRefresh} />
+                  <MySlipRow key={s.id} slip={s} me={me?.name ?? "Karigar"} onRefresh={onRefresh} />
                 ))}
               </div>
 
@@ -309,6 +393,7 @@ function WhatsAppChat({
   exampleSlip?: number;
 }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const [messages, setMessages] = React.useState<ChatMessage[]>(() => [
     {
       from: "tola",
@@ -338,8 +423,8 @@ function WhatsAppChat({
       ]);
       if (data.command === "ok" && data.challengeId) {
         toast({
-          title: "OTP sent",
-          description: "Open the slip and tap “I received it” to enter the code.",
+          title: t("otp.sent"),
+          description: `Open the slip and tap “${t("otp.received")}” to enter the code.`,
         });
       }
     } catch {
@@ -421,14 +506,16 @@ function WhatsAppChat({
 function MySlipRow({
   slip,
   me,
-  onAct,
   onRefresh,
 }: {
   slip: SlipRow;
   me: string;
-  onAct: (fn: () => Promise<unknown>, done: string) => void;
   onRefresh: () => void;
 }) {
+  const { request, dialog, busy } = useOtpAction(onRefresh);
+  const { t } = useTranslation();
+  // P7-04: my taps are OTP signatures, so they need the server.
+  const online = useOnlineStatus();
   const due = new Date(slip.dueDate);
   return (
     <div className="border-[2.5px] border-ink bg-white px-3 py-2.5 sketch-b">
@@ -468,11 +555,28 @@ function MySlipRow({
             label={`Tap: it's me, ${me.split(" ")[0]}`}
             checked={false}
             who="karigar"
-            disabled={slip.wastageProposalStatus === "PENDING"}
-            onTap={() => onAct(() => post(`/api/slips/${slip.id}/confirm`), "Confirmed — the gold shows in my account")}
+            disabled={slip.wastageProposalStatus === "PENDING" || busy || !online}
+            onTap={() =>
+              request({
+                purpose: "confirm",
+                targetId: slip.id,
+                title: `Sign the confirm for slip #${slip.number}`,
+                success: "Confirmed — the gold shows in my account",
+                run: ({ challengeId, otp }) =>
+                  post(`/api/slips/${slip.id}/confirm`, { challengeId, code: otp }),
+              })
+            }
           />
         </div>
       )}
+
+      {slip.status === "ISSUED" && !online && (
+        <p className="mt-1 font-hand text-sm font-bold text-marker-red">
+          {t("offline.signature_disabled")}
+        </p>
+      )}
+
+      {dialog}
 
       {slip.status === "ISSUED" && (
         <WastageProposalBox slip={slip} side="karigar" onRefresh={onRefresh} compact />
@@ -483,18 +587,28 @@ function MySlipRow({
           <div className="flex flex-wrap items-center gap-2">
             <TapChip label="Jeweller" checked={slip.jewellerApproved} who="jeweller" />
             <TapChip
-              label="My approval"
+              label={t("action.approve")}
               checked={slip.karigarApproved}
               who="karigar"
-              disabled={slip.disputed}
+              disabled={slip.disputed || busy || !online}
               onTap={() =>
-                onAct(
-                  () => post(`/api/slips/${slip.id}/approve`, { side: "karigar" }),
-                  "Approved — waiting for the jeweller's tap, then UPI pays me"
-                )
+                request({
+                  purpose: "approve",
+                  targetId: slip.id,
+                  title: `Sign my approval for slip #${slip.number}`,
+                  success: "Approved — waiting for the jeweller's tap, then UPI pays me",
+                  run: ({ challengeId, otp }) =>
+                    post(`/api/slips/${slip.id}/approve`, { challengeId, code: otp }),
+                })
               }
             />
           </div>
+          {!online && (
+            <p className="font-hand text-sm font-bold text-marker-red">
+              {t("offline.signature_disabled")}
+            </p>
+          )}
+          {dialog}
           {slip.disputed && (
             <p className="font-hand text-xs font-bold text-marker-red">
               My approval tap is locked while the dispute is open.

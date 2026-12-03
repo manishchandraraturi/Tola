@@ -6,10 +6,25 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { OFFLINE_LIVE } from "@/lib/config";
 import { buildQueuedAction, newIdempotencyKey } from "@/lib/offline";
+
+// P9-09: the screens ask this hook whether a signature can reach the server.
+// Each test pins the answer, then renders the real components and reads the
+// markup — no browser needed.
+const onlineState = vi.hoisted(() => ({ online: true }));
+vi.mock("@/lib/offline", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/offline")>();
+  return { ...actual, useOnlineStatus: () => onlineState.online };
+});
+
+import { PaymentPanel, SlipDetail } from "@/components/tola/slips";
+import KarigarView from "@/components/tola/karigar-view";
+import type { SlipRow, StateResponse } from "@/components/tola/types";
 import {
   beginIdempotency,
   idempotencyKeyFrom,
@@ -284,5 +299,199 @@ describe("server idempotency", () => {
     const b = await beginIdempotency(request("idem-b-00000002"), client);
     expect(a.state === "replay" && a.body).toEqual({ slip: 1 });
     expect(b.state === "replay" && b.body).toEqual({ slip: 2 });
+  });
+});
+
+// ---- P9-09: the offline signature gate --------------------------------------
+//
+// A signature is never queued: approve, confirm and pay need the server. These
+// tests render the real screens with the network hook pinned to offline and
+// read the markup, so a regression that re-enables a button fails loudly.
+
+describe("offline signature gate", () => {
+  const OFFLINE_MESSAGE = "Internet required for signatures.";
+
+  afterEach(() => {
+    onlineState.online = true;
+  });
+
+  function returnedSlip(overrides: Partial<SlipRow> = {}): SlipRow {
+    return {
+      id: "slip-215",
+      number: 215,
+      weightGrams: 25.4,
+      purity: "22K",
+      job: "Bangle set",
+      isWedding: false,
+      dueDate: "2026-12-08T09:00:00.000Z",
+      wastageAgreedPct: 3,
+      status: "RETURNED",
+      source: "typed",
+      pieceWeightGrams: 24.1,
+      scrapWeightGrams: 0.3,
+      wastageActualPct: 3.94,
+      fairFlag: null,
+      disputed: false,
+      disputeNote: null,
+      disputeOpenedBy: null,
+      wastageProposedPct: null,
+      wastageProposalStatus: null,
+      wastageProposalNote: null,
+      jewellerApproved: false,
+      karigarApproved: false,
+      makingCharges: 9652,
+      paidAt: null,
+      payDueAt: null,
+      jewellerApprovedAt: null,
+      karigarApprovedAt: null,
+      settledAt: null,
+      createdAt: "2026-11-20T09:00:00.000Z",
+      customerName: null,
+      customerPhone: null,
+      publicToken: null,
+      refinerToken: null,
+      karigarId: "ravi",
+      karigarName: "Ravi Kumar",
+      karigarPhone: "+919000000000",
+      payment: null,
+      photos: [],
+      ...overrides,
+    };
+  }
+
+  function karigarState(slips: SlipRow[]): StateResponse {
+    return {
+      jeweller: { name: "Sri Lakshmi Jewellers", city: "Bengaluru", rate: 7200 },
+      plan: { cap: 40000, proposedRupees: 0, label: "Demo plan" },
+      benchmarks: [],
+      karigars: [
+        {
+          id: "ravi",
+          name: "Ravi Kumar",
+          phone: "+919000000000",
+          speciality: "Necklaces",
+          city: "Bengaluru",
+          upiId: "ravi@upi",
+          passportEnabled: false,
+          goldBalance: 25.4,
+          openSlips: 1,
+        },
+      ],
+      slips,
+      ledger: [],
+      stats: {
+        goldOut: 25.4,
+        openSlips: 1,
+        dueSoon: 0,
+        avgPayDays: 0,
+        paidTotal: 0,
+        pendingPayments: 0,
+        overduePayments: 0,
+        disputes: 0,
+        disputesThisMonth: 0,
+        avgDisputeDays: 0,
+        disputeHistory: [],
+        disputeTrend: [],
+        onTimeDeliveryPct: 100,
+        onTimeCount: 0,
+        returnedCount: 1,
+        paidSample: 0,
+        settledCount: 0,
+      },
+      alerts: [],
+      agentRuns: [],
+      notifications: [],
+    };
+  }
+
+  function render(element: React.ReactElement): string {
+    return renderToStaticMarkup(element);
+  }
+
+  function labelledButton(html: string, label: string): string {
+    for (const match of html.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)) {
+      if (match[0].includes(label)) return match[0];
+    }
+    throw new Error(`No button labelled "${label}" in the markup`);
+  }
+
+  function disabledButtons(html: string): number {
+    return (html.match(/<button[^>]*\sdisabled=""/g) ?? []).length;
+  }
+
+  function section(html: string, from: string, to: string): string {
+    const start = html.indexOf(from);
+    if (start < 0) throw new Error(`Markup has no "${from}" section`);
+    const end = html.indexOf(to, start);
+    if (end < 0) throw new Error(`Markup has no "${to}" marker after "${from}"`);
+    return html.slice(start, end);
+  }
+
+  it("disables the approve taps and says why when the phone is offline", () => {
+    onlineState.online = false;
+    const offline = render(
+      React.createElement(SlipDetail, { slip: returnedSlip(), onRefresh: () => {} })
+    );
+    onlineState.online = true;
+    const online = render(
+      React.createElement(SlipDetail, { slip: returnedSlip(), onRefresh: () => {} })
+    );
+
+    expect(offline).toContain(OFFLINE_MESSAGE);
+    expect(online).not.toContain(OFFLINE_MESSAGE);
+
+    // The approval taps live in the Step 4 settlement box; the slip card above
+    // it carries its own approval stamps, so look only inside that section.
+    const offlineApprovals = section(offline, "Step 4", "Run Settler");
+    const onlineApprovals = section(online, "Step 4", "Run Settler");
+
+    expect(labelledButton(offlineApprovals, "Jeweller")).toContain('disabled=""');
+    expect(labelledButton(offlineApprovals, "Ravi Kumar")).toContain('disabled=""');
+    expect(labelledButton(onlineApprovals, "Jeweller")).not.toContain('disabled=""');
+    expect(labelledButton(onlineApprovals, "Ravi Kumar")).not.toContain('disabled=""');
+    expect(disabledButtons(offline)).toBeGreaterThan(disabledButtons(online));
+  });
+
+  it("locks the karigar's receipt confirmation while offline", () => {
+    const slip = returnedSlip({
+      payment: {
+        id: "pay-1",
+        amount: 9652,
+        method: "UPI",
+        status: "PENDING",
+        upiRef: "123456789012",
+        paidConfirmedAt: null,
+        upiLink: "upi://pay?pa=tola@upi",
+        createdAt: "2026-11-20T09:00:00.000Z",
+      },
+    });
+
+    onlineState.online = false;
+    const offline = render(
+      React.createElement(PaymentPanel, { slip, side: "karigar", onRefresh: () => {} })
+    );
+    onlineState.online = true;
+    const online = render(
+      React.createElement(PaymentPanel, { slip, side: "karigar", onRefresh: () => {} })
+    );
+
+    expect(offline).toContain(OFFLINE_MESSAGE);
+    expect(labelledButton(offline, "I received it")).toContain('disabled=""');
+    expect(labelledButton(online, "I received it")).not.toContain('disabled=""');
+  });
+
+  it("keeps the karigar's own confirm and approve taps disabled in the phone view", () => {
+    onlineState.online = false;
+    const html = render(
+      React.createElement(KarigarView, {
+        state: karigarState([returnedSlip()]),
+        onRefresh: () => {},
+        onBack: () => {},
+        onLogout: () => {},
+      })
+    );
+
+    expect(html).toContain(OFFLINE_MESSAGE);
+    expect(labelledButton(html, "Approve")).toContain('disabled=""');
   });
 });

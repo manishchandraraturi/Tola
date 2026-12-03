@@ -26,6 +26,8 @@ export async function POST(req: Request) {
     "return",
     "approve",
     "resolve-dispute",
+    // P9-03b: the jeweller signs off a refiner's scrap claim with an OTP.
+    "acknowledge-scrap",
   ];
   if (!validPurposes.includes(purpose)) {
     return NextResponse.json({ error: "Invalid purpose" }, { status: 400 });

@@ -16,7 +16,7 @@ export default async function StatementPage({
 
   const slip = await db.slip.findUnique({
     where: { id: slipId },
-    include: { karigar: true, payment: true },
+    include: { karigar: true, payment: true, scrapLots: { orderBy: { refinedAt: "asc" } } },
   });
   if (!slip) notFound();
 
@@ -24,6 +24,20 @@ export default async function StatementPage({
     where: { slipId },
     orderBy: { seq: "asc" },
   });
+
+  // P5-03: issued - piece - scrap - refiner recovered = unaccounted loss.
+  // P9-03b: only lots the jeweller acknowledged may reduce the loss. A pending
+  // refiner claim is shown on its own line, so it is visible but never counted.
+  const g2 = (n: number) => Math.round(n * 100) / 100;
+  const acknowledgedLots = slip.scrapLots.filter((lot) => lot.status === "ACKNOWLEDGED");
+  const pendingLots = slip.scrapLots.filter((lot) => lot.status !== "ACKNOWLEDGED");
+  const refinerRecoveredGrams = g2(
+    acknowledgedLots.reduce((a, lot) => a + lot.recoveredG, 0)
+  );
+  const pendingRecoveredGrams = g2(pendingLots.reduce((a, lot) => a + lot.recoveredG, 0));
+  const pieceGrams = slip.pieceWeightGrams ?? 0;
+  const scrapGrams = slip.scrapWeightGrams ?? 0;
+  const unaccountedGrams = g2(slip.weightGrams - pieceGrams - scrapGrams - refinerRecoveredGrams);
 
   const clock = paymentClock(slip.payDueAt);
   const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
@@ -74,6 +88,36 @@ export default async function StatementPage({
             </p>
           </div>
           {slip.fairFlag && <p className="mt-2 text-sm text-ink-soft">Fair-wastage: {slip.fairFlag}</p>}
+        </section>
+
+        <section className="mt-4 border-[2px] border-ink-soft/50 bg-white px-4 py-3 sketch-c">
+          <p className="font-sketch text-lg font-bold">Reconciliation</p>
+          <div className="mt-1 grid grid-cols-2 gap-x-6 gap-y-1">
+            <p>Issued: <b>{slip.weightGrams.toFixed(2)} g</b></p>
+            <p>Returned piece: <b>{pieceGrams.toFixed(2)} g</b></p>
+            <p>Scrap: <b>{scrapGrams.toFixed(2)} g</b></p>
+            <p>Refiner recovered: <b>{refinerRecoveredGrams.toFixed(2)} g</b></p>
+            {pendingLots.length > 0 && (
+              <p className="text-ink-soft">
+                Pending refiner: <b>{pendingRecoveredGrams.toFixed(2)} g</b> — not counted until the
+                jeweller acknowledges
+              </p>
+            )}
+            <p className="col-span-2">
+              Unaccounted loss: <b>{unaccountedGrams.toFixed(2)} g</b>
+            </p>
+          </div>
+          {slip.scrapLots.length > 0 && (
+            <ul className="mt-2 text-sm text-ink-soft">
+              {slip.scrapLots.map((lot) => (
+                <li key={lot.id}>
+                  Refiner lot: {lot.recoveredG.toFixed(2)} g recovered · {dt(lot.refinedAt)}
+                  {lot.refinerProof ? ` · ${lot.refinerProof}` : ""}
+                  {lot.status === "ACKNOWLEDGED" ? " · acknowledged" : " · pending acknowledgement"}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className="mt-4 border-[2px] border-ink-soft/50 bg-white px-4 py-3 sketch-c">

@@ -27,8 +27,10 @@ export default async function PassportPage({
   const { token } = await params;
   if (!token || token.length > 128) notFound();
 
-  const karigar = await db.karigar.findUnique({
-    where: { id: token },
+  // P1-05: resolve only through the consent token, and only while the karigar
+  // has left the passport on. The id is never a lookup key here.
+  const karigar = await db.karigar.findFirst({
+    where: { passportToken: token, passportEnabled: true },
     select: {
       name: true,
       speciality: true,
@@ -45,6 +47,10 @@ export default async function PassportPage({
           settledAt: true,
           wastageActualPct: true,
           wastageAgreedPct: true,
+          // P5-06: only the receipt time is read — no amount leaves this page.
+          // Payment has paidConfirmedAt; Slip.paidAt is the pre-OTP fallback.
+          paidAt: true,
+          payment: { select: { paidConfirmedAt: true } },
         },
       },
     },
@@ -59,6 +65,15 @@ export default async function PassportPage({
           withWastage.length
       )
     : 0;
+  // P5-06: payment speed is timing, not money, so it is safe on a public page.
+  const paid = settled.flatMap((s) => {
+    const paidAt = s.payment?.paidConfirmedAt ?? s.paidAt;
+    if (!s.settledAt || !paidAt) return [];
+    return [(new Date(paidAt).getTime() - new Date(s.settledAt).getTime()) / (1000 * 60 * 60 * 24)];
+  });
+  const avgDaysToPay = paid.length
+    ? Math.floor(paid.reduce((a, days) => a + days, 0) / paid.length)
+    : null;
   const onTime = onTimeDelivery(
     settled.map((s) => ({
       dueDate: s.dueDate,
@@ -85,7 +100,7 @@ export default async function PassportPage({
           </Takeaway>
         </div>
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-3">
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <SketchBox tone="green" variant="a" className="px-4 py-4 text-center">
             <p className="font-sketch text-3xl font-bold">{settled.length}</p>
             <p className="text-sm">Jobs delivered</p>
@@ -97,6 +112,12 @@ export default async function PassportPage({
           <SketchBox tone="yellow" variant="c" className="px-4 py-4 text-center">
             <p className="font-sketch text-3xl font-bold">{avgWastage}%</p>
             <p className="text-sm">Average wastage</p>
+          </SketchBox>
+          <SketchBox tone="white" variant="d" className="px-4 py-4 text-center">
+            <p className="font-sketch text-3xl font-bold">
+              {avgDaysToPay === null ? "—" : avgDaysToPay}
+            </p>
+            <p className="text-sm">Average Days to Pay</p>
           </SketchBox>
         </div>
 

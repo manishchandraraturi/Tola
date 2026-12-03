@@ -7,8 +7,15 @@ import { Karigar } from "@prisma/client";
 export const AUTH_SECRET = process.env.AUTH_SECRET ?? "tola-dev-secret-change-me";
 export const COOKIE_NAME = "tola_session";
 
+// Strict secret validation in production
+if (process.env.NODE_ENV === "production" && (!process.env.AUTH_SECRET || process.env.AUTH_SECRET === "tola-dev-secret-change-me")) {
+  throw new Error("FATAL: AUTH_SECRET is missing or insecure in production.");
+}
+
 export interface ActorSession {
   role: "jeweller" | "karigar";
+  // P5-04a: which jeweller this session belongs to (absent on old tokens).
+  jewellerId?: string;
   karigarId?: string;
   actorString: string;
   name: string;
@@ -31,13 +38,22 @@ export function verifyPin(pin: string, pinHash: string, pinSalt: string): boolea
 
 // Token format: base64url(payload JSON) + "." + base64url(HMAC-SHA256 of that payload).
 // Signing and verification therefore operate on exactly the same bytes.
-export function signSession(payload: { role: "jeweller" | "karigar"; karigarId?: string }): string {
-  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+export function signSession(payload: {
+  role: "jeweller" | "karigar";
+  karigarId?: string;
+  jewellerId?: string;
+}): string {
+  const iat = Math.floor(Date.now() / 1000);
+  const exp = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7; // 7 days
+  const payloadWithTimes = { ...payload, iat, exp };
+  const body = Buffer.from(JSON.stringify(payloadWithTimes), "utf8").toString("base64url");
   const sig = crypto.createHmac("sha256", AUTH_SECRET).update(body).digest("base64url");
   return `${body}.${sig}`;
 }
 
-export function verifySession(token: string): { role: "jeweller" | "karigar"; karigarId?: string } | null {
+export function verifySession(
+  token: string
+): { role: "jeweller" | "karigar"; karigarId?: string; jewellerId?: string } | null {
   try {
     const [body, sig] = token.split(".");
     if (!body || !sig) return null;
@@ -50,7 +66,11 @@ export function verifySession(token: string): { role: "jeweller" | "karigar"; ka
     const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     if (parsed?.role !== "jeweller" && parsed?.role !== "karigar") return null;
     if (parsed.role === "karigar" && typeof parsed.karigarId !== "string") return null;
-    return parsed as { role: "jeweller" | "karigar"; karigarId?: string };
+    if (parsed.jewellerId !== undefined && typeof parsed.jewellerId !== "string") return null;
+    // Check expiration
+    if (parsed.exp && parsed.exp < Math.floor(Date.now() / 1000)) return null;
+    // Return only the expected shape, stripping internal fields (iat, exp)
+    return { role: parsed.role, karigarId: parsed.karigarId, jewellerId: parsed.jewellerId } as const;
   } catch {
     return null;
   }
@@ -90,7 +110,19 @@ export async function getActor(
     if (!payload) return null;
 
     if (payload.role === "jeweller") {
-      return { role: "jeweller", actorString: "jeweller", name: "Sri Lakshmi Jewellers" };
+      // P5-04a: resolve the jeweller behind the session. Tokens minted before
+      // multi-jeweller carry no id — fall back to the first shop so those
+      // cookies keep working instead of logging everyone out.
+      const jeweller = payload.jewellerId
+        ? await db.jeweller.findUnique({ where: { id: payload.jewellerId } })
+        : await db.jeweller.findFirst({ orderBy: { name: "asc" } });
+      if (!jeweller) return null;
+      return {
+        role: "jeweller",
+        jewellerId: jeweller.id,
+        actorString: "jeweller",
+        name: jeweller.name,
+      };
     }
 
     if (payload.role === "karigar" && payload.karigarId) {

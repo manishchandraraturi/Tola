@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getActor } from "@/lib/auth";
-import { submitWastageProposal, respondWastageProposal } from "@/lib/tola";
+import { requireSession } from "@/lib/auth";
+import {
+  submitWastageProposal,
+  respondWastageProposal,
+} from "@/lib/tola";
+import { consumeOtpChallenge } from "@/lib/otp";
 
 export const dynamic = "force-dynamic";
 
@@ -14,30 +18,62 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
-  const actor = await getActor(req);
+
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
+
+  const body = await req.json().catch(() => ({ }));
 
   const action =
     String(body.action ?? "") ||
     (body.accept === true ? "accept" : body.accept === false ? "decline" : "propose");
 
+  // Read OTP challenge request body
+  const { challengeId, code } = body;
+  if (!challengeId || !code) {
+    return NextResponse.json({ error: "OTP required" }, { status: 400 });
+  }
+
+  // Verify OTP before any DB mutation
+  let proof: string;
+  try {
+    const result = await consumeOtpChallenge({
+      challengeId,
+      code,
+      actor: actor.role,
+      purpose: "approve",
+      targetId: id,
+    });
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+    proof = result.proof;
+  } catch (err) {
+    return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+  }
+
   if (action === "propose") {
+    // Only the karigar on the slip can counter-propose, and only for himself.
+    if (actor.role !== "karigar" || !actor.karigarId)
+      return NextResponse.json(
+        { error: "Only the karigar on this slip can propose a wastage change." },
+        { status: 403 }
+      );
+
     const slip = await db.slip.findUnique({
       where: { id },
       select: { karigarId: true },
     });
     if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
-
-    // A signed-in karigar may only propose for himself; in demo mode the
-    // caller passes the karigar id (defaults to the slip's karigar).
-    const karigarId =
-      actor?.role === "karigar" && actor.karigarId
-        ? actor.karigarId
-        : String(body.karigarId ?? slip.karigarId);
+    if (slip.karigarId !== actor.karigarId)
+      return NextResponse.json(
+        { error: "This slip belongs to another karigar." },
+        { status: 403 }
+      );
 
     const result = await submitWastageProposal(db, {
       slipId: id,
-      karigarId,
+      karigarId: actor.karigarId,
       pct: Number(body.pct ?? body.wastageProposedPct),
       note: String(body.note ?? ""),
     });
@@ -48,10 +84,25 @@ export async function POST(
   }
 
   if (action === "accept" || action === "decline") {
-    const side = String(body.side ?? "jeweller") as "jeweller" | "karigar";
+    // Only the jeweller answers a counter-proposal.
+    if (actor.role !== "jeweller")
+      return NextResponse.json(
+        { error: "Only the jeweller can accept or decline a wastage proposal." },
+        { status: 403 }
+      );
+
+    // P5-04b: only the shop that issued the slip may answer its proposal.
+    const owned = await db.slip.findUnique({
+      where: { id },
+      select: { jewellerId: true },
+    });
+    if (!owned) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
+    if (owned.jewellerId && owned.jewellerId !== actor.jewellerId)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
     const result = await respondWastageProposal(db, {
       slipId: id,
-      side,
+      side: "jeweller",
       accept: action === "accept",
       note: String(body.note ?? ""),
     });

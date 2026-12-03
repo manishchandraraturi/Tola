@@ -38,6 +38,7 @@ import {
   fmtDateTime,
   fmtRupees,
   type StateResponse,
+  type AgentRunRow,
   type SlipRow,
   type WatcherAlert,
 } from "./types";
@@ -161,7 +162,7 @@ export default function Dashboard({
           <div className="hidden flex-col leading-tight sm:flex">
             <span className="font-sketch text-sm font-bold text-ink">{state.jeweller.name}</span>
             <span className="font-hand text-xs text-ink-soft">
-              {state.jeweller.city} · prototype: one jeweller, three karigars
+              {state.jeweller.city} · {t("dash.karigarCount", { count: state.karigars.length })}
             </span>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -727,7 +728,65 @@ function Agents({
         <FairConsole />
         <SettlerConsole slips={returnable} onRefresh={onRefresh} />
       </div>
+      <AgentTrace runs={state.agentRuns ?? []} />
     </div>
+  );
+}
+
+// P6-06: proof that the models are running. Every row is a real LLM attempt the
+// agent routes wrote down, including the ones that fell back to a rule.
+function AgentTrace({ runs }: { runs: AgentRunRow[] }) {
+  const { t } = useTranslation();
+  const labels: Record<string, string> = {
+    Scribe: "Scribe",
+    "Fair-Wastage": "Fair-Wastage",
+    Watcher: "Watcher",
+    Settler: "Settler",
+  };
+  return (
+    <SketchBox tone="white" variant="a" className="px-4 py-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-sketch text-lg font-bold text-ink">{t("trace.title")}</p>
+        <span className="stamp ml-auto" style={{ background: "var(--marker-yellow)", border: "2px solid #B99420", color: "var(--ink)" }}>
+          {runs.length === 1 ? t("trace.runOne") : t("trace.runs", { count: runs.length })}
+        </span>
+      </div>
+      <p className="mt-1 font-hand text-sm text-ink-soft">{t("trace.subtitle")}</p>
+      {runs.length === 0 ? (
+        <p className="mt-3 font-hand text-sm text-ink-soft">{t("trace.empty")}</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[560px] border-collapse text-left font-hand text-sm text-ink">
+            <thead>
+              <tr className="border-b-[2px] border-ink font-sketch text-xs uppercase tracking-wide">
+                <th className="py-1 pr-3">{t("trace.agent")}</th>
+                <th className="py-1 pr-3">{t("trace.provider")}</th>
+                <th className="py-1 pr-3">{t("trace.latency")}</th>
+                <th className="py-1 pr-3">{t("trace.fallback")}</th>
+                <th className="py-1 pr-3">{t("trace.saw")}</th>
+                <th className="py-1">{t("trace.when")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((r) => (
+                <tr key={r.id} className="border-b border-dashed border-ink/30 align-top">
+                  <td className="py-1 pr-3 font-sketch font-bold">{labels[r.agent] ?? r.agent}</td>
+                  <td className="py-1 pr-3">
+                    {r.provider === "rule" ? "Rule" : r.provider === "lyzr" ? "Lyzr" : "LLM"}
+                  </td>
+                  <td className="py-1 pr-3">{r.latencyMs} ms</td>
+                  <td className="py-1 pr-3">{r.fallback ? t("trace.ruleUsed") : t("trace.modelUsed")}</td>
+                  <td className="max-w-[220px] truncate py-1 pr-3 text-ink-soft" title={r.input}>
+                    {r.decision ? `${r.input} → ${r.decision}` : r.input}
+                  </td>
+                  <td className="py-1 whitespace-nowrap text-ink-soft">{fmtDateTime(r.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </SketchBox>
   );
 }
 
@@ -1255,6 +1314,7 @@ function Ledger({ state }: { state: StateResponse }) {
           is the whole point of a record both sides trust.
         </p>
       </SketchBox>
+      <p className="font-hand text-xs text-[var(--red-ink)] mt-1">Demo only. In production, the head hash is anchored outside the server.</p>
       <div className="tola-scroll max-h-[65vh] space-y-2 overflow-y-auto pr-1">
         {state.ledger.map((e, i) => {
           const tone = KIND_TONE[e.kind] ?? KIND_TONE.ISSUE;

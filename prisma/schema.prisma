@@ -19,6 +19,10 @@ model Karigar {
   pinSalt        String?
   failedAttempts Int       @default(0)
   lockedUntil    DateTime?
+  // Public passport consent: the link only works while passportEnabled is true,
+  // and the token is the only identifier on the public page.
+  passportToken   String?   @unique
+  passportEnabled Boolean   @default(false)
   createdAt      DateTime  @default(now())
   slips          Slip[]
 }
@@ -40,6 +44,9 @@ model Slip {
   pieceWeightGrams      Float?
   scrapWeightGrams      Float?
   wastageActualPct      Float?
+  // P5-04a: nullable so slips created before multi-jeweller keep working.
+  jewellerId            String?
+  jeweller              Jeweller?      @relation(fields: [jewellerId], references: [id])
   fairFlag              String?
   disputed              Boolean        @default(false)
   disputeNote           String?
@@ -51,6 +58,8 @@ model Slip {
   jewellerApproved      Boolean        @default(false)
   karigarApproved       Boolean        @default(false)
   makingCharges         Float?
+  // P5-01: the labour rate both sides agree to at issue time, Rs per gram.
+  labourRatePerGram     Float          @default(380)
   paidAt                DateTime?
   payDueAt              DateTime?
   // P8: customer-facing status link. The token is the only thing the public
@@ -59,6 +68,9 @@ model Slip {
   customerPhone         String?
   publicToken           String?        @unique
   publicTokenRevokedAt  DateTime?
+  // P1-06: the refiner link has its own token, so a customer holding the status
+  // link can never log scrap recovery against the slip.
+  refinerToken          String?        @unique
   createdAt             DateTime       @default(now())
   updatedAt             DateTime       @updatedAt
   karigarId             String
@@ -93,12 +105,18 @@ model SlipPhoto {
 // P10: scrap recovered by the refiner, linked to the slip it came from.
 // refinerProof holds the demo OTP/receipt string for the refiner's signature.
 model ScrapLot {
-  id           String   @id @default(cuid())
-  slipId       String
-  slip         Slip     @relation(fields: [slipId], references: [id], onDelete: Cascade)
-  recoveredG   Float
-  refinedAt    DateTime @default(now())
-  refinerProof String?
+  id               String    @id @default(cuid())
+  slipId           String
+  slip             Slip      @relation(fields: [slipId], references: [id], onDelete: Cascade)
+  recoveredG       Float
+  // P9-03: a refiner's claim is only a claim. It reduces wastage once the
+  // jeweller acknowledges it with an OTP. Lots created before this column
+  // default to PENDING and must be acknowledged too.
+  status           String    @default("PENDING")
+  acknowledgedAt   DateTime?
+  acknowledgedProof String?
+  refinedAt        DateTime  @default(now())
+  refinerProof     String?
 
   @@index([slipId])
 }
@@ -130,9 +148,10 @@ model DisputeEvent {
   @@index([slipId])
 }
 
-// A jeweller who owns the business.
-model JewellerAccount {
-  id             String    @id @default("default")
+// A jeweller who owns a business. P5-04a: many jewellers share one deployment,
+// so each row is its own account and slips point back at it.
+model Jeweller {
+  id             String    @id @default(cuid())
   name           String    @default("Sri Lakshmi Jewellers")
   city           String    @default("Bengaluru")
   pinHash        String
@@ -140,9 +159,12 @@ model JewellerAccount {
   failedAttempts Int       @default(0)
   lockedUntil    DateTime?
   updatedAt      DateTime  @updatedAt
+  slips          Slip[]
 }
 
 // Append-only, hash-linked record. Tampering shows.
+// hashVersion 1 = old format (no proof in payload).
+// hashVersion 2 = new format (proof included).
 model LedgerEntry {
   id        String   @id @default(cuid())
   seq       Int      @unique
@@ -152,6 +174,7 @@ model LedgerEntry {
   prevHash  String?
   actor     String
   proof     String?
+  hashVersion Int @default(1)
   createdAt DateTime @default(now())
   slipId    String?
   slip      Slip?    @relation(fields: [slipId], references: [id], onDelete: Cascade)
@@ -164,7 +187,7 @@ model Payment {
   slip            Slip      @relation(fields: [slipId], references: [id], onDelete: Cascade)
   amount          Float
   method          String    @default("UPI")
-  status          String    @default("PAID")
+  status          String    @default("PENDING")
   upiRef          String?
   paidConfirmedAt DateTime?
   createdAt       DateTime  @default(now())
@@ -177,7 +200,7 @@ model OtpChallenge {
   purpose    String
   targetId   String?
   codeHash   String
-  codeSalt   String
+  salt       String
   attempts   Int       @default(0)
   expiresAt  DateTime
   consumedAt DateTime?
@@ -205,6 +228,16 @@ model IdempotencyKey {
   createdAt DateTime @default(now())
 }
 
+// P4-02: one row per login attempt, keyed by client IP. The login route counts
+// rows inside a rolling 5-minute window to rate-limit brute-force attempts.
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  ip        String
+  createdAt DateTime @default(now())
+
+  @@index([ip, createdAt])
+}
+
 // Log of notable events (DEMO_SMS channel by default)
 model NotificationLog {
   id        String   @id @default(cuid())
@@ -213,5 +246,20 @@ model NotificationLog {
   actor     String
   text      String
   isDemo    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// P6-06: the Agent Trace. One row per LLM attempt, written by the agent routes.
+model AgentRun {
+  id         String   @id @default(cuid())
+  // P9-02: the shop whose session produced this agent answer. Nullable because
+  // a karigar session has no single shop, and old rows predate the column.
+  jewellerId String?
+  agent      String
+  input     String
+  decision  String?
+  provider  String
+  latencyMs Int
+  fallback  Boolean  @default(false)
   createdAt DateTime @default(now())
 }

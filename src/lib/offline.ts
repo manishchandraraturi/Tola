@@ -3,6 +3,7 @@
 // P11 — offline capture. Writes that cannot reach the server are kept in
 // IndexedDB with an Idempotency-Key, then replayed when signal returns. The
 // queue's count is an external store so banners update without effect loops.
+import * as React from "react";
 import { OFFLINE_SYNCED_EVENT } from "@/lib/config";
 
 const DB_NAME = "tola-offline";
@@ -73,6 +74,15 @@ export function getOnlineSnapshot(): boolean {
 
 export function getOnlineServerSnapshot(): boolean {
   return true;
+}
+
+/**
+ * P7-04: the browser's network state, mount-safe. The server cannot know it, so
+ * the snapshot is `true` until the client subscribes — that avoids a hydration
+ * mismatch and only ever disables a button after mount.
+ */
+export function useOnlineStatus(): boolean {
+  return React.useSyncExternalStore(subscribeOnline, getOnlineSnapshot, getOnlineServerSnapshot);
 }
 
 // ---- keys and queue records -----------------------------------------------------
@@ -188,8 +198,9 @@ export async function refreshPending(): Promise<number> {
 
 /**
  * Replay queued actions oldest-first. A network failure stops the run and
- * leaves the rest queued. 4xx responses are dropped (a retry cannot help),
- * except 409/429, which are kept for a later attempt.
+ * leaves the rest queued. 4xx responses are dropped (a retry cannot help) —
+ * including 400 and 401, which mean the request or the session is wrong, not
+ * that the signal is bad — except 409/429, which are kept for a later attempt.
  */
 export async function flushQueue(fetchImpl: typeof fetch = fetch): Promise<FlushResult> {
   let synced = 0;
@@ -272,7 +283,13 @@ export async function submitOrQueue(input: {
     });
     const data = await response.json().catch(() => ({}));
     return { queued: false, status: response.status, body: data };
-  } catch {
+  } catch (err) {
+    // P7-04: a 400/401/403 is an answer, not a lost packet. Queuing it would
+    // replay a rejected signature every time signal returns.
+    const rejected = (err as { status?: unknown } | null)?.status;
+    if (typeof rejected === "number" && rejected >= 400 && rejected < 500) {
+      return { queued: false, status: rejected, body: { error: "Request rejected — not queued." } };
+    }
     await enqueueAction(
       buildQueuedAction({
         url: input.url,

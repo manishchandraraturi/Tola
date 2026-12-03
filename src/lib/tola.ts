@@ -7,14 +7,51 @@ export type SlipStatus = "ISSUED" | "WORKING" | "RETURNED" | "SETTLED";
 
 export const MAKING_CHARGE_PER_GRAM = 380; // demo rate for making charges, Rs
 
-export function computeWastage(issued: number, piece: number, scrap: number) {
-  // Wastage = what is neither in the finished piece nor recoverable scrap.
-  const lost = issued - piece - scrap;
-  return Math.round((lost / issued) * 10000) / 100; // percent, 2 decimals
+export type WastageResult = {
+  /** Raw grams lost: issued - piece - scrap, 2 decimals. */
+  lostGrams: number;
+  /** The same loss expressed as 24K fine grams. */
+  lostFineGrams: number;
+  /** Lost share of what was issued, percent, 2 decimals. */
+  pct: number;
+};
+
+export function computeWastage(
+  issued: number,
+  piece: number,
+  scrap: number,
+  purity: string = "22K",
+  refinerRecoveredGrams: number = 0
+): WastageResult {
+  // Wastage = what is neither in the finished piece, handed back as scrap, nor
+  // later recovered by the refiner from that scrap (P5-03).
+  // P9-03: `refinerRecoveredGrams` must be the sum of ACKNOWLEDGED scrap lots
+  // only. A refiner's pending claim is not evidence, so it never comes off the
+  // loss. The caller owns that filter; this function stays pure.
+  const lost = issued - piece - scrap - refinerRecoveredGrams;
+  const lostGrams = Math.round(lost * 100) / 100;
+  const lostFineGrams = Math.round(lostGrams * purityFactor(purity) * 100) / 100;
+  const pct = Math.round((lost / issued) * 10000) / 100; // percent, 2 decimals
+  return { lostGrams, lostFineGrams, pct };
 }
 
-export function makingCharges(weightGrams: number) {
-  return Math.round((weightGrams * MAKING_CHARGE_PER_GRAM) / 10) * 10;
+// P5-02: fine weight — the 24K equivalent of a weight issued at some purity.
+export function purityFactor(purity: string): number {
+  const map: Record<string, number> = { "24K": 1.0, "22K": 0.916, "18K": 0.75, "14K": 0.585 };
+  return map[purity] ?? 1.0;
+}
+
+export function computeFineWeight(weightGrams: number, purity: string): number {
+  return Math.round(weightGrams * purityFactor(purity) * 100) / 100;
+}
+
+// Labour charges come from the rate both sides agreed to on the slip; the
+// demo constant is only the default for slips issued before P5-01.
+export function makingCharges(
+  weightGrams: number,
+  ratePerGram: number = MAKING_CHARGE_PER_GRAM
+): number {
+  return Math.round((weightGrams * ratePerGram) / 10) * 10;
 }
 
 // Hash a ledger link. Supports two call shapes that exist in this codebase:
@@ -27,8 +64,10 @@ export function hashChain(
   d: string | null | Date,
   e?: string | null | Date,
   f?: Date | string,
-  g?: string
+  g?: string,
+  version?: number
 ) {
+  const ver = version ?? 1;
   let payload: string;
   if (typeof a === "number") {
     const seq = a;
@@ -38,13 +77,23 @@ export function hashChain(
     const slipId = (e as string | null) ?? "";
     const createdAt = (f as Date) ?? new Date();
     const text = (g as string) ?? "";
-    payload = `${seq}|${prevHash}|${kind}|${actor}|${slipId}|${createdAt.toISOString()}|${text}`;
+    if (ver === 2) {
+      const proof = (g as string) ?? "";
+      payload = JSON.stringify([seq, prevHash, kind, actor, slipId, createdAt.toISOString(), text, proof]);
+    } else {
+      payload = `${seq}|${prevHash}|${kind}|${actor}|${slipId}|${createdAt.toISOString()}|${text}`;
+    }
   } else {
     const prevHash = a;
     const kind = b;
     const text = c;
     const at = d as Date;
-    payload = `${prevHash}|${kind}|${text}|${at.toISOString()}`;
+    if (ver === 2) {
+      const proof = (g as string) ?? "";
+      payload = JSON.stringify([prevHash, kind, text, at.toISOString(), proof]);
+    } else {
+      payload = `${prevHash}|${kind}|${text}|${at.toISOString()}`;
+    }
   }
   return crypto.createHash("sha256").update(payload).digest("hex");
 }
@@ -58,9 +107,23 @@ export interface AppendLedgerInput {
   proof?: string;
 }
 
+// P3-01: an append that collides on `seq` is retried this many times in total
+// before the error is handed back to the caller.
+const APPEND_LEDGER_ATTEMPTS = 5;
+
+/** Prisma's unique-constraint error — the loser of a race on the seq index. */
+function isUniqueViolation(err: unknown) {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    (err as { code?: string }).code === "P2002"
+  );
+}
+
 // Append a hash-linked ledger entry. Two call shapes are supported:
 //   appendLedger(kind, text, slipId?, at?, client?)   (routes / reseed)
 //   appendLedger({ kind, text, actor }, client)        (ledger tests)
+let ledgerQueue: Promise<any> = Promise.resolve();
 export async function appendLedger(
   inputOrKind: string | AppendLedgerInput,
   textOrClient?: string | typeof db,
@@ -93,28 +156,47 @@ export async function appendLedger(
   }
 
   const dbClient = client || db;
-  const lastEntry = await dbClient.ledgerEntry.findFirst({
-    orderBy: { seq: "desc" },
-    select: { seq: true, hash: true },
-  });
-  const seq = (lastEntry?.seq ?? 0) + 1;
-  const prevHash = lastEntry?.hash ?? "GENESIS";
   const now = at ?? new Date();
   const actorValue = actor ?? "jeweller";
-  const hash = hashChain(seq, prevHash, kind, actorValue, slipId ?? null, now, text);
-  return dbClient.ledgerEntry.create({
-    data: {
-      kind,
-      text,
-      hash,
-      seq,
-      prevHash,
-      actor: actorValue,
-      proof: proof ?? null,
-      slipId: slipId ?? null,
-      createdAt: now,
-    },
+
+  // P3-01 (b): in-process queue serialises every ledger write inside the
+  // Node.js process, avoiding SQLite concurrency timeouts entirely.
+  const result = ledgerQueue.then(async () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await dbClient.$transaction(async (tx) => {
+          const lastEntry = await tx.ledgerEntry.findFirst({
+            orderBy: { seq: "desc" },
+            select: { seq: true, hash: true },
+          });
+          const seq = (lastEntry?.seq ?? 0) + 1;
+          const prevHash = lastEntry?.hash ?? "GENESIS";
+          const hash = hashChain(seq, prevHash, kind, actorValue, slipId ?? null, now, text, 2);
+          return tx.ledgerEntry.create({
+            data: {
+              kind,
+              text,
+              hash,
+              seq,
+              prevHash,
+              actor: actorValue,
+              proof: proof ?? null,
+              hashVersion: 2,
+              slipId: slipId ?? null,
+              createdAt: now,
+            },
+          });
+        });
+      } catch (err) {
+        if (attempt < APPEND_LEDGER_ATTEMPTS && isUniqueViolation(err)) continue;
+        throw err;
+      }
+    }
   });
+  // Update the queue so the next append waits after this one finishes;
+  // catch errors so a single failure does not block the whole chain.
+  ledgerQueue = result.catch(() => {});
+  return result;
 }
 
 // ---- Fair-wastage agent (v2) ----------------------------------------------
@@ -637,7 +719,7 @@ export async function reseed(client?: typeof db) {
   await dbClient.disputeEvent.deleteMany({});
   await dbClient.slip.deleteMany({});
   await dbClient.karigar.deleteMany({});
-  await dbClient.jewellerAccount.deleteMany({});
+  await dbClient.jeweller.deleteMany({});
   await dbClient.otpChallenge.deleteMany({});
   await dbClient.notificationLog.deleteMany({});
   await dbClient.alertLog.deleteMany({});
@@ -653,86 +735,98 @@ export async function reseed(client?: typeof db) {
       pinSalt: salt,
     };
   };
-  await dbClient.jewellerAccount.create({
-    data: { id: "default", ...pin("1234") },
+  // P5-04a: two shops, each with its own PIN, so they log in separately.
+  const sriLakshmi = await dbClient.jeweller.create({
+    data: { name: "Sri Lakshmi Jewellers", city: "Bengaluru", ...pin("1234") },
+  });
+  const mumbaiGold = await dbClient.jeweller.create({
+    data: { name: "Mumbai Gold Palace", city: "Mumbai", ...pin("1234") },
   });
 
-  const day = (y: number, m: number, d: number, h = 10, min = 0) =>
-    new Date(y, m - 1, d, h, min, 0);
+  // P7-02: the demo is dated relative to today, so it never goes stale. Every
+  // offset below is in days from midnight this morning; the scenario is the
+  // same one as before (two paid slips, one working, one wedding, one returned).
+  const day = (offsetDays: number, h = 10, min = 0) => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + offsetDays);
+    d.setHours(h, min, 0, 0);
+    return d;
+  };
 
+  // P1-05: demo passports are on out of the box, each with its own random
+  // token. The public page only resolves a karigar through that token, so the
+  // id itself can no longer be used to enumerate records.
   const ravi = await dbClient.karigar.create({
-    data: { name: "Ravi Kumar", phone: "+91 98450 11223", speciality: "Necklace sets", city: "Bengaluru", upiId: "ravi.kumar@upi", ...pin("1111") },
+    data: { name: "Ravi Kumar", phone: "+91 98450 11223", speciality: "Necklace sets", city: "Bengaluru", upiId: "ravi.kumar@upi", passportToken: crypto.randomUUID(), passportEnabled: true, ...pin("1111") },
   });
   const suresh = await dbClient.karigar.create({
-    data: { name: "Suresh Patel", phone: "+91 99001 44557", speciality: "Bangles & anklets", city: "Bengaluru", upiId: "suresh.patel@upi", ...pin("2222") },
+    data: { name: "Suresh Patel", phone: "+91 99001 44557", speciality: "Bangles & anklets", city: "Bengaluru", upiId: "suresh.patel@upi", passportToken: crypto.randomUUID(), passportEnabled: true, ...pin("2222") },
   });
   const meena = await dbClient.karigar.create({
-    data: { name: "Meena Naik", phone: "+91 97402 88391", speciality: "Jhumkas & rings, from home", city: "Tumakuru", upiId: "meena.naik@upi", ...pin("3333") },
+    data: { name: "Meena Naik", phone: "+91 97402 88391", speciality: "Jhumkas & rings, from home", city: "Tumakuru", upiId: "meena.naik@upi", passportToken: crypto.randomUUID(), passportEnabled: true, ...pin("3333") },
   });
-
-  // year 2026, current date is 10 Nov 2026
-  const Y = 2026;
 
   const s211 = await dbClient.slip.create({
     data: {
-      number: 211, karigarId: suresh.id, weightGrams: 12.2, purity: "22K",
-      job: "Bangle set (2)", dueDate: day(Y, 11, 2), wastageAgreedPct: 3.5,
+      number: 211, jewellerId: sriLakshmi.id, karigarId: suresh.id, weightGrams: 12.2, purity: "22K",
+      job: "Bangle set (2)", dueDate: day(-8), wastageAgreedPct: 3.5,
       status: "SETTLED", pieceWeightGrams: 11.62, scrapWeightGrams: 0.14,
-      wastageActualPct: computeWastage(12.2, 11.62, 0.14),
+      wastageActualPct: computeWastage(12.2, 11.62, 0.14, "22K").pct,
       jewellerApproved: true, karigarApproved: true,
-      jewellerApprovedAt: day(Y, 11, 1, 14), karigarApprovedAt: day(Y, 11, 1, 15),
-      settledAt: day(Y, 11, 1, 15), payDueAt: day(Y, 11, 2, 15),
-      makingCharges: makingCharges(12.2), paidAt: day(Y, 11, 2, 15),
+      jewellerApprovedAt: day(-9, 14), karigarApprovedAt: day(-9, 15),
+      settledAt: day(-9, 15), payDueAt: day(-8, 15),
+      makingCharges: makingCharges(12.2), paidAt: day(-8, 15),
       customerName: "Ananya Rao", customerPhone: "+91 90080 22114",
-      publicToken: newPublicToken(),
-      createdAt: day(Y, 10, 20),
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
+      createdAt: day(-21),
     },
   });
   const s212 = await dbClient.slip.create({
     data: {
-      number: 212, karigarId: meena.id, weightGrams: 8.6, purity: "22K",
-      job: "Jhumkas (1 pair)", dueDate: day(Y, 11, 5), wastageAgreedPct: 4,
+      number: 212, jewellerId: sriLakshmi.id, karigarId: meena.id, weightGrams: 8.6, purity: "22K",
+      job: "Jhumkas (1 pair)", dueDate: day(-5), wastageAgreedPct: 4,
       status: "SETTLED", pieceWeightGrams: 8.14, scrapWeightGrams: 0.12,
-      wastageActualPct: computeWastage(8.6, 8.14, 0.12),
+      wastageActualPct: computeWastage(8.6, 8.14, 0.12, "22K").pct,
       jewellerApproved: true, karigarApproved: true,
-      jewellerApprovedAt: day(Y, 11, 3, 16), karigarApprovedAt: day(Y, 11, 3, 16, 30),
-      settledAt: day(Y, 11, 3, 16, 30), payDueAt: day(Y, 11, 4, 16, 30),
-      makingCharges: makingCharges(8.6), paidAt: day(Y, 11, 5, 17),
+      jewellerApprovedAt: day(-7, 16), karigarApprovedAt: day(-7, 16, 30),
+      settledAt: day(-7, 16, 30), payDueAt: day(-6, 16, 30),
+      makingCharges: makingCharges(8.6), paidAt: day(-5, 17),
       customerName: "Kavya Shetty", customerPhone: "+91 90080 44207",
-      publicToken: newPublicToken(),
-      createdAt: day(Y, 10, 24),
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
+      createdAt: day(-17),
     },
   });
   const s213 = await dbClient.slip.create({
     data: {
-      number: 213, karigarId: suresh.id, weightGrams: 18.75, purity: "22K",
-      job: "Anklets (1 pair)", dueDate: day(Y, 11, 18), wastageAgreedPct: 3,
+      number: 213, jewellerId: sriLakshmi.id, karigarId: suresh.id, weightGrams: 18.75, purity: "22K",
+      job: "Anklets (1 pair)", dueDate: day(8), wastageAgreedPct: 3,
       status: "WORKING", makingCharges: makingCharges(18.75),
       customerName: "Deepa Menon", customerPhone: "+91 90080 55732",
-      publicToken: newPublicToken(),
-      createdAt: day(Y, 11, 3),
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
+      createdAt: day(-7),
     },
   });
   const s214 = await dbClient.slip.create({
     data: {
-      number: 214, karigarId: ravi.id, weightGrams: 25.4, purity: "22K",
-      job: "Necklace set", isWedding: true, dueDate: day(Y, 11, 12), wastageAgreedPct: 3,
+      number: 214, jewellerId: sriLakshmi.id, karigarId: ravi.id, weightGrams: 25.4, purity: "22K",
+      job: "Necklace set", isWedding: true, dueDate: day(3), wastageAgreedPct: 3,
       status: "ISSUED", makingCharges: makingCharges(25.4),
       customerName: "Priya & Arjun", customerPhone: "+91 90080 66845",
-      publicToken: newPublicToken(),
-      createdAt: day(Y, 11, 10, 9),
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
+      createdAt: day(0, 9),
     },
   });
   const s215 = await dbClient.slip.create({
     data: {
-      number: 215, karigarId: meena.id, weightGrams: 14.0, purity: "18K",
-      job: "Ring set (2)", dueDate: day(Y, 11, 11), wastageAgreedPct: 3,
+      number: 215, jewellerId: mumbaiGold.id, karigarId: meena.id, weightGrams: 14.0, purity: "18K",
+      job: "Ring set (2)", dueDate: day(-2), wastageAgreedPct: 3,
       status: "RETURNED", pieceWeightGrams: 13.35, scrapWeightGrams: 0.15,
-      wastageActualPct: computeWastage(14.0, 13.35, 0.15),
+      wastageActualPct: computeWastage(14.0, 13.35, 0.15, "18K").pct,
       makingCharges: makingCharges(14.0),
       customerName: "Lakshmi Iyer", customerPhone: "+91 90080 77903",
-      publicToken: newPublicToken(),
-      createdAt: day(Y, 11, 1),
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
+      createdAt: day(-9),
     },
   });
 
@@ -740,13 +834,13 @@ export async function reseed(client?: typeof db) {
   await dbClient.payment.create({
     data: {
       slipId: s211.id, amount: makingCharges(12.2), method: "UPI", status: "PAID",
-      upiRef: "410023456789", paidConfirmedAt: day(Y, 11, 2, 15), createdAt: day(Y, 11, 1, 15, 5),
+      upiRef: "410023456789", paidConfirmedAt: day(-8, 15), createdAt: day(-9, 15, 5),
     },
   });
   await dbClient.payment.create({
     data: {
       slipId: s212.id, amount: makingCharges(8.6), method: "UPI", status: "PAID",
-      upiRef: "410098765432", paidConfirmedAt: day(Y, 11, 5, 17), createdAt: day(Y, 11, 3, 16, 35),
+      upiRef: "410098765432", paidConfirmedAt: day(-5, 17), createdAt: day(-7, 16, 35),
     },
   });
 
@@ -768,19 +862,145 @@ export async function reseed(client?: typeof db) {
   });
   await dbClient.slip.update({ where: { id: s215.id }, data: { fairFlag: verdict215.text } });
 
-  await appendLedger("ISSUE", "Slip #211 issued — 12.20 g, 22K, bangle set, to Suresh Patel. Agreed wastage 3.5%.", s211.id, day(Y, 10, 20), dbClient);
-  await appendLedger("TAP", "Both taps done: Suresh confirmed the slip on his phone. Gold 12.20 g now shows in his account.", s211.id, day(Y, 10, 20, 10, 30), dbClient);
-  await appendLedger("ISSUE", "Slip #212 issued — 8.60 g, 22K, jhumkas, to Meena Naik. Agreed wastage 4%.", s212.id, day(Y, 10, 24), dbClient);
-  await appendLedger("TAP", "Both taps done: Meena confirmed slip #212. Gold 8.60 g now shows in her account.", s212.id, day(Y, 10, 24, 12, 10), dbClient);
-  await appendLedger("RETURN", "Slip #212 returned — piece 8.14 g + scrap 0.12 g. Wastage worked out at 3.95%, agreed was 4%.", s212.id, day(Y, 11, 5, 11, 0), dbClient);
-  await appendLedger("SETTLE", "Slip #212 settled — both approved. ₹3,270 making charges paid by UPI.", s212.id, day(Y, 11, 5, 17, 0), dbClient);
-  await appendLedger("ISSUE", "Slip #213 issued — 18.75 g, 22K, anklets, to Suresh Patel. Agreed wastage 3%.", s213.id, day(Y, 11, 3), dbClient);
-  await appendLedger("TAP", "Both taps done: Suresh confirmed slip #213. Gold 18.75 g now shows in his account.", s213.id, day(Y, 11, 3, 10, 45), dbClient);
-  await appendLedger("ISSUE", "Slip #214 issued — 25.40 g, 22K, necklace set, to Ravi Kumar. Wedding order, due 12 Nov. Agreed wastage 3%.", s214.id, day(Y, 11, 10, 9), dbClient);
-  await appendLedger("ISSUE", "Slip #215 issued — 14.00 g, 18K, ring set, to Meena Naik. Agreed wastage 3%.", s215.id, day(Y, 11, 1), dbClient);
-  await appendLedger("TAP", "Both taps done: Meena confirmed slip #215. Gold 14.00 g now shows in her account.", s215.id, day(Y, 11, 1, 13, 20), dbClient);
-  await appendLedger("RETURN", "Slip #215 returned — piece 13.35 g + scrap 0.15 g. Wastage worked out at 3.57%, agreed was 3%. Fair-wastage agent: within her usual range.", s215.id, day(Y, 11, 9, 16, 40), dbClient);
-  await appendLedger("FLAG", `Fair-wastage on slip #215: ${verdict215}`, s215.id, day(Y, 11, 9, 16, 41), dbClient);
+  await appendLedger("ISSUE", "Slip #211 issued — 12.20 g, 22K, bangle set, to Suresh Patel. Agreed wastage 3.5%.", s211.id, day(-21), dbClient);
+  await appendLedger("TAP", "Both taps done: Suresh confirmed the slip on his phone. Gold 12.20 g now shows in his account.", s211.id, day(-21, 10, 30), dbClient);
+  await appendLedger("ISSUE", "Slip #212 issued — 8.60 g, 22K, jhumkas, to Meena Naik. Agreed wastage 4%.", s212.id, day(-17), dbClient);
+  await appendLedger("TAP", "Both taps done: Meena confirmed slip #212. Gold 8.60 g now shows in her account.", s212.id, day(-17, 12, 10), dbClient);
+  await appendLedger("RETURN", "Slip #212 returned — piece 8.14 g + scrap 0.12 g. Wastage worked out at 3.95%, agreed was 4%.", s212.id, day(-5, 11, 0), dbClient);
+  await appendLedger("SETTLE", "Slip #212 settled — both approved. ₹3,270 making charges paid by UPI.", s212.id, day(-5, 17, 0), dbClient);
+  await appendLedger("ISSUE", "Slip #213 issued — 18.75 g, 22K, anklets, to Suresh Patel. Agreed wastage 3%.", s213.id, day(-7), dbClient);
+  await appendLedger("TAP", "Both taps done: Suresh confirmed slip #213. Gold 18.75 g now shows in his account.", s213.id, day(-7, 10, 45), dbClient);
+  await appendLedger("ISSUE", "Slip #214 issued — 25.40 g, 22K, necklace set, to Ravi Kumar. Wedding order, due in 3 days. Agreed wastage 3%.", s214.id, day(0, 9), dbClient);
+  await appendLedger("ISSUE", "Slip #215 issued — 14.00 g, 18K, ring set, to Meena Naik. Agreed wastage 3%.", s215.id, day(-9), dbClient);
+  await appendLedger("TAP", "Both taps done: Meena confirmed slip #215. Gold 14.00 g now shows in her account.", s215.id, day(-9, 13, 20), dbClient);
+  await appendLedger("RETURN", "Slip #215 returned — piece 13.35 g + scrap 0.15 g. Wastage worked out at 3.57%, agreed was 3%. Fair-wastage agent: within her usual range.", s215.id, day(-1, 16, 40), dbClient);
+  await appendLedger("FLAG", `Fair-wastage on slip #215: ${verdict215.text}`, s215.id, day(-1, 16, 41), dbClient);
+}
+
+// ---- P7-02: the scale seed ---------------------------------------------------
+// Proves the dashboard survives a real workshop: eight more karigars and forty
+// slips across the three statuses the story uses. It only ever adds rows, so a
+// judge can click it, look around, and still see slips #211–#215 untouched.
+export type SeedScaleResult = {
+  skipped: boolean;
+  reason?: string;
+  jewellerName: string;
+  karigars: number;
+  slips: number;
+};
+
+const SCALE_JOBS = ["Necklace set", "Bangle set (2)", "Jhumkas (1 pair)", "Ring set (2)", "Anklet pair"];
+const SCALE_CITIES = ["Bengaluru", "Tumakuru", "Mysuru", "Hubballi"];
+
+export async function seedScale(client?: typeof db): Promise<SeedScaleResult> {
+  const dbClient = client || db;
+  const shop = await dbClient.jeweller.findFirst({ orderBy: { name: "asc" } });
+  const jewellerName = shop?.name ?? "Sri Lakshmi Jewellers";
+  if (!shop) {
+    return { skipped: true, reason: "No jeweller exists yet — open the app once to seed it.", jewellerName, karigars: 0, slips: 0 };
+  }
+
+  // Idempotent: the demo stays readable if the button is pressed twice.
+  const already = await dbClient.karigar.findFirst({ where: { name: { startsWith: "Scale Karigar" } } });
+  if (already) {
+    return { skipped: true, reason: "Scale seed already applied.", jewellerName, karigars: 0, slips: 0 };
+  }
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const at = (offsetDays: number, h = 10, min = 0) => {
+    const d = new Date(today);
+    d.setDate(d.getDate() + offsetDays);
+    d.setHours(h, min, 0, 0);
+    return d;
+  };
+
+  const karigars: Array<{ id: string }> = [];
+  for (let i = 0; i < 8; i += 1) {
+    karigars.push(
+      await dbClient.karigar.create({
+        data: {
+          name: `Scale Karigar ${i + 1}`,
+          phone: `+91 91000 0${String(1000 + i)}`,
+          speciality: SCALE_JOBS[i % SCALE_JOBS.length],
+          city: SCALE_CITIES[i % SCALE_CITIES.length],
+          upiId: `scale.karigar${i + 1}@upi`,
+          passportToken: crypto.randomUUID(),
+        },
+      })
+    );
+  }
+
+  const highest = await dbClient.slip.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
+  let number = Math.max(highest?.number ?? 0, 215) + 1;
+  let slips = 0;
+
+  for (let i = 0; i < 40; i += 1) {
+    const karigar = karigars[i % karigars.length];
+    const weight = Math.round((8 + (i % 9) * 1.7) * 100) / 100;
+    const agreed = [3, 3.5, 4][i % 3];
+    const dueOffset = -6 + (i % 12);
+    const kind = i % 3; // 0 settled, 1 returned, 2 issued
+    const base = {
+      number,
+      jewellerId: shop.id,
+      karigarId: karigar.id,
+      weightGrams: weight,
+      purity: i % 4 === 0 ? "18K" : "22K",
+      job: SCALE_JOBS[i % SCALE_JOBS.length],
+      isWedding: i % 7 === 0,
+      dueDate: at(dueOffset),
+      wastageAgreedPct: agreed,
+      makingCharges: makingCharges(weight),
+      customerName: `Scale Customer ${i + 1}`,
+      customerPhone: `+91 92000 0${String(2000 + i)}`,
+      publicToken: newPublicToken(),
+      refinerToken: crypto.randomUUID(),
+      createdAt: at(-20 + (i % 15)),
+    };
+
+    if (kind === 0) {
+      const piece = Math.round(weight * 0.955 * 100) / 100;
+      const scrap = 0.1;
+      await dbClient.slip.create({
+        data: {
+          ...base,
+          status: "SETTLED",
+          pieceWeightGrams: piece,
+          scrapWeightGrams: scrap,
+          wastageActualPct: computeWastage(weight, piece, scrap, base.purity).pct,
+          jewellerApproved: true,
+          karigarApproved: true,
+          jewellerApprovedAt: at(dueOffset - 1, 14),
+          karigarApprovedAt: at(dueOffset - 1, 15),
+          settledAt: at(dueOffset - 1, 15),
+          payDueAt: at(dueOffset, 15),
+          // Half of the settled jobs are paid, so the payment clock has history.
+          paidAt: i % 2 === 0 ? at(dueOffset, 15) : null,
+        },
+      });
+    } else if (kind === 1) {
+      const piece = Math.round(weight * 0.958 * 100) / 100;
+      await dbClient.slip.create({
+        data: {
+          ...base,
+          status: "RETURNED",
+          pieceWeightGrams: piece,
+          scrapWeightGrams: 0.12,
+          wastageActualPct: computeWastage(weight, piece, 0.12, base.purity).pct,
+        },
+      });
+    } else {
+      await dbClient.slip.create({
+        data: { ...base, status: i % 2 === 0 ? "ISSUED" : "WORKING" },
+      });
+    }
+
+    slips += 1;
+    number += 1;
+  }
+
+  return { skipped: false, jewellerName, karigars: karigars.length, slips };
 }
 
 // Verify ledger chain integrity
@@ -792,6 +1012,7 @@ export interface LedgerVerifyEntry {
   seq: number;
   hash: string;
   prevHash?: string | null;
+  hashVersion?: number;
   kind: string;
   text: string;
   slipId?: string | null;
@@ -809,6 +1030,7 @@ export function verifyLedgerChain(entries: LedgerVerifyEntry[]): {
 
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
+    const version: number = (e.hashVersion ?? 1) as number;
 
     if (e.seq !== i + 1) {
       return { ok: false, checked, brokenAtSeq: e.seq };
@@ -825,7 +1047,8 @@ export function verifyLedgerChain(entries: LedgerVerifyEntry[]): {
       e.actor,
       e.slipId ?? null,
       e.createdAt,
-      e.text
+      e.text,
+      version
     );
     if (e.hash !== expected) {
       return { ok: false, checked, brokenAtSeq: e.seq };
@@ -1654,6 +1877,17 @@ export function approvalToPaid(slips: PaidSlipLike[]): {
     ? Math.round((samples.reduce((a, b) => a + b, 0) / samples.length) * 10) / 10
     : 0;
   return { avgDays, paid: samples.length, samples };
+}
+
+/** HMAC-SHA256 sign a JSON payload with the given secret. */
+export function signReceipt(payload: object, secret: string): string {
+  return crypto.createHmac("sha256", secret).update(JSON.stringify(payload)).digest("hex");
+}
+
+/** Verify an HMAC-SHA256 signature on a receipt. Returns true if the signature matches. */
+export function verifyReceipt(receipt: object, signature: string, secret: string): boolean {
+  const expected = signReceipt(receipt, secret);
+  return expected === signature;
 }
 
 /** Six month buckets ending with the current month, including quiet months. */

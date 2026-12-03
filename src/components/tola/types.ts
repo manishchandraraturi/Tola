@@ -7,6 +7,9 @@ export type KarigarRow = {
   speciality: string;
   city: string;
   upiId: string | null;
+  // P1-08: the state payload is an explicit safe projection, so this is all a
+  // karigar row carries — no pin hash, salt, lock state or passport token.
+  passportEnabled: boolean;
   goldBalance: number;
   openSlips: number;
 };
@@ -65,6 +68,7 @@ export type SlipRow = {
   customerName: string | null;
   customerPhone: string | null;
   publicToken: string | null;
+  refinerToken?: string | null;
   karigarId: string;
   karigarName: string;
   karigarPhone: string;
@@ -101,6 +105,17 @@ export type NotificationRow = {
   createdAt: string;
 };
 
+export type AgentRunRow = {
+  id: string;
+  agent: string;
+  input: string;
+  decision: string | null;
+  provider: string;
+  latencyMs: number;
+  fallback: boolean;
+  createdAt: string;
+};
+
 export type StateResponse = {
   jeweller: { name: string; city: string; rate: number };
   plan: { cap: number; proposedRupees: number; label: string };
@@ -128,6 +143,7 @@ export type StateResponse = {
     settledCount: number;
   };
   alerts: WatcherAlert[];
+  agentRuns: AgentRunRow[];
   notifications: NotificationRow[];
 };
 

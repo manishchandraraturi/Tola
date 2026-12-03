@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,8 @@ function normaliseLanguage(value: unknown): ScribeLanguage {
 const MAX_AUDIO_BASE64 = 8 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
   const body = await req.json().catch(() => ({}));
   const language = normaliseLanguage(body.language);
   const typedText = String(body.text ?? "").trim();

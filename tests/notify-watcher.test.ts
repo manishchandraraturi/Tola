@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import type { WatcherAlert } from "@/lib/tola";
 import {
@@ -14,6 +15,43 @@ import {
   runWatcher,
 } from "@/lib/notify";
 import { handleWhatsappChat, parseChatCommand } from "@/lib/whatsapp";
+import {
+  applyWatcherDrafts,
+  draftWatcherAlerts,
+  watcherDuePhrase,
+  watcherPrompt,
+} from "@/lib/agents";
+import { callLlm } from "@/lib/llm";
+import { watcherAlerts } from "@/lib/tola";
+
+// P6-04: the Watcher route drafts wording through the LLM. Mock the model, the
+// session and the app db so this file keeps using its own throwaway SQLite db
+// for everything the send loop does.
+vi.mock("@/lib/auth", () => ({
+  requireSession: async () => ({ role: "jeweller", actorString: "jeweller", name: "Test Shop" }),
+  requireJeweller: async () => ({ role: "jeweller", actorString: "jeweller", name: "Test Shop" }),
+}));
+vi.mock("@/lib/llm", () => ({ callLlm: vi.fn() }));
+vi.mock("@/lib/db", () => ({
+  db: {
+    slip: {
+      findMany: async () => [
+        {
+          id: "slip-901",
+          number: 901,
+          job: "Necklace set",
+          isWedding: true,
+          status: "WORKING",
+          dueDate: new Date(Date.now() + 2 * 86400000),
+          karigarId: "karigar-1",
+          karigar: { id: "karigar-1", name: "Ravi Kumar", phone: "+91 98450 11223" },
+        },
+      ],
+    },
+  },
+}));
+
+import { GET as watcherRoute } from "@/app/api/agents/watcher/route";
 
 let dir = "";
 let client: PrismaClient;
@@ -328,5 +366,145 @@ describe("WhatsApp chat", () => {
     expect(reply.ok).toBe(true);
     expect(reply.challengeId).toBeUndefined();
     expect(reply.reply).toContain("hasn't recorded the UPI reference");
+  });
+});
+
+// ---- Watcher drafting (P6-04) -----------------------------------------------
+
+describe("Watcher drafting", () => {
+  type ResponseBody = {
+    alerts: Array<{ message: string; source: string; level: string; daysLeft: number; job: string }>;
+    summary: string;
+  };
+
+  async function readRoute(): Promise<ResponseBody> {
+    const res = await watcherRoute(new NextRequest("http://localhost/api/agents/watcher"));
+    expect(res.status).toBe(200);
+    return (await res.json()) as ResponseBody;
+  }
+
+  it("sends the model's message and marks it as llm", async () => {
+    vi.mocked(callLlm).mockResolvedValueOnce({
+      data: {
+        message:
+          "Namaste Ravi, the wedding necklace set is due in 2 days — can you keep it ready?",
+      },
+      fallback: false,
+      latencyMs: 21,
+    });
+
+    const body = await readRoute();
+    const alert = body.alerts[0];
+
+    expect(alert.message).toContain("Namaste Ravi");
+    expect(alert.source).toBe("llm");
+    // The decision itself is untouched.
+    expect(alert.level).toBe("wedding-soon");
+    expect(alert.daysLeft).toBe(2);
+    expect(alert.job).toBe("Necklace set");
+  });
+
+  it("states the days remaining in the prompt and forbids invented dates", async () => {
+    vi.mocked(callLlm).mockResolvedValueOnce({ data: null, fallback: true, latencyMs: 0 });
+    await readRoute();
+
+    const prompt = String(vi.mocked(callLlm).mock.calls.at(-1)?.[0] ?? "");
+    expect(prompt).toContain("due in 2 days");
+    expect(prompt).toContain("Necklace set");
+    expect(prompt).toContain("wedding order");
+    expect(prompt).toMatch(/do not invent or change any date/i);
+  });
+
+  it("falls back to the deterministic text when the model is unavailable", async () => {
+    vi.mocked(callLlm).mockResolvedValueOnce({
+      data: null,
+      fallback: true,
+      error: "No API key",
+      latencyMs: 0,
+    });
+
+    const body = await readRoute();
+    const alert = body.alerts[0];
+
+    expect(alert.source).toBe("rule");
+    expect(alert.message).toContain("Wedding order!");
+    expect(alert.message).toContain("Slip #901");
+  });
+
+  it("falls back when the model's message accuses someone", async () => {
+    vi.mocked(callLlm).mockResolvedValueOnce({
+      data: { message: "Ravi stole gold last time; hurry with this one." },
+      fallback: false,
+      latencyMs: 8,
+    });
+
+    const body = await readRoute();
+    expect(body.alerts[0].source).toBe("rule");
+    expect(body.alerts[0].message).toContain("Wedding order!");
+    expect(JSON.stringify(body)).not.toMatch(/stole/i);
+  });
+
+  it("keeps the drafted order and only rewords, never re-ranks", async () => {
+    const rule = watcherAlerts([
+      {
+        number: 1,
+        job: "Ring set",
+        isWedding: true,
+        dueDate: new Date(Date.now() + 2 * 86400000),
+        status: "WORKING",
+        karigarName: "Ravi Kumar",
+      },
+      {
+        number: 2,
+        job: "Bangle set",
+        isWedding: false,
+        dueDate: new Date(Date.now() - 3 * 86400000),
+        status: "WORKING",
+        karigarName: "Ravi Kumar",
+      },
+    ]);
+    vi.mocked(callLlm).mockResolvedValue({
+      data: { message: "A friendly nudge about this job." },
+      fallback: false,
+      latencyMs: 5,
+    });
+
+    const drafts = await draftWatcherAlerts(rule);
+    expect(drafts.map((d) => d.slipNumber)).toEqual(rule.map((a) => a.slipNumber));
+    expect(drafts.every((d) => d.source === "llm")).toBe(true);
+    expect(drafts[0].ruleMessage).toBe(rule[0].message);
+    expect(drafts[0].level).toBe(rule[0].level);
+  });
+
+  it("swaps the sentence into the send-loop text and keeps the status link", () => {
+    const alert = watcherAlerts([
+      {
+        number: 5,
+        job: "Necklace set",
+        isWedding: true,
+        dueDate: new Date(Date.now() + 86400000),
+        status: "WORKING",
+        karigarName: "Ravi Kumar",
+      },
+    ])[0];
+    const drafts = [
+      { ...alert, ruleMessage: alert.message, message: "Gentle reminder: due tomorrow.", source: "llm" as const },
+    ];
+
+    expect(applyWatcherDrafts(`${alert.message} Customer status page: https://x/status/t`, drafts)).toBe(
+      "Gentle reminder: due tomorrow. Customer status page: https://x/status/t"
+    );
+    expect(applyWatcherDrafts("something else entirely", drafts)).toBe("something else entirely");
+  });
+
+  it("phrases the days remaining without computing a date", () => {
+    expect(watcherDuePhrase(-1)).toBe("1 day past its due date");
+    expect(watcherDuePhrase(-4)).toBe("4 days past its due date");
+    expect(watcherDuePhrase(0)).toBe("due today");
+    expect(watcherDuePhrase(1)).toBe("due in 1 day");
+    expect(watcherDuePhrase(3)).toBe("due in 3 days");
+    expect(watcherPrompt({ level: "overdue", daysUntilDue: -4, job: "Bangle set", isWedding: false })).toContain(
+      "4 days past its due date"
+    );
   });
 });

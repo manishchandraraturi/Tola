@@ -23,7 +23,6 @@ type ReadingState = {
   sha256: string;
   filename: string;
   provider: string;
-  isDemo: boolean;
   note?: string;
 };
 
@@ -63,7 +62,6 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
     imageBase64?: string;
     mimeType?: string;
     filename: string;
-    demo?: boolean;
   }) {
     setBusy(true);
     setNotice(null);
@@ -74,7 +72,8 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
         body: JSON.stringify(payload),
       });
       const data = (await res.json()) as ScaleApiResponse;
-      if (!res.ok) throw new Error(data.error ?? "Could not read that photo.");
+      if (!res.ok)
+        throw new Error(data.error ?? "Could not read the scale. Please type the weight.");
       if (
         !data.reading ||
         typeof data.reading.weightGrams !== "number" ||
@@ -91,14 +90,15 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
         sha256: data.sha256,
         filename: String(data.filename ?? payload.filename),
         provider: String(data.provider ?? "unknown"),
-        isDemo: Boolean(data.isDemo),
         note: data.note,
       });
       setEditedWeight(String(data.reading.weightGrams));
       setManualCheck(false);
       if (data.note) setNotice(data.note);
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Could not read that photo.");
+      setNotice(
+        e instanceof Error ? e.message : "Could not read the scale. Please type the weight."
+      );
     } finally {
       setBusy(false);
     }
@@ -124,13 +124,10 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
         filename: file.name,
       });
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Could not read that photo.");
+      setNotice(
+        e instanceof Error ? e.message : "Could not read the scale. Please type the weight."
+      );
     }
-  }
-
-  async function runDemoPhoto() {
-    setPreview(null);
-    await analyse({ demo: true, filename: "demo-scale-photo.jpg" });
   }
 
   function reset() {
@@ -142,9 +139,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
   }
 
   const parsedWeight = parseFloat(editedWeight);
-  const requiresCheck = reading
-    ? needsHumanCheck(reading.confidence) || reading.isDemo
-    : false;
+  const requiresCheck = reading ? needsHumanCheck(reading.confidence) : false;
   const canUse =
     Boolean(reading) &&
     Number.isFinite(parsedWeight) &&
@@ -172,13 +167,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
           Scale photo · snap the display
         </p>
         <span className="ml-auto font-hand text-xs text-ink-soft">
-          {reading
-            ? reading.isDemo
-              ? "DEMO reading"
-              : reading.provider === "vision"
-                ? "Vision model"
-                : "Photo reading"
-            : "Vision + OCR"}
+          {reading ? (reading.provider === "vision" ? "Vision model" : "Photo reading") : "Vision"}
         </span>
       </div>
       <p className="mt-1 font-hand text-xs text-ink-soft">
@@ -208,14 +197,6 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
             }}
           />
         </label>
-        <SketchButton
-          tone="yellow"
-          className="!py-1 text-sm"
-          disabled={busy}
-          onClick={runDemoPhoto}
-        >
-          Use demo scale photo
-        </SketchButton>
         {reading && (
           <button
             type="button"
@@ -248,18 +229,6 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
             >
               CONFIDENCE {confidencePct}%
             </span>
-            {reading.isDemo && (
-              <span
-                className="stamp"
-                style={{
-                  background: "var(--marker-yellow)",
-                  border: "2px solid #B99420",
-                  color: "var(--ink)",
-                }}
-              >
-                DEMO
-              </span>
-            )}
             <span className="font-mono text-[10px]">
               sha256 {reading.sha256.slice(0, 16)}…
             </span>
@@ -303,10 +272,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
                 onChange={(e) => setManualCheck(e.target.checked)}
                 className="mt-0.5 h-4 w-4 accent-[var(--marker-red)]"
               />
-              <span>
-                I checked the scale display myself.
-                {reading.isDemo ? " This reading is a demo, not a model result." : ""}
-              </span>
+              <span>I checked the scale display myself.</span>
             </label>
           )}
 

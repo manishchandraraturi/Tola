@@ -1,28 +1,30 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getActor } from "@/lib/auth";
+import { requireSession, requireOwningKarigar } from "@/lib/auth";
+import { signReceipt, verifyReceipt } from "@/lib/tola";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const actor = await getActor(req);
-  if (!actor) {
-    return NextResponse.json({ error: "Unauthenticated." }, { status: 401 });
-  }
-
   const { id } = await params;
 
-  // Allow jeweller or the slip's own karigar
-  const slip = await db.slip.findUnique({ where: { id }, include: { karigar: true, payment: true } });
-  if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
 
-  if (actor.role === "jeweller") {
-    // jeweller sees everything
-  } else if (actor.role === "karigar") {
-    if (slip.karigarId !== actor.karigarId) {
-      return NextResponse.json({ error: "This slip belongs to another karigar." }, { status: 403 });
-    }
+  if (actor.role === "karigar") {
+    const guard = await requireOwningKarigar(req, id);
+    if (guard instanceof NextResponse) return guard;
   }
+
+  // Ownership for a karigar was enforced above.
+  const slip = await db.slip.findUnique({
+    where: { id },
+    include: { karigar: true, payment: true, scrapLots: { orderBy: { refinedAt: "asc" } } },
+  });
+  if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
+  // P9-01: a jeweller reads their own shop's statements, never another shop's.
+  if (actor.role === "jeweller" && slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const entries = await db.ledgerEntry.findMany({
     where: { slipId: id },
@@ -39,6 +41,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     },
   });
 
+  // Build the signed receipt: seal the final ledger head.
+  const head = entries.length ? entries[entries.length - 1] : null;
+  const receipt = {
+    slipNumber: slip.number,
+    headSeq: head?.seq,
+    headHash: head?.hash,
+    issuedAt: new Date().toISOString(),
+  };
+  const secret = process.env.AUTH_SECRET ?? "tola-dev-secret-change-me";
+  const signature = signReceipt(receipt, secret);
+
   return NextResponse.json(
     {
       slip: {
@@ -53,6 +66,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         pieceWeightGrams: slip.pieceWeightGrams,
         scrapWeightGrams: slip.scrapWeightGrams,
         wastageActualPct: slip.wastageActualPct,
+        // P5-03: refiner recoveries, so the statement can show the reconciliation.
+        scrapLots: slip.scrapLots.map((lot) => ({
+          id: lot.id,
+          recoveredG: lot.recoveredG,
+          refinedAt: lot.refinedAt,
+          refinerProof: lot.refinerProof,
+        })),
         makingCharges: slip.makingCharges,
         karigar: { name: slip.karigar.name, phone: slip.karigar.phone },
         createdAt: slip.createdAt,
@@ -77,7 +97,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       },
       generatedAt: new Date().toISOString(),
       finalHash: entries.length ? entries[entries.length - 1].hash : "GENESIS",
-      entries,
+      receipt,
+      signature,
     },
     { headers: { "Cache-Control": "no-store" } }
   );

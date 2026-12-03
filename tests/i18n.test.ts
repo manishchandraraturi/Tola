@@ -106,3 +106,71 @@ describe("translate", () => {
     expect(translate("hi", unknown)).toBe("not.a.real.key");
   });
 });
+
+// P9-09: the OTP, passport, agent-trace and offline-gate copy named in the audit.
+describe("feature copy from P9", () => {
+  const FEATURE_KEYS: TranslationKey[] = [
+    "action.approve",
+    "action.confirm",
+    "action.pay",
+    "action.logout",
+    "dash.karigarCount",
+    "offline.signature_disabled",
+    "payment.saveRef",
+    "otp.sent",
+    "otp.sentHint",
+    "otp.demoCode",
+    "otp.enter",
+    "otp.rejected",
+    "otp.sendFailed",
+    "otp.challengeFailed",
+    "otp.confirmReceipt",
+    "otp.received",
+    "passport.share",
+    "passport.turnOff",
+    "passport.public",
+    "passport.privacy",
+    "passport.downloadRecord",
+    "passport.off",
+    "passport.offHint",
+    "passport.copied",
+    "passport.copiedHint",
+    "passport.on",
+    "passport.onHint",
+    "passport.failed",
+    "trace.title",
+    "trace.subtitle",
+    "trace.empty",
+    "trace.runs",
+    "trace.runOne",
+    "trace.agent",
+    "trace.provider",
+    "trace.latency",
+    "trace.fallback",
+    "trace.saw",
+    "trace.when",
+    "trace.modelUsed",
+    "trace.ruleUsed",
+  ];
+
+  it("defines every new key in all three dictionaries", () => {
+    for (const key of FEATURE_KEYS) {
+      for (const language of LANGUAGES) {
+        expect(dictionaries[language][key], `${language} · ${key}`).toBeTruthy();
+      }
+    }
+  });
+
+  it("translates the signature gate instead of pasting the English sentence", () => {
+    const english = dictionaries.en["offline.signature_disabled"];
+    expect(english).toBe("Internet required for signatures.");
+    expect(dictionaries.hi["offline.signature_disabled"]).not.toBe(english);
+    expect(dictionaries.kn["offline.signature_disabled"]).not.toBe(english);
+  });
+
+  it("interpolates the agent-trace run count in every language", () => {
+    expect(translate("en", "trace.runs", { count: 4 })).toBe("4 runs");
+    expect(translate("hi", "trace.runs", { count: 4 })).toContain("4");
+    expect(translate("kn", "trace.runs", { count: 4 })).toContain("4");
+  });
+});

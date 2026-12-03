@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import {
   BENCHMARK_SOURCE,
@@ -15,6 +16,44 @@ import {
   lookupBenchmark,
   pairBand,
 } from "@/lib/tola";
+import { isAccusatory } from "@/lib/agents";
+import { callLlm, callLyzrAgent } from "@/lib/llm";
+
+// P6-03: the agent route calls the LLM. Keep it offline — a fake session, one
+// returned slug, and a mocked callLlm we drive per test.
+vi.mock("@/lib/auth", () => ({
+  requireSession: async () => ({ role: "jeweller", actorString: "jeweller", name: "Test Shop" }),
+}));
+vi.mock("@/lib/llm", () => ({ callLlm: vi.fn(), callLyzrAgent: vi.fn() }));
+vi.mock("@/lib/db", () => ({
+  db: {
+    karigar: {
+      findMany: async () => [
+        {
+          id: "ravi",
+          name: "Ravi Kumar",
+          slips: [
+            {
+              number: 215,
+              job: "Bangle set",
+              status: "RETURNED",
+              wastageAgreedPct: 3,
+              wastageActualPct: 6,
+            },
+          ],
+        },
+      ],
+    },
+    wastageBenchmark: {
+      findMany: async () => [
+        { keyword: "bangle", minPct: 2.8, maxPct: 4.8, avgPct: 3.7, source: "demo" },
+      ],
+      upsert: async () => ({}),
+    },
+  },
+}));
+
+import { GET as fairWastageRoute } from "@/app/api/agents/fairwastage/route";
 
 const BENCHMARKS = [
   { keyword: "necklace", minPct: 2.2, maxPct: 4.6, avgPct: 3.4, source: "demo" },
@@ -184,11 +223,300 @@ describe("Copy lint: no accusatory words in app code or UI copy", () => {
     return out;
   }
 
-  it("finds zero forbidden words under src/", () => {
+  // P6-03: src/lib/agents.ts is the guardrail blocklist — the one file that has
+  // to name what it blocks. Everything else stays clean.
+  const guardrail = () => path.resolve(process.cwd(), "src", "lib", "agents.ts");
+
+  it("finds zero forbidden words under src/, apart from the guardrail blocklist", () => {
     const root = path.resolve(process.cwd(), "src");
     const files = walk(root);
     expect(files.length).toBeGreaterThan(0);
-    const offenders = files.filter((f) => FORBIDDEN.test(fs.readFileSync(f, "utf8")));
+    const offenders = files.filter(
+      (f) => path.resolve(f) !== guardrail() && FORBIDDEN.test(fs.readFileSync(f, "utf8"))
+    );
     expect(offenders).toEqual([]);
+  });
+
+  it("keeps the exemption to the blocklist itself", () => {
+    expect(fs.readFileSync(guardrail(), "utf8")).toMatch(FORBIDDEN);
+  });
+});
+
+// ---- P6-03: the explainer may reword, never accuse ------------------------------
+
+describe("Fair-wastage explainer guardrail", () => {
+  type Flag = { slipNumber: number; level: string; text: string; evidence: string; source: string };
+  type Body = { bands: Array<{ flags: Flag[] }>; summary: string };
+
+  // P9-08: each test states whether Lyzr is configured, so the route never
+  // depends on whatever happens to be in the developer's environment.
+  beforeEach(() => {
+    vi.stubEnv("LYZR_API_KEY", "");
+    vi.stubEnv("LYZR_AGENT_ID", "");
+    vi.mocked(callLlm).mockReset();
+    vi.mocked(callLyzrAgent).mockReset();
+    vi.mocked(callLyzrAgent).mockResolvedValue({
+      data: null,
+      fallback: true,
+      error: "No Lyzr keys",
+      latencyMs: 0,
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function readRoute(): Promise<Body> {
+    const res = await fairWastageRoute(new NextRequest("http://localhost/api/agents/fairwastage"));
+    expect(res.status).toBe(200);
+    return (await res.json()) as Body;
+  }
+
+  it("catches the forbidden words, in any case", () => {
+    expect(isAccusatory("The karigar stole gold from the scrap.")).toBe(true);
+    expect(isAccusatory("This pattern looks like FRAUD.")).toBe(true);
+    expect(isAccusatory("A suspicious shortfall.")).toBe(true);
+    expect(isAccusatory("Cheating on the weights")).toBe(true);
+    expect(isAccusatory("Wastage came in heavier than agreed; worth a word.")).toBe(false);
+    expect(isAccusatory("")).toBe(false);
+  });
+
+  it("uses the model's explanation and says so, keeping level and evidence", async () => {
+    vi.mocked(callLlm).mockResolvedValueOnce({
+      data: {
+        explanation:
+          "Wastage came in at 6%, above the agreed 3% and above the usual bangle range. Check the scale together before approving.",
+      },
+      fallback: false,
+      latencyMs: 12,
+    });
+
+    const body = await readRoute();
+    const flag = body.bands[0].flags[0];
+
+    expect(flag.source).toBe("llm");
+    expect(flag.text).toContain("Check the scale together");
+    // The decision itself is untouched.
+    expect(flag.level).toBe("odd");
+    expect(flag.evidence).toContain("6%");
+  });
+
+  it("throws the model's text away when it accuses, and keeps the template", async () => {
+    vi.mocked(callLlm).mockResolvedValueOnce({
+      data: { explanation: "The karigar stole gold on this job." },
+      fallback: false,
+      latencyMs: 9,
+    });
+
+    const body = await readRoute();
+    const flag = body.bands[0].flags[0];
+
+    expect(flag.source).toBe("rule");
+    expect(flag.text).toContain("not an accusation");
+    expect(flag.text).not.toMatch(/stole/i);
+    expect(JSON.stringify(body)).not.toMatch(/stole/i);
+  });
+
+  it("keeps the template when the model is unavailable", async () => {
+    vi.mocked(callLlm).mockResolvedValueOnce({
+      data: null,
+      fallback: true,
+      error: "No API key",
+      latencyMs: 0,
+    });
+
+    const body = await readRoute();
+    const flag = body.bands[0].flags[0];
+
+    expect(flag.source).toBe("rule");
+    expect(flag.text).toContain("not an accusation");
+  });
+});
+
+// ---- P9-08: the Lyzr agent seam ------------------------------------------------
+
+describe("Lyzr agent client", () => {
+  const realModule = () => vi.importActual<typeof import("@/lib/llm")>("@/lib/llm");
+
+  function jsonResponse(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("falls back without calling out when a key is missing", async () => {
+    vi.stubEnv("LYZR_API_KEY", "secret-key");
+    vi.stubEnv("LYZR_AGENT_ID", "");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { callLyzrAgent: real } = await realModule();
+    const result = await real("evidence");
+
+    expect(result).toEqual({ data: null, fallback: true, error: "No Lyzr keys", latencyMs: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("posts the documented payload and parses the nested explanation", async () => {
+    vi.stubEnv("LYZR_API_KEY", "secret-key");
+    vi.stubEnv("LYZR_AGENT_ID", "agent-123");
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ response: JSON.stringify({ explanation: "  Wastage at 6%, look together.  " }) })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { callLyzrAgent: real } = await realModule();
+    const result = await real("the evidence");
+
+    expect(result.fallback).toBe(false);
+    expect(result.data).toEqual({ explanation: "Wastage at 6%, look together." });
+    expect(result.latencyMs).toBeGreaterThanOrEqual(0);
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://agent-prod.studio.lyzr.ai/v3/inference/chat/");
+    expect(init.method).toBe("POST");
+    const headers = init.headers as Record<string, string>;
+    expect(headers["x-api-key"]).toBe("secret-key");
+    expect(headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(String(init.body))).toEqual({
+      user_id: "tola-user",
+      agent_id: "agent-123",
+      session_id: "tola-session",
+      message: "the evidence",
+    });
+  });
+
+  it("falls back on a rate limit and a malformed reply, without leaking the key", async () => {
+    vi.stubEnv("LYZR_API_KEY", "secret-key");
+    vi.stubEnv("LYZR_AGENT_ID", "agent-123");
+    const { callLyzrAgent: real } = await realModule();
+
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ detail: "rate limited" }, 429)));
+    const limited = await real("evidence");
+    expect(limited.fallback).toBe(true);
+    expect(limited.data).toBeNull();
+    expect(limited.error).toContain("429");
+
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ response: "not json at all" })));
+    const malformed = await real("evidence");
+    expect(malformed.fallback).toBe(true);
+    expect(malformed.error).toContain("JSON");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ response: JSON.stringify({ text: "no explanation key" }) }))
+    );
+    const wrongShape = await real("evidence");
+    expect(wrongShape.fallback).toBe(true);
+    expect(wrongShape.data).toBeNull();
+
+    for (const outcome of [limited, malformed, wrongShape]) {
+      expect(JSON.stringify(outcome)).not.toContain("secret-key");
+    }
+  });
+
+  it("gives up after timeoutMs instead of hanging the route", async () => {
+    vi.stubEnv("LYZR_API_KEY", "secret-key");
+    vi.stubEnv("LYZR_AGENT_ID", "agent-123");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => {
+              const err = new Error("aborted");
+              err.name = "AbortError";
+              reject(err);
+            });
+          })
+      )
+    );
+
+    const { callLyzrAgent: real } = await realModule();
+    const startedAt = Date.now();
+    const result = await real("evidence", 30);
+
+    expect(result.fallback).toBe(true);
+    expect(result.error).toMatch(/timed out after 30ms/i);
+    expect(Date.now() - startedAt).toBeLessThan(2000);
+  });
+});
+
+describe("Fair-wastage route with Lyzr", () => {
+  type Flag = { level: string; text: string; source: string };
+  type Body = { bands: Array<{ flags: Flag[] }> };
+
+  async function readRoute(): Promise<Body> {
+    const res = await fairWastageRoute(new NextRequest("http://localhost/api/agents/fairwastage"));
+    expect(res.status).toBe(200);
+    return (await res.json()) as Body;
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("LYZR_API_KEY", "secret-key");
+    vi.stubEnv("LYZR_AGENT_ID", "agent-123");
+    vi.mocked(callLlm).mockReset();
+    vi.mocked(callLyzrAgent).mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("answers from Lyzr first and marks the source", async () => {
+    vi.mocked(callLyzrAgent).mockResolvedValueOnce({
+      data: { explanation: "Wastage at 6% is above the usual bangle range. Check the scale together." },
+      fallback: false,
+      latencyMs: 41,
+    });
+
+    const flag = (await readRoute()).bands[0].flags[0];
+
+    expect(flag.source).toBe("lyzr");
+    expect(flag.text).toContain("Check the scale together");
+    expect(flag.level).toBe("odd");
+    expect(callLlm).not.toHaveBeenCalled();
+    expect(callLyzrAgent).toHaveBeenCalledWith(expect.stringContaining("6%"), 8000);
+  });
+
+  it("drops to the LLM when Lyzr is unavailable", async () => {
+    vi.mocked(callLyzrAgent).mockResolvedValueOnce({
+      data: null,
+      fallback: true,
+      error: "Lyzr request failed with HTTP 429",
+      latencyMs: 12,
+    });
+    vi.mocked(callLlm).mockResolvedValueOnce({
+      data: { explanation: "Wastage came in at 6%, above the agreed 3%. Worth a look." },
+      fallback: false,
+      latencyMs: 9,
+    });
+
+    const flag = (await readRoute()).bands[0].flags[0];
+
+    expect(flag.source).toBe("llm");
+    expect(flag.text).toContain("Worth a look");
+  });
+
+  it("keeps the rule text when both fail, and refuses accusatory Lyzr copy", async () => {
+    vi.mocked(callLyzrAgent).mockResolvedValueOnce({
+      data: { explanation: "The karigar stole gold here." },
+      fallback: false,
+      latencyMs: 20,
+    });
+    vi.mocked(callLlm).mockResolvedValueOnce({ data: null, fallback: true, error: "down", latencyMs: 5 });
+
+    const flag = (await readRoute()).bands[0].flags[0];
+
+    expect(flag.source).toBe("rule");
+    expect(flag.text).toContain("not an accusation");
+    expect(flag.text).not.toMatch(/stole/i);
   });
 });

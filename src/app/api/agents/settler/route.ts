@@ -1,12 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { appendLedger, makingCharges } from "@/lib/tola";
+import { requireJeweller } from "@/lib/auth";
+import { callLlm } from "@/lib/llm";
+import { logAgentRun } from "@/lib/agent-log";
+import {
+  deterministicSettlementSummary,
+  isAccusatory,
+  settlerPrompt,
+  type SettlerSummaryInput,
+} from "@/lib/agents";
 
 export const dynamic = "force-dynamic";
+
+const SummarySchema = z.object({ summary: z.string() });
 
 // Settler: builds both statements, starts the payment clock, sends the UPI link,
 // waits for both approvals.
 export async function POST(req: NextRequest) {
+  const actor = await requireJeweller(req);
+  if (actor instanceof NextResponse) return actor;
   const body = await req.json();
   const slipId = String(body.slipId ?? "");
   const slip = await db.slip.findUnique({ where: { id: slipId }, include: { karigar: true } });
@@ -19,7 +33,7 @@ export async function POST(req: NextRequest) {
       { status: 409 }
     );
 
-  const amount = slip.makingCharges ?? makingCharges(slip.weightGrams);
+  const amount = slip.makingCharges ?? makingCharges(slip.weightGrams, slip.labourRatePerGram);
   const wastage = slip.wastageActualPct ?? 0;
   const startedAt = new Date();
 
@@ -48,5 +62,44 @@ export async function POST(req: NextRequest) {
     slip.id
   );
 
-  return NextResponse.json({ statement });
+  // P6-05: the numbers above are final. Only the wording is drafted, and it has
+  // to pass the accusatory guardrail before it can reach the jeweller.
+  const summaryInput: SettlerSummaryInput = {
+    jewellerName: actor.name,
+    karigarName: slip.karigar.name,
+    weightGrams: slip.weightGrams,
+    pieceWeight: slip.pieceWeightGrams ?? 0,
+    scrapWeight: slip.scrapWeightGrams ?? 0,
+    wastageAgreedPct: slip.wastageAgreedPct,
+    wastageActualPct: wastage,
+    labourRatePerGram: slip.labourRatePerGram,
+    makingCharges: amount,
+  };
+
+  let summary = deterministicSettlementSummary(summaryInput, {
+    slipNumber: slip.number,
+    purity: slip.purity,
+  });
+  let source: "llm" | "rule" = "rule";
+
+  const llm = await callLlm(settlerPrompt(summaryInput), SummarySchema, 4000);
+  if (!llm.fallback && llm.data) {
+    const drafted = llm.data.summary.trim();
+    if (drafted && !isAccusatory(drafted)) {
+      summary = drafted;
+      source = "llm";
+    }
+  }
+
+  await logAgentRun(
+    "Settler",
+    `Slip #${slip.number} · ${slip.job}`,
+    `${source} · Rs ${amount}`,
+    llm.fallback ? "rule" : "openai",
+    llm.latencyMs,
+    llm.fallback,
+    actor.jewellerId
+  );
+
+  return NextResponse.json({ statement, summary, source });
 }

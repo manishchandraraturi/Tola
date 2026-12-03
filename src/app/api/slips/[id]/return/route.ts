@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getActor } from "@/lib/auth";
 import { appendLedger, computeWastage, fairVerdict, ensureBenchmarks } from "@/lib/tola";
+import { ReturnSlipSchema } from "@/lib/validators";
 
 export const dynamic = "force-dynamic";
 
@@ -23,13 +24,24 @@ export async function POST(
     );
   }
 
+  // Validate before reading the slip or writing anything.
+  const parsed = ReturnSlipSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid input", details: parsed.error.format() },
+      { status: 400 }
+    );
+  }
+
   const { id } = await params;
-  const body = await req.json();
-  const piece = Number(body.pieceWeightGrams);
-  const scrap = Number(body.scrapWeightGrams);
+  const piece = parsed.data.pieceWeightGrams;
+  const scrap = parsed.data.scrapWeightGrams;
 
   const slip = await db.slip.findUnique({ where: { id }, include: { karigar: true } });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
+  // P5-04b: recording a return is the owning shop's act.
+  if (slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (slip.status !== "ISSUED" && slip.status !== "WORKING")
     return NextResponse.json({ error: `Slip is already ${slip.status}.` }, { status: 400 });
   if (!isFinite(piece) || piece <= 0 || !isFinite(scrap) || scrap < 0)
@@ -37,7 +49,24 @@ export async function POST(
   if (piece + scrap > slip.weightGrams)
     return NextResponse.json({ error: "Piece + scrap cannot weigh more than the gold issued." }, { status: 400 });
 
-  const actual = computeWastage(slip.weightGrams, piece, scrap);
+  // P5-03: scrap the refiner already recovered comes off the loss, so the
+  // ledger balances: issued - piece - scrap - recovered = unaccounted.
+  // P9-03: only lots the jeweller has acknowledged count. A pending refiner
+  // claim is not allowed to shrink the wastage on its own.
+  const recovered = await db.scrapLot.aggregate({
+    where: { slipId: id, status: "ACKNOWLEDGED" },
+    _sum: { recoveredG: true },
+  });
+  const refinerRecoveredGrams = Math.round((recovered._sum.recoveredG ?? 0) * 100) / 100;
+
+  const wastage = computeWastage(
+    slip.weightGrams,
+    piece,
+    scrap,
+    slip.purity,
+    refinerRecoveredGrams
+  );
+  const actual = wastage.pct;
 
   // Fair-wastage: compare with this pair's history (settled slips of this karigar).
   const history = await db.slip.findMany({
@@ -68,10 +97,10 @@ export async function POST(
 
   await appendLedger(
     "RETURN",
-    `Slip #${slip.number} returned — piece ${piece.toFixed(2)} g + scrap ${scrap.toFixed(2)} g. Wastage worked out at ${actual}%, agreed was ${slip.wastageAgreedPct}%.`,
+    `Slip #${slip.number} returned — piece ${piece.toFixed(2)} g + scrap ${scrap.toFixed(2)} g. Refiner recovered ${refinerRecoveredGrams.toFixed(2)} g. Wastage: ${wastage.pct}% (${wastage.lostGrams.toFixed(2)} g lost, ${wastage.lostFineGrams.toFixed(2)} g fine at ${slip.purity}), agreed was ${slip.wastageAgreedPct}%.`,
     slip.id
   );
   await appendLedger("FLAG", `Fair-wastage on slip #${slip.number}: ${verdict.text}`, slip.id);
 
-  return NextResponse.json({ slip: updated, verdict });
+  return NextResponse.json({ slip: updated, verdict, wastage, refinerRecoveredGrams });
 }

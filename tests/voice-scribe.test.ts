@@ -2,8 +2,43 @@
 // The parser is pure (no database), so these run fast and cover the words a
 // jeweller actually says beside the scale: weight, purity, wastage, wedding
 // flag and a due date.
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import { normaliseScribeNumbers, scribeParse } from "@/lib/tola";
+
+// P6-02: the scribe agent now calls an LLM first. Keep it offline: a fake
+// jeweller session, one karigar, and a fetch we control per test.
+vi.mock("@/lib/auth", () => ({
+  requireSession: async () => ({ role: "jeweller", actorString: "jeweller", name: "Test Shop" }),
+}));
+vi.mock("@/lib/db", () => ({
+  db: { karigar: { findMany: async () => [{ id: "ravi", name: "Ravi Kumar" }] } },
+}));
+
+import { POST as scribeRoute } from "@/app/api/agents/scribe/route";
+
+function scribeRequest(text: string) {
+  return new NextRequest("http://localhost/api/agents/scribe", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+}
+
+const modelReply = (content: unknown) =>
+  ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      choices: [
+        {
+          message: {
+            content: typeof content === "string" ? content : JSON.stringify(content),
+          },
+        },
+      ],
+    }),
+  }) as unknown as Response;
 
 function dueDayMonth(iso: string | undefined) {
   expect(iso).toBeDefined();
@@ -143,5 +178,82 @@ describe("scribeParse · Kannada", () => {
     expect(p.purity).toBe("24K");
     expect(p.weight).toBe(5);
     expect(p.wedding).toBe(true);
+  });
+});
+
+// ---- P6-02: the agent route, not just the regex ---------------------------------
+
+describe("Scribe agent route · model first, regex fallback", () => {
+  beforeEach(() => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    vi.stubEnv("OPENAI_BASE_URL", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("uses the model's JSON when it validates", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        modelReply({
+          weightGrams: 31.5,
+          purity: "22 karat",
+          job: "Temple necklace",
+          dueDate: "2026-12-12T09:00:00.000Z",
+        })
+      )
+    );
+
+    const res = await scribeRoute(scribeRequest("Ravi Kumar, thirty one and a half grams, temple necklace"));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      parsed: { weight?: number; purity?: string; job?: string; due?: string };
+      source: string;
+      karigarId: string | null;
+    };
+
+    expect(body.source).toBe("llm");
+    expect(body.parsed.weight).toBe(31.5);
+    expect(body.parsed.purity).toBe("22K");
+    expect(body.parsed.job).toBe("Temple necklace");
+    expect(new Date(body.parsed.due as string).toISOString()).toBe("2026-12-12T09:00:00.000Z");
+    expect(body.karigarId).toBe("ravi");
+  });
+
+  it("falls back to the regex parser when the model cannot be reached", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("network down");
+      })
+    );
+
+    const res = await scribeRoute(scribeRequest("Ravi Kumar: 25.4 grams 22K necklace set"));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      parsed: { weight?: number; purity?: string };
+      source: string;
+      aiError?: string;
+      karigarId: string | null;
+    };
+
+    expect(body.source).toBe("regex");
+    expect(body.parsed.weight).toBe(25.4);
+    expect(body.parsed.purity).toBe("22K");
+    expect(body.aiError).toBeTruthy();
+    expect(body.karigarId).toBe("ravi");
+  });
+
+  it("ignores a reply that does not match the schema", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => modelReply({ weightGrams: "heavy" })));
+
+    const res = await scribeRoute(scribeRequest("Ravi Kumar 12.5 grams 18K ring"));
+    const body = (await res.json()) as { parsed: { weight?: number }; source: string };
+
+    expect(body.source).toBe("regex");
+    expect(body.parsed.weight).toBe(12.5);
   });
 });

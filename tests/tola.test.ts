@@ -1,9 +1,16 @@
 // Unit tests for the pure domain logic in src/lib/tola.ts.
 // No database: @/lib/db is aliased to tests/helpers/db-stub.ts in
 // vitest.config.ts. Route-level behaviour is covered by scripts/check-routes.sh.
-import { describe, it, expect } from "vitest";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PrismaClient } from "@prisma/client";
 import {
   computeWastage,
+  purityFactor,
+  computeFineWeight,
   makingCharges,
   hashChain,
   fmtPct,
@@ -12,6 +19,8 @@ import {
   scribeParse,
   matchKarigar,
   MAKING_CHARGE_PER_GRAM,
+  reseed,
+  seedScale,
 } from "@/lib/tola";
 
 // ---- helpers ---------------------------------------------------------------
@@ -34,20 +43,55 @@ const KARIGARS = [
 describe("computeWastage", () => {
   it("works out the share that is neither piece nor scrap", () => {
     // Seed slip #211: 12.2 issued, 11.62 piece + 0.14 scrap -> 0.44 lost.
-    expect(computeWastage(12.2, 11.62, 0.14)).toBeCloseTo(3.61, 2);
+    expect(computeWastage(12.2, 11.62, 0.14, "22K").pct).toBeCloseTo(3.61, 2);
   });
 
   it("is zero when everything comes back", () => {
-    expect(computeWastage(10, 9.5, 0.5)).toBe(0);
+    expect(computeWastage(10, 9.5, 0.5, "22K").pct).toBe(0);
   });
 
   it("is 100 when nothing comes back", () => {
-    expect(computeWastage(10, 0, 0)).toBe(100);
+    expect(computeWastage(10, 0, 0, "22K").pct).toBe(100);
   });
 
   it("rounds to two decimals", () => {
     // 0.444...% -> 3.57 style rounding used by the seeded slip #215.
-    expect(computeWastage(14.0, 13.35, 0.15)).toBe(3.57);
+    expect(computeWastage(14.0, 13.35, 0.15, "18K").pct).toBe(3.57);
+  });
+
+  it("takes refiner-recovered scrap off the loss", () => {
+    // P5-03: 100 issued - 95 piece - 2 scrap - 1 refiner recovered = 2 g lost.
+    expect(computeWastage(100, 95, 2, "22K", 1)).toEqual({
+      lostGrams: 2,
+      lostFineGrams: 1.83,
+      pct: 2,
+    });
+  });
+
+  it("reports the loss in raw and fine grams", () => {
+    // P5-02: 3 g lost at 22K is 3 * 0.916 = 2.75 g of fine (24K) gold.
+    expect(computeWastage(100, 95, 2, "22K")).toEqual({
+      lostGrams: 3,
+      lostFineGrams: 2.75,
+      pct: 3,
+    });
+  });
+});
+
+// ---- fine weight -------------------------------------------------------------
+
+describe("purityFactor / computeFineWeight", () => {
+  it("knows the 22K factor", () => {
+    expect(purityFactor("22K")).toBe(0.916);
+  });
+
+  it("converts 25.4 g of 22K into fine grams", () => {
+    expect(computeFineWeight(25.4, "22K")).toBe(23.27); // 25.4 * 0.916 = 23.2664 -> 23.27
+  });
+
+  it("treats 24K as fine and unknown purities as clean gold", () => {
+    expect(computeFineWeight(10, "24K")).toBe(10);
+    expect(purityFactor("22k")).toBe(1); // case-sensitive by design
   });
 });
 
@@ -56,12 +100,20 @@ describe("computeWastage", () => {
 describe("makingCharges", () => {
   it("charges the demo rate per gram, rounded to the nearest 10", () => {
     expect(MAKING_CHARGE_PER_GRAM).toBe(380);
-    expect(makingCharges(12.2)).toBe(4640); // 4636 -> 4640
-    expect(makingCharges(8.6)).toBe(3270); // 3268 -> 3270, matches the seed ledger
+    expect(makingCharges(12.2, 380)).toBe(4640); // 4636 -> 4640
+    expect(makingCharges(8.6, 380)).toBe(3270); // 3268 -> 3270, matches the seed ledger
+    // Seeds issued before P5-01 keep the default rate.
+    expect(makingCharges(12.2)).toBe(4640);
   });
 
   it("handles zero", () => {
-    expect(makingCharges(0)).toBe(0);
+    expect(makingCharges(0, 380)).toBe(0);
+  });
+
+  it("uses the labour rate agreed on the slip", () => {
+    // P5-01: a slip with 10 g at Rs 500/g pays Rs 5,000 in labour.
+    const slip = { weightGrams: 10, labourRatePerGram: 500 };
+    expect(makingCharges(slip.weightGrams, slip.labourRatePerGram)).toBe(5000);
   });
 });
 
@@ -301,4 +353,96 @@ describe("matchKarigar", () => {
     const ks = [{ id: "x", name: "Anand (Gold)" }];
     expect(matchKarigar("for Anand (Gold) 5 grams", ks)?.id).toBe("x");
   });
+});
+
+// ---- P7-02: the demo dates ---------------------------------------------------
+// These need a real database, so they get their own throwaway SQLite file; the
+// pure tests above stay database-free.
+
+describe("Seed dates stay fresh", () => {
+  let dir = "";
+  let client: PrismaClient;
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "tola-seed-"));
+    const url = `file:${path.join(dir, "seed.db").split(path.sep).join("/")}`;
+    execFileSync(
+      process.execPath,
+      ["node_modules/prisma/build/index.js", "db", "push", "--skip-generate", "--accept-data-loss"],
+      { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: url }, stdio: "pipe" }
+    );
+    client = new PrismaClient({ datasources: { db: { url } } });
+    await reseed(client);
+  }, 120_000);
+
+  afterAll(async () => {
+    await client?.$disconnect();
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("keeps the open jobs ahead of today, whatever today is", async () => {
+    const working = await client.slip.findUnique({ where: { number: 213 } });
+    const wedding = await client.slip.findUnique({ where: { number: 214 } });
+    expect(working!.dueDate.getTime()).toBeGreaterThan(Date.now());
+    expect(wedding!.dueDate.getTime()).toBeGreaterThan(Date.now());
+    expect(wedding!.isWedding).toBe(true);
+  });
+
+  it("puts the wedding order inside the Watcher's wedding window", async () => {
+    const slips = await client.slip.findMany({ include: { karigar: true } });
+    const alerts = watcherAlerts(
+      slips.map((s) => ({
+        number: s.number,
+        job: s.job,
+        isWedding: s.isWedding,
+        dueDate: s.dueDate,
+        status: s.status,
+        karigarName: s.karigar.name,
+      }))
+    );
+    const weddingAlert = alerts.find((a) => a.slipNumber === 214);
+    expect(weddingAlert?.level).toBe("wedding-soon");
+    expect(weddingAlert!.daysLeft).toBeGreaterThanOrEqual(0);
+    expect(weddingAlert!.daysLeft).toBeLessThanOrEqual(3);
+  });
+
+  it("leaves the returned slip already past its due date", async () => {
+    const returned = await client.slip.findUnique({ where: { number: 215 } });
+    expect(returned!.status).toBe("RETURNED");
+    expect(returned!.dueDate.getTime()).toBeLessThan(Date.now());
+  });
+
+  it("never seeds a date on a fixed calendar day", async () => {
+    const slips = await client.slip.findMany();
+    expect(slips).toHaveLength(5);
+    const now = Date.now();
+    const sixtyDays = 60 * 86400000;
+    for (const s of slips) {
+      expect(Math.abs(s.createdAt.getTime() - now)).toBeLessThan(sixtyDays);
+      expect(Math.abs(s.dueDate.getTime() - now)).toBeLessThan(sixtyDays);
+    }
+  });
+
+  it("scale seed adds 8 karigars and 40 slips, and leaves the demo story alone", async () => {
+    const first = await seedScale(client);
+    expect(first.skipped).toBe(false);
+    expect(first.karigars).toBe(8);
+    expect(first.slips).toBe(40);
+
+    expect(await client.karigar.count()).toBe(11);
+    expect(await client.slip.count()).toBe(45);
+    const demo = await client.slip.findUnique({ where: { number: 214 } });
+    expect(demo!.job).toBe("Necklace set");
+
+    const statuses = await client.slip.groupBy({ by: ["status"], _count: { _all: true } });
+    const byStatus = Object.fromEntries(statuses.map((r) => [r.status, r._count._all]));
+    expect(byStatus.SETTLED).toBeGreaterThan(10);
+    expect(byStatus.RETURNED).toBeGreaterThan(10);
+    expect((byStatus.ISSUED ?? 0) + (byStatus.WORKING ?? 0)).toBeGreaterThan(10);
+
+    // Idempotent: a second press must not double the workshop.
+    const second = await seedScale(client);
+    expect(second.skipped).toBe(true);
+    expect(await client.slip.count()).toBe(45);
+  }, 60_000);
 });

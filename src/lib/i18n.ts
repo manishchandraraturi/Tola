@@ -60,6 +60,7 @@ const en = {
   "dash.watcher": "Watcher · what needs you today",
   "dash.balances": "Live gold balance with each karigar",
   "dash.latestLedger": "Latest entries in the shared ledger",
+  "dash.karigarCount": "{count} karigars",
 
   "issue.title": "Weigh, snap the scale, fill the slip",
   "issue.subtitle":
@@ -81,6 +82,55 @@ const en = {
 
   "lang.switch": "Language",
   "tap.needsConnection": "This tap needs a connection.",
+
+  // P9-09 — OTP signatures, the passport, the agent trace and the offline gate.
+  "action.approve": "Approve",
+  "action.confirm": "Confirm",
+  "action.pay": "Pay",
+  "action.logout": "Logout",
+
+  "otp.sent": "OTP sent",
+  "otp.sentHint": "Enter the 6-digit code from the DEMO SMS inbox to sign this step.",
+  "otp.demoCode": "Demo OTP:",
+  "otp.enter": "6-digit OTP",
+  "otp.rejected": "Signature not accepted",
+  "otp.sendFailed": "Could not send the OTP",
+  "otp.challengeFailed": "The OTP challenge did not come back. Try again.",
+  "otp.confirmReceipt": "Confirm receipt",
+  "otp.received": "I received it",
+
+  "offline.signature_disabled": "Internet required for signatures.",
+
+  "payment.saveRef": "I paid — save ref",
+
+  "passport.share": "Share My Passport",
+  "passport.turnOff": "Turn Off Passport",
+  "passport.public": "Public passport:",
+  "passport.privacy": "counts, timing and wastage only — no phone, no money",
+  "passport.downloadRecord": "Download My Record (CSV)",
+  "passport.off": "Passport turned off",
+  "passport.offHint": "Your public link no longer opens.",
+  "passport.copied": "Passport link copied!",
+  "passport.copiedHint": "Share it with a new jeweller or a lender.",
+  "passport.on": "Passport is on",
+  "passport.onHint": "Copy the link from the banner above.",
+  "passport.failed": "Could not change your Passport",
+
+  "trace.title": "Agent Trace · every model call, on the record",
+  "trace.subtitle":
+    "Each row is one attempt. “Rule” means the model was unavailable or its answer was refused, so the deterministic wording shipped instead.",
+  "trace.empty":
+    "No agent has run yet. Draft a slip with the Scribe, or open the Fair-Wastage panel, and the trace fills up.",
+  "trace.runs": "{count} runs",
+  "trace.runOne": "1 run",
+  "trace.agent": "Agent",
+  "trace.provider": "Provider",
+  "trace.latency": "Latency",
+  "trace.fallback": "Fallback",
+  "trace.saw": "What it saw",
+  "trace.when": "When",
+  "trace.modelUsed": "no — model used",
+  "trace.ruleUsed": "yes — rule used",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -134,6 +184,7 @@ const hi: Record<TranslationKey, string> = {
   "dash.watcher": "वॉचर · आज क्या ध्यान दें",
   "dash.balances": "हर कारीगर के पास मौजूद सोना",
   "dash.latestLedger": "साझा बहीखाते की ताज़ा प्रविष्टियाँ",
+  "dash.karigarCount": "{count} कारीगर",
 
   "issue.title": "तौलें, स्केल की फ़ोटो लें, पर्ची भरें",
   "issue.subtitle":
@@ -155,6 +206,54 @@ const hi: Record<TranslationKey, string> = {
 
   "lang.switch": "भाषा",
   "tap.needsConnection": "इस टैप के लिए कनेक्शन ज़रूरी है।",
+
+  "action.approve": "स्वीकृत करें",
+  "action.confirm": "पुष्टि करें",
+  "action.pay": "भुगतान करें",
+  "action.logout": "लॉग आउट",
+
+  "otp.sent": "ओटीपी भेजा गया",
+  "otp.sentHint": "इस चरण पर हस्ताक्षर करने के लिए DEMO SMS इनबॉक्स से 6 अंकों का कोड डालें।",
+  "otp.demoCode": "डेमो ओटीपी:",
+  "otp.enter": "6 अंकों का ओटीपी",
+  "otp.rejected": "हस्ताक्षर स्वीकार नहीं हुआ",
+  "otp.sendFailed": "ओटीपी नहीं भेजा जा सका",
+  "otp.challengeFailed": "ओटीपी चुनौती वापस नहीं आई। फिर कोशिश करें।",
+  "otp.confirmReceipt": "प्राप्ति की पुष्टि करें",
+  "otp.received": "मुझे मिल गया",
+
+  "offline.signature_disabled": "हस्ताक्षर के लिए इंटरनेट ज़रूरी है।",
+
+  "payment.saveRef": "मैंने भुगतान किया — रेफरेंस सहेजें",
+
+  "passport.share": "मेरा पासपोर्ट साझा करें",
+  "passport.turnOff": "पासपोर्ट बंद करें",
+  "passport.public": "सार्वजनिक पासपोर्ट:",
+  "passport.privacy": "केवल काम की संख्या, समय और क्षय — फ़ोन नहीं, पैसा नहीं",
+  "passport.downloadRecord": "मेरा रिकॉर्ड डाउनलोड करें (CSV)",
+  "passport.off": "पासपोर्ट बंद हो गया",
+  "passport.offHint": "आपका सार्वजनिक लिंक अब नहीं खुलेगा।",
+  "passport.copied": "पासपोर्ट लिंक कॉपी हो गया!",
+  "passport.copiedHint": "इसे नए जौहरी या किसी ऋणदाता के साथ साझा करें।",
+  "passport.on": "पासपोर्ट चालू है",
+  "passport.onHint": "ऊपर बैनर से लिंक कॉपी करें।",
+  "passport.failed": "आपका पासपोर्ट बदला नहीं जा सका",
+
+  "trace.title": "एजेंट ट्रेस · हर मॉडल कॉल, रिकॉर्ड पर",
+  "trace.subtitle":
+    "हर पंक्ति एक प्रयास है। “नियम” का मतलब मॉडल उपलब्ध नहीं था या उसका उत्तर अस्वीकार हुआ, इसलिए तय की गई भाषा भेजी गई।",
+  "trace.empty":
+    "अभी कोई एजेंट नहीं चला। स्क्राइब से पर्ची बनाएँ या फ़ेयर-वेस्टेज पैनल खोलें, ट्रेस भर जाएगा।",
+  "trace.runs": "{count} रन",
+  "trace.runOne": "1 रन",
+  "trace.agent": "एजेंट",
+  "trace.provider": "प्रोवाइडर",
+  "trace.latency": "लेटेंसी",
+  "trace.fallback": "फ़ॉलबैक",
+  "trace.saw": "इसने क्या देखा",
+  "trace.when": "कब",
+  "trace.modelUsed": "नहीं — मॉडल इस्तेमाल हुआ",
+  "trace.ruleUsed": "हाँ — नियम इस्तेमाल हुआ",
 };
 
 const kn: Record<TranslationKey, string> = {
@@ -206,6 +305,7 @@ const kn: Record<TranslationKey, string> = {
   "dash.watcher": "ವಾಚರ್ · ಇಂದು ಏನು ಗಮನಿಸಬೇಕು",
   "dash.balances": "ಪ್ರತಿ ಕಾರಿಗರ್ ಬಳಿ ಇರುವ ಚಿನ್ನ",
   "dash.latestLedger": "ಹಂಚಿದ ಲೆಡ್ಜರ್‌ನ ಇತ್ತೀಚಿನ ನಮೂದುಗಳು",
+  "dash.karigarCount": "{count} ಕಾರಿಗರ್‌ಗಳು",
 
   "issue.title": "ತೂಕ ಮಾಡಿ, ಸ್ಕೇಲ್ ಫೋಟೋ ತೆಗೆಯಿರಿ, ಚೀಟಿ ಭರ್ತಿ ಮಾಡಿ",
   "issue.subtitle":
@@ -227,6 +327,54 @@ const kn: Record<TranslationKey, string> = {
 
   "lang.switch": "ಭಾಷೆ",
   "tap.needsConnection": "ಈ ಟ್ಯಾಪ್‌ಗೆ ಸಂಪರ್ಕ ಬೇಕು.",
+
+  "action.approve": "ಅನುಮೋದಿಸಿ",
+  "action.confirm": "ದೃಢೀಕರಿಸಿ",
+  "action.pay": "ಪಾವತಿಸಿ",
+  "action.logout": "ಲಾಗ್ ಔಟ್",
+
+  "otp.sent": "OTP ಕಳುಹಿಸಲಾಗಿದೆ",
+  "otp.sentHint": "ಈ ಹಂತಕ್ಕೆ ಸಹಿ ಹಾಕಲು DEMO SMS ಇನ್‌ಬಾಕ್ಸ್‌ನಿಂದ 6 ಅಂಕಿಯ ಕೋಡ್ ನಮೂದಿಸಿ.",
+  "otp.demoCode": "ಡೆಮೊ OTP:",
+  "otp.enter": "6 ಅಂಕಿಯ OTP",
+  "otp.rejected": "ಸಹಿ ಸ್ವೀಕರಿಸಲಿಲ್ಲ",
+  "otp.sendFailed": "OTP ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ",
+  "otp.challengeFailed": "OTP ಸವಾಲು ಹಿಂತಿರುಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "otp.confirmReceipt": "ಸ್ವೀಕೃತಿ ದೃಢೀಕರಿಸಿ",
+  "otp.received": "ನನಗೆ ಸಿಕ್ಕಿತು",
+
+  "offline.signature_disabled": "ಸಹಿಗಳಿಗೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು.",
+
+  "payment.saveRef": "ನಾನು ಪಾವತಿಸಿದೆ — ರೆಫರೆನ್ಸ್ ಉಳಿಸಿ",
+
+  "passport.share": "ನನ್ನ ಪಾಸ್‌ಪೋರ್ಟ್ ಹಂಚಿಕೊಳ್ಳಿ",
+  "passport.turnOff": "ಪಾಸ್‌ಪೋರ್ಟ್ ಆಫ್ ಮಾಡಿ",
+  "passport.public": "ಸಾರ್ವಜನಿಕ ಪಾಸ್‌ಪೋರ್ಟ್:",
+  "passport.privacy": "ಎಣಿಕೆ, ಸಮಯ ಮತ್ತು ವೇಸ್ಟೇಜ್ ಮಾತ್ರ — ಫೋನ್ ಇಲ್ಲ, ಹಣ ಇಲ್ಲ",
+  "passport.downloadRecord": "ನನ್ನ ದಾಖಲೆ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ (CSV)",
+  "passport.off": "ಪಾಸ್‌ಪೋರ್ಟ್ ಆಫ್ ಆಗಿದೆ",
+  "passport.offHint": "ನಿಮ್ಮ ಸಾರ್ವಜನಿಕ ಲಿಂಕ್ ಇನ್ನು ತೆರೆಯುವುದಿಲ್ಲ.",
+  "passport.copied": "ಪಾಸ್‌ಪೋರ್ಟ್ ಲಿಂಕ್ ನಕಲಾಗಿದೆ!",
+  "passport.copiedHint": "ಹೊಸ ಆಭರಣ ವ್ಯಾಪಾರಿ ಅಥವಾ ಸಾಲದಾತರೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳಿ.",
+  "passport.on": "ಪಾಸ್‌ಪೋರ್ಟ್ ಆನ್ ಆಗಿದೆ",
+  "passport.onHint": "ಮೇಲಿನ ಬ್ಯಾನರ್‌ನಿಂದ ಲಿಂಕ್ ನಕಲಿಸಿ.",
+  "passport.failed": "ನಿಮ್ಮ ಪಾಸ್‌ಪೋರ್ಟ್ ಬದಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ",
+
+  "trace.title": "ಏಜೆಂಟ್ ಟ್ರೇಸ್ · ಪ್ರತಿ ಮಾದರಿ ಕರೆ, ದಾಖಲೆಯಲ್ಲಿ",
+  "trace.subtitle":
+    "ಪ್ರತಿ ಸಾಲು ಒಂದು ಪ್ರಯತ್ನ. “ನಿಯಮ” ಎಂದರೆ ಮಾದರಿ ಲಭ್ಯವಿರಲಿಲ್ಲ ಅಥವಾ ಅದರ ಉತ್ತರ ತಿರಸ್ಕೃತವಾಯಿತು, ಹಾಗಾಗಿ ನಿಗದಿತ ಪದಗಳೇ ಹೋದವು.",
+  "trace.empty":
+    "ಇನ್ನೂ ಯಾವುದೇ ಏಜೆಂಟ್ ಓಡಿಲ್ಲ. ಸ್ಕ್ರೈಬ್‌ನಿಂದ ಚೀಟಿ ಸಿದ್ಧಪಡಿಸಿ ಅಥವಾ ಫೇರ್-ವೇಸ್ಟೇಜ್ ಪ್ಯಾನೆಲ್ ತೆರೆಯಿರಿ, ಟ್ರೇಸ್ ತುಂಬುತ್ತದೆ.",
+  "trace.runs": "{count} ರನ್",
+  "trace.runOne": "1 ರನ್",
+  "trace.agent": "ಏಜೆಂಟ್",
+  "trace.provider": "ಪೂರೈಕೆದಾರ",
+  "trace.latency": "ಲೇಟೆನ್ಸಿ",
+  "trace.fallback": "ಫಾಲ್‌ಬ್ಯಾಕ್",
+  "trace.saw": "ಅದು ನೋಡಿದ್ದು",
+  "trace.when": "ಯಾವಾಗ",
+  "trace.modelUsed": "ಇಲ್ಲ — ಮಾದರಿ ಬಳಸಲಾಗಿದೆ",
+  "trace.ruleUsed": "ಹೌದು — ನಿಯಮ ಬಳಸಲಾಗಿದೆ",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = { en, hi, kn };

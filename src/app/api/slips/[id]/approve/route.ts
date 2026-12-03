@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { appendLedger, makingCharges, paymentDueAt, buildUpiLink } from "@/lib/tola";
+import { requireSession } from "@/lib/auth";
+import {
+  appendLedger,
+  paymentDueAt,
+  makingCharges,
+  buildUpiLink,
+} from "@/lib/tola";
+import { consumeOtpChallenge } from "@/lib/otp";
 
 export const dynamic = "force-dynamic";
 
@@ -11,11 +18,23 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const body = await req.json();
-  const side = String(body.side ?? "");
+
+  // The tapping side is taken from the signed session, never from the body: a
+  // caller cannot approve on the other party's behalf.
+  const actor = await requireSession(req);
+  if (actor instanceof NextResponse) return actor;
+  const side = actor.role;
 
   const slip = await db.slip.findUnique({ where: { id }, include: { karigar: true } });
   if (!slip) return NextResponse.json({ error: "Slip not found." }, { status: 404 });
+  if (actor.role === "karigar" && slip.karigarId !== actor.karigarId)
+    return NextResponse.json(
+      { error: "This slip belongs to another karigar." },
+      { status: 403 }
+    );
+  // P5-04b: a jeweller may only touch slips their own shop issued.
+  if (actor.role === "jeweller" && slip.jewellerId && slip.jewellerId !== actor.jewellerId)
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (slip.status !== "RETURNED")
     return NextResponse.json({ error: `Slip is ${slip.status}; approvals happen after return.` }, { status: 400 });
   if (slip.disputed)
@@ -23,8 +42,6 @@ export async function POST(
       { error: "This slip has an open dispute — approvals stay blocked until both sides resolve it." },
       { status: 409 }
     );
-  if (side !== "jeweller" && side !== "karigar")
-    return NextResponse.json({ error: "side must be 'jeweller' or 'karigar'." }, { status: 400 });
   if (side === "karigar" && slip.wastageProposalStatus === "PENDING")
     return NextResponse.json(
       {
@@ -33,6 +50,31 @@ export async function POST(
       },
       { status: 409 }
     );
+
+  // Read OTP challenge request body
+  const body = await req.json().catch(() => ({}));
+  const { challengeId, code } = body;
+  if (!challengeId || !code) {
+    return NextResponse.json({ error: "OTP required" }, { status: 400 });
+  }
+
+  // Verify OTP before any DB mutation
+  let proof: string;
+  try {
+    const result = await consumeOtpChallenge({
+      challengeId,
+      code,
+      actor: side === "jeweller" ? "jeweller" : `karigar:${actor.karigarId}`,
+      purpose: "approve",
+      targetId: id,
+    });
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+    proof = result.proof;
+  } catch (err) {
+    return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+  }
 
   const now = new Date();
   const data =
@@ -56,14 +98,14 @@ export async function POST(
       kind: "APPROVE",
       text: `${side === "jeweller" ? "Jeweller" : slip.karigar.name} approved slip #${slip.number}.`,
       actor: side === "jeweller" ? "jeweller" : `karigar:${slip.karigarId}`,
-      slipId: slip.id,
+      proof,
     },
     db
   );
 
   let upiLink: string | null = null;
   if (bothNow) {
-    const amount = updated.makingCharges ?? makingCharges(updated.weightGrams);
+    const amount = updated.makingCharges ?? makingCharges(updated.weightGrams, updated.labourRatePerGram);
     const payeeVpa = slip.karigar.upiId ?? `${slip.karigar.phone.replace(/\D/g, "")}@upi`;
     upiLink = buildUpiLink({
       payeeVpa,
