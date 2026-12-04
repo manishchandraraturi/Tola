@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { scribeParse, matchKarigar } from "@/lib/tola";
 import { requireSession } from "@/lib/auth";
-import { callLlm } from "@/lib/llm";
+import { callLlm, callLyzrJson } from "@/lib/llm";
+import { cacheKey } from "@/lib/ai-cache";
 import { logAgentRun } from "@/lib/agent-log";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,15 @@ const ScribeDraftSchema = z.object({
   purity: z.string(),
   job: z.string(),
   dueDate: z.string(),
+});
+
+// P10-08b: the Scribe's own Lyzr agent may leave a field out; anything it does
+// answer is merged into the regex parse, and the regex value stands otherwise.
+const LyzrScribeSchema = z.object({
+  weightGrams: z.number().nullable(),
+  purity: z.string().nullable(),
+  job: z.string().nullable(),
+  dueDate: z.string().nullable(),
 });
 
 function scribePrompt(text: string) {
@@ -40,29 +50,65 @@ export async function POST(req: NextRequest) {
 
   const regexParsed = scribeParse(text);
   let parsed = regexParsed;
-  let source: "llm" | "regex" = "regex";
+  let source: "lyzr" | "llm" | "regex" = "regex";
+  let latencyMs = 0;
+  let aiError: string | undefined;
 
-  const llm = await callLlm(scribePrompt(text), ScribeDraftSchema);
-  if (!llm.fallback && llm.data) {
-    const dueMs = Date.parse(llm.data.dueDate);
-    parsed = {
-      ...regexParsed,
-      weight: llm.data.weightGrams,
-      purity: normalisePurity(llm.data.purity) ?? regexParsed.purity,
-      job: llm.data.job.trim() || regexParsed.job,
-      // An unparseable date is worse than the regex's silence: keep what we had.
-      ...(Number.isFinite(dueMs) ? { due: new Date(dueMs).toISOString() } : {}),
-    };
-    source = "llm";
+  const prompt = scribePrompt(text);
+  // P10-08b: the Scribe's dedicated agent, when it is configured. Its answer is
+  // a partial draft, so it only fills the fields it actually returns.
+  if (process.env.LYZR_API_KEY && process.env.LYZR_AGENT_ID_SCRIBE) {
+    const lyzr = await callLyzrJson(
+      prompt,
+      LyzrScribeSchema,
+      5000,
+      cacheKey(actor.jewellerId ?? "", prompt),
+      "LYZR_AGENT_ID_SCRIBE"
+    );
+    latencyMs += lyzr.latencyMs;
+    if (!lyzr.fallback && lyzr.data) {
+      const dueMs = lyzr.data.dueDate ? Date.parse(lyzr.data.dueDate) : NaN;
+      parsed = {
+        ...parsed,
+        ...(lyzr.data.weightGrams !== null ? { weight: lyzr.data.weightGrams } : {}),
+        ...(lyzr.data.purity !== null
+          ? { purity: normalisePurity(lyzr.data.purity) ?? parsed.purity }
+          : {}),
+        ...(lyzr.data.job?.trim() ? { job: lyzr.data.job.trim() } : {}),
+        // An unparseable date is worse than the regex's silence: keep what we had.
+        ...(Number.isFinite(dueMs) ? { due: new Date(dueMs).toISOString() } : {}),
+      };
+      source = "lyzr";
+    } else {
+      aiError = lyzr.error;
+    }
+  }
+
+  if (source === "regex") {
+    const llm = await callLlm(prompt, ScribeDraftSchema, 5000, cacheKey(actor.jewellerId ?? "", prompt));
+    latencyMs += llm.latencyMs;
+    if (!llm.fallback && llm.data) {
+      const dueMs = Date.parse(llm.data.dueDate);
+      parsed = {
+        ...parsed,
+        weight: llm.data.weightGrams,
+        purity: normalisePurity(llm.data.purity) ?? parsed.purity,
+        job: llm.data.job.trim() || parsed.job,
+        ...(Number.isFinite(dueMs) ? { due: new Date(dueMs).toISOString() } : {}),
+      };
+      source = "llm";
+    } else {
+      aiError = llm.error;
+    }
   }
 
   await logAgentRun(
     "Scribe",
     text,
     `${source}${parsed.weight ? ` · ${parsed.weight} g` : ""}`,
-    llm.fallback ? "rule" : "openai",
-    llm.latencyMs,
-    llm.fallback,
+    source === "lyzr" ? "lyzr" : source === "llm" ? "openai" : "rule",
+    latencyMs,
+    source === "regex",
     actor.jewellerId
   );
 
@@ -97,7 +143,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     parsed,
     source,
-    aiError: llm.fallback ? (llm.error ?? "Model unavailable") : undefined,
+    aiError: source === "regex" ? (aiError ?? "Model unavailable") : undefined,
     karigarId: matched?.id ?? null,
     karigarName: matched?.name ?? null,
     heard,

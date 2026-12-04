@@ -148,7 +148,17 @@ export interface LyzrResult {
   cached?: boolean;
 }
 
+/** P10-08b: the same result shape for an agent that answers with its own JSON. */
+export interface LyzrJsonResult<T> {
+  data: T | null;
+  fallback: boolean;
+  error?: string;
+  latencyMs: number;
+  cached?: boolean;
+}
+
 const LYZR_ENDPOINT = "https://agent-prod.studio.lyzr.ai/v3/inference/chat/";
+const DEFAULT_LYZR_AGENT_ENV = "LYZR_AGENT_ID";
 
 /** Lyzr hands back the agent's answer as a string; it may arrive fenced. */
 function unwrapLyzrJson(raw: unknown): unknown {
@@ -161,17 +171,25 @@ function unwrapLyzrJson(raw: unknown): unknown {
   }
 }
 
-function readExplanation(value: unknown): string | null {
-  if (!value || typeof value !== "object") return null;
-  const explanation = (value as { explanation?: unknown }).explanation;
-  return typeof explanation === "string" && explanation.trim() ? explanation.trim() : null;
-}
+// Trimmed here, the way the Fair-Wastage seam always has: the agent's prose
+// arrives padded, and every caller compares it to a sentence we generated.
+const ExplanationSchema = z.object({
+  explanation: z.string().transform((text) => text.trim()),
+});
 
-export async function callLyzrAgent(
+/**
+ * P10-08b: the shared Lyzr seam. Each agent keeps its own id in its own env
+ * var (`LYZR_AGENT_ID`, `LYZR_AGENT_ID_SCRIBE`, `LYZR_AGENT_ID_WATCHER`,
+ * `LYZR_AGENT_ID_SETTLER`), so a missing id only disables that one agent, and
+ * every answer is checked against the caller's schema before it is used.
+ */
+export async function callLyzrJson<T>(
   prompt: string,
+  schema: z.ZodType<T>,
   timeoutMs = 8000,
-  cacheKey?: string
-): Promise<LyzrResult> {
+  cacheKey?: string,
+  agentIdEnvVar = DEFAULT_LYZR_AGENT_ENV
+): Promise<LyzrJsonResult<T>> {
   const cap = await checkDailyCap();
   if (!cap.allowed) {
     return { data: null, fallback: true, error: CAP_MESSAGE, latencyMs: 0 };
@@ -179,14 +197,33 @@ export async function callLyzrAgent(
 
   const key = cacheKey ? `lyzr:${cacheKey}` : undefined;
   if (key) {
-    const hit = getCached<LyzrResult>(key);
-    if (hit) return { ...hit, latencyMs: 0, cached: true };
+    const hit = getCached<LyzrJsonResult<T>>(key);
+    // Re-validate before serving: every agent shares the `lyzr:` namespace, so
+    // one agent's payload must never be handed to another as its own shape.
+    if (hit) {
+      const fresh = schema.safeParse(hit.data);
+      if (fresh.success) return { ...hit, data: fresh.data, latencyMs: 0, cached: true };
+    }
   }
 
   const apiKey = process.env.LYZR_API_KEY;
-  const agentId = process.env.LYZR_AGENT_ID;
-  if (!apiKey || !agentId) {
+  const agentId = process.env[agentIdEnvVar];
+  if (!apiKey) {
     return { data: null, fallback: true, error: "No Lyzr keys", latencyMs: 0 };
+  }
+  if (!agentId) {
+    // The pre-P10-08b seam keeps its original wording (a test pins it); each
+    // newer agent names its own env var, so a half-configured deploy says
+    // which id is missing.
+    return {
+      data: null,
+      fallback: true,
+      error:
+        agentIdEnvVar === DEFAULT_LYZR_AGENT_ENV
+          ? "No Lyzr keys"
+          : `No agent id for ${agentIdEnvVar}`,
+      latencyMs: 0,
+    };
   }
 
   const startedAt = Date.now();
@@ -222,10 +259,16 @@ export async function callLyzrAgent(
       throw new Error("Lyzr replied without a response");
     }
 
-    const explanation = readExplanation(unwrapLyzrJson(payload.response));
-    if (!explanation) throw new Error("Lyzr output was not { explanation: string }");
+    const parsed = schema.safeParse(unwrapLyzrJson(payload.response));
+    if (!parsed.success) {
+      throw new Error(`Lyzr output failed validation: ${parsed.error.message}`);
+    }
 
-    const result: LyzrResult = { data: { explanation }, fallback: false, latencyMs: latencyMs() };
+    const result: LyzrJsonResult<T> = {
+      data: parsed.data,
+      fallback: false,
+      latencyMs: latencyMs(),
+    };
     // Invariant: a fallback is never cached. Only a real, usable answer is.
     if (key) setCached(key, result);
     return result;
@@ -239,4 +282,14 @@ export async function callLyzrAgent(
         : String(err);
     return { data: null, fallback: true, error: message, latencyMs: latencyMs() };
   }
+}
+
+/** The Fair-Wastage contract on top of the shared seam: `{ explanation }`. */
+export async function callLyzrAgent(
+  prompt: string,
+  timeoutMs = 8000,
+  cacheKey?: string,
+  agentIdEnvVar = DEFAULT_LYZR_AGENT_ENV
+): Promise<LyzrResult> {
+  return callLyzrJson(prompt, ExplanationSchema, timeoutMs, cacheKey, agentIdEnvVar);
 }

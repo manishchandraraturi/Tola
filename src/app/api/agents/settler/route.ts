@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { appendLedger, buildUpiLink, makingCharges } from "@/lib/tola";
 import { requireJeweller } from "@/lib/auth";
-import { callLlm } from "@/lib/llm";
+import { callLlm, callLyzrJson } from "@/lib/llm";
+import { cacheKey } from "@/lib/ai-cache";
 import { logAgentRun } from "@/lib/agent-log";
 import {
   deterministicSettlementSummary,
@@ -92,14 +93,34 @@ export async function POST(req: NextRequest) {
     slipNumber: slip.number,
     purity: slip.purity,
   });
-  let source: "llm" | "rule" = "rule";
+  let source: "lyzr" | "llm" | "rule" = "rule";
+  let latencyMs = 0;
 
-  const llm = await callLlm(settlerPrompt(summaryInput), SummarySchema, 4000);
-  if (!llm.fallback && llm.data) {
-    const drafted = llm.data.summary.trim();
-    if (drafted && !isAccusatory(drafted)) {
+  const prompt = settlerPrompt(summaryInput);
+  // P10-08a/P10-08b: the same prompt, the same shop → one paid call a day, and
+  // the Lyzr agent gets the first try. Every drafted sentence still has to pass
+  // the accusatory guardrail before it can reach the jeweller.
+  const aiKey = cacheKey(actor.jewellerId ?? "", prompt);
+
+  if (process.env.LYZR_API_KEY && process.env.LYZR_AGENT_ID_SETTLER) {
+    const lyzr = await callLyzrJson(prompt, SummarySchema, 4000, aiKey, "LYZR_AGENT_ID_SETTLER");
+    latencyMs += lyzr.latencyMs;
+    const drafted = lyzr.data?.summary.trim();
+    if (!lyzr.fallback && drafted && !isAccusatory(drafted)) {
       summary = drafted;
-      source = "llm";
+      source = "lyzr";
+    }
+  }
+
+  if (source === "rule") {
+    const llm = await callLlm(prompt, SummarySchema, 4000, aiKey);
+    latencyMs += llm.latencyMs;
+    if (!llm.fallback && llm.data) {
+      const drafted = llm.data.summary.trim();
+      if (drafted && !isAccusatory(drafted)) {
+        summary = drafted;
+        source = "llm";
+      }
     }
   }
 
@@ -107,9 +128,9 @@ export async function POST(req: NextRequest) {
     "Settler",
     `Slip #${slip.number} · ${slip.job}`,
     `${source} · Rs ${amount}`,
-    llm.fallback ? "rule" : "openai",
-    llm.latencyMs,
-    llm.fallback,
+    source === "lyzr" ? "lyzr" : source === "llm" ? "openai" : "rule",
+    latencyMs,
+    source === "rule",
     actor.jewellerId
   );
 
