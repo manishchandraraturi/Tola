@@ -703,84 +703,121 @@ function parseDue(t: string): string | undefined {
   return undefined;
 }
 
-// ---- Seed ------------------------------------------------------------------
-// Prototype seed: one jeweller, three karigars, five slips across all statuses.
-export async function seedIfEmpty() {
-  const count = await db.karigar.count();
-  if (count > 0) return false;
-  await reseed();
-  return true;
+// ---- P10-07: the demo scenario, per shop ------------------------------------
+// One definition, used twice: a full reset rebuilds both shops, a scoped reset
+// rebuilds only the caller's shop. Neither path can drift from the other.
+
+function demoDay(offsetDays: number, h = 10, min = 0) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + offsetDays);
+  d.setHours(h, min, 0, 0);
+  return d;
 }
 
-export async function reseed(client?: typeof db) {
-  const dbClient = client || db;
-  await dbClient.payment.deleteMany({});
-  await dbClient.ledgerEntry.deleteMany({});
-  await dbClient.disputeEvent.deleteMany({});
-  await dbClient.slip.deleteMany({});
-  await dbClient.karigarLink.deleteMany({});
-  await dbClient.karigar.deleteMany({});
-  await dbClient.jeweller.deleteMany({});
-  await dbClient.otpChallenge.deleteMany({});
-  await dbClient.notificationLog.deleteMany({});
-  await dbClient.alertLog.deleteMany({});
-  await dbClient.idempotencyKey.deleteMany({});
-  await ensureBenchmarks(dbClient);
-
-  // P2: demo PINs so the login cards match a seeded database. PINs are stored
-  // only as scrypt hashes, exactly like hashPin() in lib/auth.ts.
-  const pin = (plain: string) => {
-    const salt = crypto.randomBytes(16).toString("hex");
-    return {
-      pinHash: crypto.scryptSync(plain, salt, 32).toString("hex"),
-      pinSalt: salt,
-    };
+/** Demo PINs, stored only as scrypt hashes exactly like hashPin() in lib/auth.ts. */
+function demoPin(plain: string) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return {
+    pinHash: crypto.scryptSync(plain, salt, 32).toString("hex"),
+    pinSalt: salt,
   };
-  // P5-04a: two shops, each with its own PIN, so they log in separately.
-  const sriLakshmi = await dbClient.jeweller.create({
-    data: { name: "Sri Lakshmi Jewellers", city: "Bengaluru", ...pin("1234") },
-  });
-  const mumbaiGold = await dbClient.jeweller.create({
-    data: { name: "Mumbai Gold Palace", city: "Mumbai", ...pin("1234") },
-  });
+}
 
-  // P7-02: the demo is dated relative to today, so it never goes stale. Every
-  // offset below is in days from midnight this morning; the scenario is the
-  // same one as before (two paid slips, one working, one wedding, one returned).
-  const day = (offsetDays: number, h = 10, min = 0) => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() + offsetDays);
-    d.setHours(h, min, 0, 0);
-    return d;
-  };
+const DEMO_KARIGARS = {
+  ravi: {
+    name: "Ravi Kumar",
+    phone: "+91 98450 11223",
+    speciality: "Necklace sets",
+    city: "Bengaluru",
+    upiId: "ravi.kumar@upi",
+    pin: "1111",
+  },
+  suresh: {
+    name: "Suresh Patel",
+    phone: "+91 99001 44557",
+    speciality: "Bangles & anklets",
+    city: "Bengaluru",
+    upiId: "suresh.patel@upi",
+    pin: "2222",
+  },
+  meena: {
+    name: "Meena Naik",
+    phone: "+91 97402 88391",
+    speciality: "Jhumkas & rings, from home",
+    city: "Tumakuru",
+    upiId: "meena.naik@upi",
+    pin: "3333",
+  },
+} as const;
 
-  // P1-05: demo passports are on out of the box, each with its own random
-  // token. The public page only resolves a karigar through that token, so the
-  // id itself can no longer be used to enumerate records.
-  const ravi = await dbClient.karigar.create({
-    data: { name: "Ravi Kumar", phone: "+91 98450 11223", speciality: "Necklace sets", city: "Bengaluru", upiId: "ravi.kumar@upi", passportToken: crypto.randomUUID(), passportEnabled: true, ...pin("1111") },
-  });
-  const suresh = await dbClient.karigar.create({
-    data: { name: "Suresh Patel", phone: "+91 99001 44557", speciality: "Bangles & anklets", city: "Bengaluru", upiId: "suresh.patel@upi", passportToken: crypto.randomUUID(), passportEnabled: true, ...pin("2222") },
-  });
-  const meena = await dbClient.karigar.create({
-    data: { name: "Meena Naik", phone: "+91 97402 88391", speciality: "Jhumkas & rings, from home", city: "Tumakuru", upiId: "meena.naik@upi", passportToken: crypto.randomUUID(), passportEnabled: true, ...pin("3333") },
-  });
+type DemoKarigars = { ravi: string; suresh: string; meena: string };
 
-  // P10-03 (N3): the demo roster is a set of links, not one global list.
-  await dbClient.karigarLink.createMany({
-    data: [
-      { jewellerId: sriLakshmi.id, karigarId: ravi.id },
-      { jewellerId: sriLakshmi.id, karigarId: suresh.id },
-      { jewellerId: sriLakshmi.id, karigarId: meena.id },
-      { jewellerId: mumbaiGold.id, karigarId: meena.id },
-    ],
-  });
+/**
+ * The three demo karigars, matched by phone: a scoped reset reuses a person
+ * another shop still employs instead of creating a duplicate row for them.
+ */
+async function ensureDemoKarigars(dbClient: typeof db): Promise<DemoKarigars> {
+  const ids = {} as DemoKarigars;
+  for (const key of ["ravi", "suresh", "meena"] as const) {
+    const spec = DEMO_KARIGARS[key];
+    const existing = await dbClient.karigar.findFirst({
+      where: { phone: spec.phone },
+      select: { id: true },
+    });
+    if (existing) {
+      ids[key] = existing.id;
+      continue;
+    }
+    const created = await dbClient.karigar.create({
+      data: {
+        name: spec.name,
+        phone: spec.phone,
+        speciality: spec.speciality,
+        city: spec.city,
+        upiId: spec.upiId,
+        // P1-05: demo passports are on out of the box, each with its own random
+        // token, so the id alone cannot enumerate a karigar's records.
+        passportToken: crypto.randomUUID(),
+        passportEnabled: true,
+        ...demoPin(spec.pin),
+      },
+    });
+    ids[key] = created.id;
+  }
+  return ids;
+}
 
+async function linkDemoRoster(dbClient: typeof db, jewellerId: string, karigarIds: string[]) {
+  for (const karigarId of karigarIds) {
+    const link = await dbClient.karigarLink.findFirst({
+      where: { jewellerId, karigarId },
+      select: { id: true },
+    });
+    if (!link) await dbClient.karigarLink.create({ data: { jewellerId, karigarId } });
+  }
+}
+
+/** The numbers are the demo story (#211–#215); take the next free one if taken. */
+async function claimSlipNumber(dbClient: typeof db, wanted: number): Promise<number> {
+  const taken = await dbClient.slip.findFirst({ where: { number: wanted }, select: { id: true } });
+  if (!taken) return wanted;
+  const highest = await dbClient.slip.findFirst({
+    orderBy: { number: "desc" },
+    select: { number: true },
+  });
+  return Math.max(highest?.number ?? 0, wanted) + 1;
+}
+
+// Slips #211–#214, their payments and their paper trail: Sri Lakshmi's story
+// (two settled, one working, one wedding).
+async function seedSriLakshmiDemo(dbClient: typeof db, jewellerId: string, k: DemoKarigars) {
+  const day = demoDay;
+
+  const n211 = await claimSlipNumber(dbClient, 211);
   const s211 = await dbClient.slip.create({
     data: {
-      number: 211, jewellerId: sriLakshmi.id, karigarId: suresh.id, weightGrams: 12.2, purity: "22K",
+      number: n211, jewellerId, karigarId: k.suresh, weightGrams: 12.2, purity: "22K",
       job: "Bangle set (2)", dueDate: day(-8), wastageAgreedPct: 3.5,
       status: "SETTLED", pieceWeightGrams: 11.62, scrapWeightGrams: 0.14,
       wastageActualPct: computeWastage(12.2, 11.62, 0.14, "22K").pct,
@@ -793,9 +830,11 @@ export async function reseed(client?: typeof db) {
       createdAt: day(-21),
     },
   });
+
+  const n212 = await claimSlipNumber(dbClient, 212);
   const s212 = await dbClient.slip.create({
     data: {
-      number: 212, jewellerId: sriLakshmi.id, karigarId: meena.id, weightGrams: 8.6, purity: "22K",
+      number: n212, jewellerId, karigarId: k.meena, weightGrams: 8.6, purity: "22K",
       job: "Jhumkas (1 pair)", dueDate: day(-5), wastageAgreedPct: 4,
       status: "SETTLED", pieceWeightGrams: 8.14, scrapWeightGrams: 0.12,
       wastageActualPct: computeWastage(8.6, 8.14, 0.12, "22K").pct,
@@ -808,9 +847,11 @@ export async function reseed(client?: typeof db) {
       createdAt: day(-17),
     },
   });
+
+  const n213 = await claimSlipNumber(dbClient, 213);
   const s213 = await dbClient.slip.create({
     data: {
-      number: 213, jewellerId: sriLakshmi.id, karigarId: suresh.id, weightGrams: 18.75, purity: "22K",
+      number: n213, jewellerId, karigarId: k.suresh, weightGrams: 18.75, purity: "22K",
       job: "Anklets (1 pair)", dueDate: day(8), wastageAgreedPct: 3,
       status: "WORKING", makingCharges: makingCharges(18.75),
       customerName: "Deepa Menon", customerPhone: "+91 90080 55732",
@@ -818,26 +859,16 @@ export async function reseed(client?: typeof db) {
       createdAt: day(-7),
     },
   });
+
+  const n214 = await claimSlipNumber(dbClient, 214);
   const s214 = await dbClient.slip.create({
     data: {
-      number: 214, jewellerId: sriLakshmi.id, karigarId: ravi.id, weightGrams: 25.4, purity: "22K",
+      number: n214, jewellerId, karigarId: k.ravi, weightGrams: 25.4, purity: "22K",
       job: "Necklace set", isWedding: true, dueDate: day(3), wastageAgreedPct: 3,
       status: "ISSUED", makingCharges: makingCharges(25.4),
       customerName: "Priya & Arjun", customerPhone: "+91 90080 66845",
       publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
       createdAt: day(0, 9),
-    },
-  });
-  const s215 = await dbClient.slip.create({
-    data: {
-      number: 215, jewellerId: mumbaiGold.id, karigarId: meena.id, weightGrams: 14.0, purity: "18K",
-      job: "Ring set (2)", dueDate: day(-2), wastageAgreedPct: 3,
-      status: "RETURNED", pieceWeightGrams: 13.35, scrapWeightGrams: 0.15,
-      wastageActualPct: computeWastage(14.0, 13.35, 0.15, "18K").pct,
-      makingCharges: makingCharges(14.0),
-      customerName: "Lakshmi Iyer", customerPhone: "+91 90080 77903",
-      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
-      createdAt: day(-9),
     },
   });
 
@@ -855,11 +886,39 @@ export async function reseed(client?: typeof db) {
     },
   });
 
-  // Slip #215 came back before this build, so the return route never ran for it.
-  // Compute its fair-wastage verdict the same way the route does: from Meena's
-  // settled history, and store it so the Fair-wastage console shows it.
+  await appendLedger("ISSUE", `Slip #${n211} issued — 12.20 g, 22K, bangle set, to Suresh Patel. Agreed wastage 3.5%.`, s211.id, day(-21), dbClient);
+  await appendLedger("TAP", "Both taps done: Suresh confirmed the slip on his phone. Gold 12.20 g now shows in his account.", s211.id, day(-21, 10, 30), dbClient);
+  await appendLedger("ISSUE", `Slip #${n212} issued — 8.60 g, 22K, jhumkas, to Meena Naik. Agreed wastage 4%.`, s212.id, day(-17), dbClient);
+  await appendLedger("TAP", `Both taps done: Meena confirmed slip #${n212}. Gold 8.60 g now shows in her account.`, s212.id, day(-17, 12, 10), dbClient);
+  await appendLedger("RETURN", `Slip #${n212} returned — piece 8.14 g + scrap 0.12 g. Wastage worked out at 3.95%, agreed was 4%.`, s212.id, day(-5, 11, 0), dbClient);
+  await appendLedger("SETTLE", `Slip #${n212} settled — both approved. ₹3,270 making charges paid by UPI.`, s212.id, day(-5, 17, 0), dbClient);
+  await appendLedger("ISSUE", `Slip #${n213} issued — 18.75 g, 22K, anklets, to Suresh Patel. Agreed wastage 3%.`, s213.id, day(-7), dbClient);
+  await appendLedger("TAP", `Both taps done: Suresh confirmed slip #${n213}. Gold 18.75 g now shows in his account.`, s213.id, day(-7, 10, 45), dbClient);
+  await appendLedger("ISSUE", `Slip #${n214} issued — 25.40 g, 22K, necklace set, to Ravi Kumar. Wedding order, due in 3 days. Agreed wastage 3%.`, s214.id, day(0, 9), dbClient);
+}
+
+// Slip #215: Mumbai Gold's returned ring set, with the fair-wastage verdict the
+// console shows. Its "usual range" comes from Meena's settled history, exactly
+// as the return route computes it.
+async function seedMumbaiGoldDemo(dbClient: typeof db, jewellerId: string, k: DemoKarigars) {
+  const day = demoDay;
+
+  const n215 = await claimSlipNumber(dbClient, 215);
+  const s215 = await dbClient.slip.create({
+    data: {
+      number: n215, jewellerId, karigarId: k.meena, weightGrams: 14.0, purity: "18K",
+      job: "Ring set (2)", dueDate: day(-2), wastageAgreedPct: 3,
+      status: "RETURNED", pieceWeightGrams: 13.35, scrapWeightGrams: 0.15,
+      wastageActualPct: computeWastage(14.0, 13.35, 0.15, "18K").pct,
+      makingCharges: makingCharges(14.0),
+      customerName: "Lakshmi Iyer", customerPhone: "+91 90080 77903",
+      publicToken: newPublicToken(), refinerToken: crypto.randomUUID(),
+      createdAt: day(-9),
+    },
+  });
+
   const meenaHistory = await dbClient.slip.findMany({
-    where: { karigarId: meena.id, status: "SETTLED", wastageActualPct: { not: null } },
+    where: { karigarId: k.meena, status: "SETTLED", wastageActualPct: { not: null } },
     select: { wastageActualPct: true },
   });
   const meenaVals = meenaHistory.map((h) => h.wastageActualPct as number);
@@ -873,19 +932,138 @@ export async function reseed(client?: typeof db) {
   });
   await dbClient.slip.update({ where: { id: s215.id }, data: { fairFlag: verdict215.text } });
 
-  await appendLedger("ISSUE", "Slip #211 issued — 12.20 g, 22K, bangle set, to Suresh Patel. Agreed wastage 3.5%.", s211.id, day(-21), dbClient);
-  await appendLedger("TAP", "Both taps done: Suresh confirmed the slip on his phone. Gold 12.20 g now shows in his account.", s211.id, day(-21, 10, 30), dbClient);
-  await appendLedger("ISSUE", "Slip #212 issued — 8.60 g, 22K, jhumkas, to Meena Naik. Agreed wastage 4%.", s212.id, day(-17), dbClient);
-  await appendLedger("TAP", "Both taps done: Meena confirmed slip #212. Gold 8.60 g now shows in her account.", s212.id, day(-17, 12, 10), dbClient);
-  await appendLedger("RETURN", "Slip #212 returned — piece 8.14 g + scrap 0.12 g. Wastage worked out at 3.95%, agreed was 4%.", s212.id, day(-5, 11, 0), dbClient);
-  await appendLedger("SETTLE", "Slip #212 settled — both approved. ₹3,270 making charges paid by UPI.", s212.id, day(-5, 17, 0), dbClient);
-  await appendLedger("ISSUE", "Slip #213 issued — 18.75 g, 22K, anklets, to Suresh Patel. Agreed wastage 3%.", s213.id, day(-7), dbClient);
-  await appendLedger("TAP", "Both taps done: Suresh confirmed slip #213. Gold 18.75 g now shows in his account.", s213.id, day(-7, 10, 45), dbClient);
-  await appendLedger("ISSUE", "Slip #214 issued — 25.40 g, 22K, necklace set, to Ravi Kumar. Wedding order, due in 3 days. Agreed wastage 3%.", s214.id, day(0, 9), dbClient);
-  await appendLedger("ISSUE", "Slip #215 issued — 14.00 g, 18K, ring set, to Meena Naik. Agreed wastage 3%.", s215.id, day(-9), dbClient);
-  await appendLedger("TAP", "Both taps done: Meena confirmed slip #215. Gold 14.00 g now shows in her account.", s215.id, day(-9, 13, 20), dbClient);
-  await appendLedger("RETURN", "Slip #215 returned — piece 13.35 g + scrap 0.15 g. Wastage worked out at 3.57%, agreed was 3%. Fair-wastage agent: within her usual range.", s215.id, day(-1, 16, 40), dbClient);
-  await appendLedger("FLAG", `Fair-wastage on slip #215: ${verdict215.text}`, s215.id, day(-1, 16, 41), dbClient);
+  await appendLedger("ISSUE", `Slip #${n215} issued — 14.00 g, 18K, ring set, to Meena Naik. Agreed wastage 3%.`, s215.id, day(-9), dbClient);
+  await appendLedger("TAP", `Both taps done: Meena confirmed slip #${n215}. Gold 14.00 g now shows in her account.`, s215.id, day(-9, 13, 20), dbClient);
+  await appendLedger("RETURN", `Slip #${n215} returned — piece 13.35 g + scrap 0.15 g. Wastage worked out at 3.57%, agreed was 3%. Fair-wastage agent: within her usual range.`, s215.id, day(-1, 16, 40), dbClient);
+  await appendLedger("FLAG", `Fair-wastage on slip #${n215}: ${verdict215.text}`, s215.id, day(-1, 16, 41), dbClient);
+}
+
+/**
+ * Re-sequence and re-hash the whole chain from GENESIS.
+ *
+ * A scoped reset deletes rows from the middle of a global hash chain, which
+ * would leave a gap that "Verify chain" reports as tampering. Renumbering keeps
+ * the remaining history verifiable; it rewrites head hashes printed on receipts
+ * issued before the reset, because those are point-in-time signatures.
+ */
+async function relinkLedgerEntries(dbClient: typeof db) {
+  const entries = await dbClient.ledgerEntry.findMany({ orderBy: { seq: "asc" } });
+  if (!entries.length) return;
+
+  await dbClient.$transaction(async (tx) => {
+    // seq is unique, so park every row on a negative number before renumbering.
+    for (let i = 0; i < entries.length; i += 1) {
+      await tx.ledgerEntry.update({ where: { id: entries[i].id }, data: { seq: -(i + 1) } });
+    }
+    let prevHash = "GENESIS";
+    for (let i = 0; i < entries.length; i += 1) {
+      const e = entries[i];
+      const hash = hashChain(
+        i + 1,
+        prevHash,
+        e.kind,
+        e.actor,
+        e.slipId ?? null,
+        e.createdAt,
+        e.text,
+        e.hashVersion ?? 1
+      );
+      await tx.ledgerEntry.update({
+        where: { id: e.id },
+        data: { seq: i + 1, prevHash, hash },
+      });
+      prevHash = hash;
+    }
+  });
+}
+
+/**
+ * P10-07: reset one shop. Its slips, payments, disputes, alerts, ledger rows,
+ * roster links and now-unemployed karigars go; every other shop keeps its data.
+ * The demo scenario is then rebuilt for the two known demo shops.
+ */
+async function reseedShop(dbClient: typeof db, jewellerId: string) {
+  const shop = await dbClient.jeweller.findUnique({ where: { id: jewellerId } });
+  if (!shop) return;
+
+  const slips = await dbClient.slip.findMany({ where: { jewellerId }, select: { id: true } });
+  const slipIds = slips.map((s) => s.id);
+  if (slipIds.length) {
+    await dbClient.payment.deleteMany({ where: { slipId: { in: slipIds } } });
+    await dbClient.disputeEvent.deleteMany({ where: { slipId: { in: slipIds } } });
+    await dbClient.alertLog.deleteMany({ where: { slipId: { in: slipIds } } });
+    await dbClient.ledgerEntry.deleteMany({ where: { slipId: { in: slipIds } } });
+    await dbClient.slip.deleteMany({ where: { jewellerId } });
+  }
+
+  // The roster goes with the shop; a person nobody else employs goes with it,
+  // but only if no slip (another shop's, or an orphan) still points at them.
+  await dbClient.karigarLink.deleteMany({ where: { jewellerId } });
+  const unlinked = await dbClient.karigar.findMany({
+    where: { jewellerLinks: { none: {} }, slips: { none: {} } },
+    select: { id: true },
+  });
+  if (unlinked.length) {
+    await dbClient.karigar.deleteMany({ where: { id: { in: unlinked.map((k) => k.id) } } });
+  }
+
+  await ensureBenchmarks(dbClient);
+  await relinkLedgerEntries(dbClient);
+
+  const demo = await ensureDemoKarigars(dbClient);
+  if (shop.name === "Sri Lakshmi Jewellers") {
+    await linkDemoRoster(dbClient, shop.id, [demo.ravi, demo.suresh, demo.meena]);
+    await seedSriLakshmiDemo(dbClient, shop.id, demo);
+  } else if (shop.name === "Mumbai Gold Palace") {
+    await linkDemoRoster(dbClient, shop.id, [demo.meena]);
+    await seedMumbaiGoldDemo(dbClient, shop.id, demo);
+  }
+}
+
+// ---- Seed ------------------------------------------------------------------
+// Prototype seed: one jeweller, three karigars, five slips across all statuses.
+export async function seedIfEmpty() {
+  const count = await db.karigar.count();
+  if (count > 0) return false;
+  await reseed();
+  return true;
+}
+
+export async function reseed(client?: typeof db, jewellerId?: string) {
+  const dbClient = client || db;
+  // P10-07: a scoped reset rebuilds only the caller's own shop.
+  if (jewellerId) {
+    await reseedShop(dbClient, jewellerId);
+    return;
+  }
+  await dbClient.payment.deleteMany({});
+  await dbClient.ledgerEntry.deleteMany({});
+  await dbClient.disputeEvent.deleteMany({});
+  await dbClient.slip.deleteMany({});
+  await dbClient.karigarLink.deleteMany({});
+  await dbClient.karigar.deleteMany({});
+  await dbClient.jeweller.deleteMany({});
+  await dbClient.otpChallenge.deleteMany({});
+  await dbClient.notificationLog.deleteMany({});
+  await dbClient.alertLog.deleteMany({});
+  await dbClient.idempotencyKey.deleteMany({});
+  await ensureBenchmarks(dbClient);
+
+  // P5-04a: two shops, each with its own PIN, so they log in separately.
+  const sriLakshmi = await dbClient.jeweller.create({
+    data: { name: "Sri Lakshmi Jewellers", city: "Bengaluru", ...demoPin("1234") },
+  });
+  const mumbaiGold = await dbClient.jeweller.create({
+    data: { name: "Mumbai Gold Palace", city: "Mumbai", ...demoPin("1234") },
+  });
+
+  // P10-07: the scenario is defined once, per shop, so a full reset and a
+  // scoped reset produce the same rows in the same order.
+  const demo = await ensureDemoKarigars(dbClient);
+  await linkDemoRoster(dbClient, sriLakshmi.id, [demo.ravi, demo.suresh, demo.meena]);
+  await linkDemoRoster(dbClient, mumbaiGold.id, [demo.meena]);
+  await seedSriLakshmiDemo(dbClient, sriLakshmi.id, demo);
+  await seedMumbaiGoldDemo(dbClient, mumbaiGold.id, demo);
 }
 
 // ---- P7-02: the scale seed ---------------------------------------------------
@@ -903,16 +1081,27 @@ export type SeedScaleResult = {
 const SCALE_JOBS = ["Necklace set", "Bangle set (2)", "Jhumkas (1 pair)", "Ring set (2)", "Anklet pair"];
 const SCALE_CITIES = ["Bengaluru", "Tumakuru", "Mysuru", "Hubballi"];
 
-export async function seedScale(client?: typeof db): Promise<SeedScaleResult> {
+export async function seedScale(
+  client?: typeof db,
+  jewellerId?: string
+): Promise<SeedScaleResult> {
   const dbClient = client || db;
-  const shop = await dbClient.jeweller.findFirst({ orderBy: { name: "asc" } });
+  // P10-07: the route passes the session's shop, so a scale seed can never
+  // grow another jeweller's workshop.
+  const shop = jewellerId
+    ? await dbClient.jeweller.findUnique({ where: { id: jewellerId } })
+    : await dbClient.jeweller.findFirst({ orderBy: { name: "asc" } });
   const jewellerName = shop?.name ?? "Sri Lakshmi Jewellers";
   if (!shop) {
     return { skipped: true, reason: "No jeweller exists yet — open the app once to seed it.", jewellerName, karigars: 0, slips: 0 };
   }
 
   // Idempotent: the demo stays readable if the button is pressed twice.
-  const already = await dbClient.karigar.findFirst({ where: { name: { startsWith: "Scale Karigar" } } });
+  const already = await dbClient.karigar.findFirst({
+    where: jewellerId
+      ? { name: { startsWith: "Scale Karigar" }, jewellerLinks: { some: { jewellerId } } }
+      : { name: { startsWith: "Scale Karigar" } },
+  });
   if (already) {
     return { skipped: true, reason: "Scale seed already applied.", jewellerName, karigars: 0, slips: 0 };
   }

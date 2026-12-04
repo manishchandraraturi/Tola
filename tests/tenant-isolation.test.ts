@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => {
   const tmp = process.env.TEMP ?? process.env.TMP ?? "/tmp";
@@ -20,7 +20,7 @@ vi.mock("@/lib/db", async () => {
 });
 
 import { db } from "@/lib/db";
-import { reseed } from "@/lib/tola";
+import { reseed, verifyLedgerChain } from "@/lib/tola";
 import { signSession } from "@/lib/auth";
 import { GET as readState } from "@/app/api/state/route";
 import { POST as approveSlip } from "@/app/api/slips/[id]/approve/route";
@@ -34,6 +34,9 @@ import { GET as readWatcher } from "@/app/api/agents/watcher/route";
 import { POST as runScribe } from "@/app/api/agents/scribe/route";
 import { POST as acknowledgeScrap } from "@/app/api/slips/[id]/acknowledge-scrap/route";
 import { POST as addKarigarRoute } from "@/app/api/karigars/route";
+import { POST as runSeed } from "@/app/api/seed/route";
+import { POST as runSeedScale } from "@/app/api/seed/scale/route";
+import { POST as demoTamper } from "@/app/api/ledger/demo-tamper/route";
 
 const dbFile = hoisted.url.replace(/^file:/, "");
 
@@ -578,5 +581,128 @@ describe("P10-02 agent routes and notifications (N1, N2, N4)", () => {
       call("POST", "/api/karigars", asJeweller(seeded.mumbaiGoldId), input)
     );
     expect(again.status).toBe(409);
+  });
+});
+
+// P10-07 (N8): the demo blast radius. The demo PIN is printed on the login card,
+// so knowing it must not be enough to wipe a database: every destructive demo
+// route needs the deployment flag, a typed "RESET" in the body, and a jeweller
+// session — and it may only rebuild the caller's own shop.
+describe("P10-07 demo reset gating", () => {
+  const resetJar = { cookie: "" };
+
+  async function seedRoute(cookie: string, body?: Record<string, unknown>) {
+    return runSeed(call("POST", "/api/seed", cookie, body));
+  }
+
+  beforeAll(async () => {
+    resetJar.cookie = asJeweller(seeded.sriLakshmiId);
+  });
+
+  beforeEach(async () => {
+    // The limiter is per shop per hour; start every case from a clean slate.
+    await db.loginAttempt.deleteMany({ where: { ip: { startsWith: "reset:" } } });
+    vi.stubEnv("NEXT_PUBLIC_DEMO", "1");
+    vi.stubEnv("DEMO_RESET_ENABLED", "0");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("refuses a reset when the demo is on but DEMO_RESET_ENABLED is not", async () => {
+    const before = await db.slip.count();
+
+    const res = await seedRoute(resetJar.cookie, { confirm: "RESET" });
+    expect(res.status).toBe(403);
+    expect((await res.json()) as { error?: string }).toMatchObject({
+      error: "Demo reset disabled",
+    });
+    expect(await db.slip.count()).toBe(before);
+  });
+
+  it("refuses a reset with both flags on but no typed confirmation (400)", async () => {
+    vi.stubEnv("DEMO_RESET_ENABLED", "1");
+    const before = await db.slip.count();
+
+    const res = await seedRoute(resetJar.cookie, {});
+    expect(res.status).toBe(400);
+    expect((await res.json()) as { error?: string }).toMatchObject({
+      error: "Type RESET to confirm",
+    });
+    expect(await db.slip.count()).toBe(before);
+  });
+
+  it("resets only the caller's shop when both flags and RESET are present", async () => {
+    vi.stubEnv("DEMO_RESET_ENABLED", "1");
+
+    const mumbaiSlip = await db.slip.findUniqueOrThrow({ where: { id: seeded.mumbaiGoldSlipId } });
+    const mumbaiBefore = await db.slip.count({ where: { jewellerId: seeded.mumbaiGoldId } });
+    const sriBefore = await db.slip.findMany({
+      where: { jewellerId: seeded.sriLakshmiId },
+      select: { id: true },
+    });
+    expect(sriBefore.length).toBeGreaterThan(0);
+
+    const res = await seedRoute(resetJar.cookie, { confirm: "RESET" });
+    expect(res.status).toBe(200);
+    expect((await res.json()) as { ok?: boolean }).toMatchObject({ ok: true });
+
+    // The other shop is untouched: same row, same count.
+    const mumbaiAfter = await db.slip.findUniqueOrThrow({ where: { id: seeded.mumbaiGoldSlipId } });
+    expect(mumbaiAfter.number).toBe(mumbaiSlip.number);
+    expect(await db.slip.count({ where: { jewellerId: seeded.mumbaiGoldId } })).toBe(mumbaiBefore);
+
+    // The caller's shop was rebuilt: fresh rows, same demo numbers.
+    const sriAfter = await db.slip.findMany({
+      where: { jewellerId: seeded.sriLakshmiId },
+      select: { id: true, number: true },
+    });
+    const oldIds = new Set(sriBefore.map((s) => s.id));
+    expect(sriAfter.some((s) => oldIds.has(s.id))).toBe(false);
+    expect(sriAfter.map((s) => s.number).sort((a, b) => a - b)).toEqual([211, 212, 213, 214]);
+
+    // And the chain still verifies after the gap was closed: the remaining
+    // entries are renumbered from 1 and re-hashed from GENESIS.
+    const entries = await db.ledgerEntry.findMany({ orderBy: { seq: "asc" } });
+    expect(entries.map((e) => e.seq)).toEqual(entries.map((_, i) => i + 1));
+    expect(verifyLedgerChain(entries).ok).toBe(true);
+  });
+
+  it("gates demo-tamper and the scale seed the same way", async () => {
+    // Flags on but reset disabled: both refuse before they touch anything.
+    const tamperClosed = await demoTamper(
+      call("POST", "/api/ledger/demo-tamper", resetJar.cookie, { confirm: "RESET", action: "repair" })
+    );
+    expect(tamperClosed.status).toBe(403);
+    expect((await tamperClosed.json()) as { error?: string }).toMatchObject({
+      error: "Demo reset disabled",
+    });
+
+    const scaleClosed = await runSeedScale(
+      call("POST", "/api/seed/scale", resetJar.cookie, { confirm: "RESET" })
+    );
+    expect(scaleClosed.status).toBe(403);
+
+    // Open both: the scale seed grows the caller's shop only.
+    vi.stubEnv("DEMO_RESET_ENABLED", "1");
+    const mumbaiBefore = await db.slip.count({ where: { jewellerId: seeded.mumbaiGoldId } });
+    const sriBefore = await db.slip.count({ where: { jewellerId: seeded.sriLakshmiId } });
+
+    const scale = await runSeedScale(
+      call("POST", "/api/seed/scale", resetJar.cookie, { confirm: "RESET" })
+    );
+    expect(scale.status).toBe(200);
+    const scaleBody = (await scale.json()) as { ok: boolean; slips: number; karigars: number };
+    expect(scaleBody.ok).toBe(true);
+    expect(scaleBody.slips).toBe(40);
+    expect(await db.slip.count({ where: { jewellerId: seeded.sriLakshmiId } })).toBe(sriBefore + 40);
+    expect(await db.slip.count({ where: { jewellerId: seeded.mumbaiGoldId } })).toBe(mumbaiBefore);
+
+    // demo-tamper needs the same confirmation: no RESET, no tamper.
+    const tamperOpen = await demoTamper(
+      call("POST", "/api/ledger/demo-tamper", resetJar.cookie, { action: "repair" })
+    );
+    expect(tamperOpen.status).toBe(400);
   });
 });

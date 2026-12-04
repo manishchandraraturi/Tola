@@ -103,6 +103,9 @@ export default function Dashboard({
   const [selectedSlipId, setSelectedSlipId] = React.useState<string | null>(null);
   const [prefill, setPrefill] = React.useState<ScribeDraft | null>(null);
   const [loading, setLoading] = React.useState(true);
+  const [resetOpen, setResetOpen] = React.useState(false);
+  const [resetWord, setResetWord] = React.useState("");
+  const [resetBusy, setResetBusy] = React.useState(false);
 
   const refresh = React.useCallback(async () => {
     try {
@@ -128,12 +131,33 @@ export default function Dashboard({
     return () => window.removeEventListener(OFFLINE_SYNCED_EVENT, onSynced);
   }, [refresh]);
 
+  // P10-07: a reset now needs a typed confirmation and a deployment-level flag.
+  // The word goes in the body; the shop comes from the session, never from here.
   async function reseed() {
-    setLoading(true);
-    await fetch("/api/seed", { method: "POST" });
-    setSelectedSlipId(null);
-    await refresh();
-    toast({ title: "Demo reset", description: "Back to the prototype's seed data." });
+    if (resetWord !== "RESET") return;
+    setResetBusy(true);
+    try {
+      const res = await fetch("/api/seed", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ confirm: "RESET" }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast({
+          title: "Demo reset refused",
+          description: data.error ?? "Try again later.",
+        });
+        return;
+      }
+      setResetOpen(false);
+      setResetWord("");
+      setSelectedSlipId(null);
+      await refresh();
+      toast({ title: "Demo reset", description: "Back to the prototype's seed data." });
+    } finally {
+      setResetBusy(false);
+    }
   }
 
   if (loading && !state) {
@@ -189,7 +213,10 @@ export default function Dashboard({
               {t("action.website")}
             </button>
             <button
-              onClick={reseed}
+              onClick={() => {
+                setResetWord("");
+                setResetOpen(true);
+              }}
               title="Reset the demo data"
               className="flex min-h-12 items-center gap-1.5 border-[2.5px] border-ink bg-[var(--marker-yellow)] px-3 py-1.5 font-sketch text-sm font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
             >
@@ -218,6 +245,56 @@ export default function Dashboard({
           </div>
         </nav>
       </header>
+
+      {/* P10-07: destructive, shop-scoped, and it asks for the word RESET. */}
+      {resetOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
+          <div className="w-full max-w-md border-[2.5px] border-ink bg-paper p-5 sketch-c">
+            <h2 className="font-sketch text-xl font-bold text-ink">
+              Reset this shop&apos;s demo data?
+            </h2>
+            <p className="mt-1 font-hand text-sm leading-snug text-ink-soft">
+              Slips, karigars and ledger rows for <strong>{state.jeweller.name}</strong> go back to
+              the seed. Other shops are not touched. A demo action like this cannot be undone.
+            </p>
+            <label
+              className="mt-4 block font-sketch text-sm font-bold text-ink"
+              htmlFor="reset-confirm"
+            >
+              Type RESET to confirm
+            </label>
+            <input
+              id="reset-confirm"
+              value={resetWord}
+              onChange={(e) => setResetWord(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="RESET"
+              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-mono text-base text-ink"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <SketchButton
+                tone="paper"
+                onClick={() => {
+                  setResetOpen(false);
+                  setResetWord("");
+                }}
+                className="min-h-12"
+              >
+                Cancel
+              </SketchButton>
+              <SketchButton
+                tone="yellow"
+                onClick={reseed}
+                disabled={resetWord !== "RESET" || resetBusy}
+                className="min-h-12 disabled:opacity-50"
+              >
+                {resetBusy ? "Resetting…" : "Reset demo"}
+              </SketchButton>
+            </div>
+          </div>
+        </div>
+      )}
 
       <OfflineBanner />
 
