@@ -17,8 +17,17 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 const hoisted = vi.hoisted(() => {
   const tmp = process.env.TEMP ?? process.env.TMP ?? "/tmp";
   const file = `${tmp}/tola-auth-matrix-${process.pid}-${Date.now()}.db`.replace(/\\/g, "/");
-  return { url: `file:${file}` };
+  // P10-06e: routes that take no Request read the session from next/headers.
+  // Empty by default, which behaves exactly like the unauthenticated fallback.
+  return { url: `file:${file}`, sessionJar: { value: "" } };
 });
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) =>
+      hoisted.sessionJar.value ? { name, value: hoisted.sessionJar.value } : undefined,
+  }),
+}));
 
 vi.mock("@/lib/db", async () => {
   const { PrismaClient } = await import("@prisma/client");
@@ -618,6 +627,33 @@ describe("P2-04 notification hygiene", () => {
       expect(demo.notifications.some((n) => n.text.includes("424242"))).toBe(true);
     } finally {
       vi.stubEnv("NEXT_PUBLIC_DEMO", "1");
+    }
+  });
+});
+
+// P10-06e: the handler projects only the columns it selects, and
+// verifyLedgerChain recomputes the hash from those columns. A select that drops
+// hashVersion makes every v2 entry look like a v1 one, so a clean chain reports
+// a break at seq 1 while the database is fine.
+describe("P10-06e GET /api/ledger/verify projects every field the hash needs", () => {
+  it("verifies a clean chain of v2 entries instead of reporting a break at seq 1", async () => {
+    await reseed(db);
+
+    const rows = await db.ledgerEntry.findMany({
+      orderBy: { seq: "asc" },
+      select: { seq: true, hashVersion: true },
+    });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.some((r) => r.hashVersion === 2)).toBe(true);
+
+    hoisted.sessionJar.value = signSession({ role: "jeweller" });
+    try {
+      const res = await verifyLedger();
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { ok: boolean; checked: number; brokenAtSeq?: number };
+      expect(body).toEqual({ ok: true, checked: rows.length });
+    } finally {
+      hoisted.sessionJar.value = "";
     }
   });
 });

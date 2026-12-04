@@ -24,6 +24,10 @@ export async function GET() {
         slipId: true,
         actor: true,
         createdAt: true,
+        // P10-06e: verifyLedgerChain hashes with this field's algorithm. Omitting
+        // it made every v2 entry recompute as v1 and report a false break at
+        // seq 1. Null/absent still falls back to v1 inside verifyLedgerChain.
+        hashVersion: true,
       },
     });
 
