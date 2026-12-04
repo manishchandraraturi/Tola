@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/auth";
 import { callLlm, callLyzrAgent } from "@/lib/llm";
 import { logAgentRun } from "@/lib/agent-log";
 import { fairWastagePrompt, isAccusatory } from "@/lib/agents";
+import { cacheKey } from "@/lib/ai-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -73,33 +74,35 @@ export async function GET(req: NextRequest) {
           // a slow agent or an unreadable reply drops straight through to the
           // OpenAI-compatible call and then to the deterministic sentence.
           let text = verdict.text;
-          let source: "lyzr" | "llm" | "rule" = "rule";
-          let provider: "lyzr" | "openai" | "rule" = "rule";
+          let source: "lyzr" | "llm" | "rule" | "cached" = "rule";
+          let provider: "lyzr" | "openai" | "rule" | "cached" = "rule";
           let fallback = true;
           let latencyMs = 0;
           const prompt = fairWastagePrompt(verdict.evidence);
+          // P10-08a: same evidence, same shop, same prompt → one paid call a day.
+          const aiKey = cacheKey(actor.jewellerId ?? "", prompt);
 
           if (process.env.LYZR_API_KEY) {
-            const lyzr = await callLyzrAgent(prompt, 8000);
+            const lyzr = await callLyzrAgent(prompt, 8000, aiKey);
             latencyMs += lyzr.latencyMs;
             const explanation = lyzr.data?.explanation.trim();
             if (!lyzr.fallback && explanation && !isAccusatory(explanation)) {
               text = explanation;
-              source = "lyzr";
-              provider = "lyzr";
+              source = lyzr.cached ? "cached" : "lyzr";
+              provider = lyzr.cached ? "cached" : "lyzr";
               fallback = false;
             }
           }
 
           if (source === "rule") {
-            const llm = await callLlm(prompt, ExplanationSchema, 4000);
+            const llm = await callLlm(prompt, ExplanationSchema, 4000, aiKey);
             latencyMs += llm.latencyMs;
             if (!llm.fallback && llm.data) {
               const explanation = llm.data.explanation.trim();
               if (explanation && !isAccusatory(explanation)) {
                 text = explanation;
-                source = "llm";
-                provider = "openai";
+                source = llm.cached ? "cached" : "llm";
+                provider = llm.cached ? "cached" : "openai";
                 fallback = false;
               }
             }

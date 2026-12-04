@@ -7,6 +7,13 @@ import { db } from "@/lib/db";
 export const MAX_AGENT_INPUT = 200;
 
 /**
+ * P10-08a: `cached` means the 24h cache answered and no money was spent;
+ * `capped` marks a call refused by AI_DAILY_CAP. The column is a String, so this
+ * union is the type-safety, not the storage.
+ */
+export type AgentProvider = "lyzr" | "openai" | "rule" | "cached" | "capped";
+
+/**
  * Strip anything that looks like a phone number, then truncate. The trace is
  * shown in the dashboard, so it must never carry a karigar's number.
  */
@@ -22,7 +29,7 @@ export async function logAgentRun(
   agent: string,
   input: string,
   decision: string | null,
-  provider: string,
+  provider: AgentProvider | (string & {}),
   latencyMs: number,
   fallback: boolean,
   /** P9-02: the shop whose session produced the answer; absent for karigars. */

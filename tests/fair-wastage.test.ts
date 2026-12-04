@@ -483,7 +483,12 @@ describe("Fair-wastage route with Lyzr", () => {
     expect(flag.text).toContain("Check the scale together");
     expect(flag.level).toBe("odd");
     expect(callLlm).not.toHaveBeenCalled();
-    expect(callLyzrAgent).toHaveBeenCalledWith(expect.stringContaining("6%"), 8000);
+    // P10-08a: the route now also passes the per-shop cache key (the third arg).
+    expect(callLyzrAgent).toHaveBeenCalledWith(
+      expect.stringContaining("6%"),
+      8000,
+      expect.any(String)
+    );
   });
 
   it("drops to the LLM when Lyzr is unavailable", async () => {

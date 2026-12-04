@@ -3,13 +3,24 @@
 // fallback result and every caller keeps its deterministic answer.
 import crypto from "crypto";
 import { z } from "zod";
+import { checkDailyCap } from "@/lib/ai-cap";
+import { getCached, setCached } from "@/lib/ai-cache";
 
 export interface LlmResult<T> {
   data: T | null;
   fallback: boolean;
   error?: string;
   latencyMs: number;
+  /** P10-08a: true when this answer came from the 24h cache, not the model. */
+  cached?: boolean;
 }
+
+/**
+ * Every paid call is behind the daily cap and, when the caller supplies a key,
+ * the 24h cache. Order: cap, then cache — a capped process still refuses to
+ * spend, and a cached answer costs nothing to serve.
+ */
+const CAP_MESSAGE = "daily cap reached";
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_MODEL = "gpt-4o-mini";
@@ -40,8 +51,21 @@ function withTimeout<T>(work: Promise<T>, ms: number, controller: AbortControlle
 export async function callLlm<T>(
   prompt: string,
   schema: z.ZodType<T>,
-  timeoutMs = 5000
+  timeoutMs = 5000,
+  cacheKey?: string
 ): Promise<LlmResult<T>> {
+  const cap = await checkDailyCap();
+  if (!cap.allowed) {
+    return { data: null, fallback: true, error: CAP_MESSAGE, latencyMs: 0 };
+  }
+
+  // Namespaced per seam, so a Lyzr answer can never be served as an LLM one.
+  const key = cacheKey ? `llm:${cacheKey}` : undefined;
+  if (key) {
+    const hit = getCached<LlmResult<T>>(key);
+    if (hit) return { ...hit, latencyMs: 0, cached: true };
+  }
+
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     return { data: null, fallback: true, error: "No API key", latencyMs: 0 };
@@ -95,7 +119,9 @@ export async function callLlm<T>(
       };
     }
 
-    return { data: parsed.data, fallback: false, latencyMs: latencyMs() };
+    const result: LlmResult<T> = { data: parsed.data, fallback: false, latencyMs: latencyMs() };
+    if (key) setCached(key, result);
+    return result;
   } catch (err) {
     const aborted = err instanceof Error && err.name === "AbortError";
     const message = aborted
@@ -118,6 +144,8 @@ export interface LyzrResult {
   fallback: boolean;
   error?: string;
   latencyMs: number;
+  /** P10-08a: true when this answer came from the 24h cache, not the agent. */
+  cached?: boolean;
 }
 
 const LYZR_ENDPOINT = "https://agent-prod.studio.lyzr.ai/v3/inference/chat/";
@@ -139,7 +167,22 @@ function readExplanation(value: unknown): string | null {
   return typeof explanation === "string" && explanation.trim() ? explanation.trim() : null;
 }
 
-export async function callLyzrAgent(prompt: string, timeoutMs = 8000): Promise<LyzrResult> {
+export async function callLyzrAgent(
+  prompt: string,
+  timeoutMs = 8000,
+  cacheKey?: string
+): Promise<LyzrResult> {
+  const cap = await checkDailyCap();
+  if (!cap.allowed) {
+    return { data: null, fallback: true, error: CAP_MESSAGE, latencyMs: 0 };
+  }
+
+  const key = cacheKey ? `lyzr:${cacheKey}` : undefined;
+  if (key) {
+    const hit = getCached<LyzrResult>(key);
+    if (hit) return { ...hit, latencyMs: 0, cached: true };
+  }
+
   const apiKey = process.env.LYZR_API_KEY;
   const agentId = process.env.LYZR_AGENT_ID;
   if (!apiKey || !agentId) {
@@ -182,7 +225,10 @@ export async function callLyzrAgent(prompt: string, timeoutMs = 8000): Promise<L
     const explanation = readExplanation(unwrapLyzrJson(payload.response));
     if (!explanation) throw new Error("Lyzr output was not { explanation: string }");
 
-    return { data: { explanation }, fallback: false, latencyMs: latencyMs() };
+    const result: LyzrResult = { data: { explanation }, fallback: false, latencyMs: latencyMs() };
+    // Invariant: a fallback is never cached. Only a real, usable answer is.
+    if (key) setCached(key, result);
+    return result;
   } catch (err) {
     const timedOut =
       controller.signal.aborted || (err instanceof Error && err.name === "AbortError");
