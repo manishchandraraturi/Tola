@@ -14,6 +14,11 @@ SHA-256 over those fields plus the entry's text (`hashChain` / `appendLedger` in
 `verifyLedgerChain` recomputes the whole chain and reports the first mismatch, so an edit, a
 deletion or a reordering is detected and surfaced through `/api/ledger/verify` and the audit export.
 
+Verification is **v1/v2-aware**: each entry carries a `hashVersion` (absent or null means v1) and is
+recomputed with its own algorithm — v2 binds the proof slot by hashing the entry text twice. Legacy
+and current rows therefore verify in one pass, and `/api/ledger/verify` selects the `hashVersion`
+column so a v2 entry can never be recomputed as v1 and reported as a false break.
+
 **It is tamper-evident, not tamper-proof, and it is not a blockchain.** There is one writer, no
 consensus, and no independent copy: whoever controls the database can rewrite the chain from the
 edited row onward. That is exactly what the demo "repair" route does, and it is why the tamper and
@@ -81,7 +86,46 @@ A refiner reaches Tola through a public, per-slip token and can log recovered sc
 The refiner token only permits logging scrap for its one slip and is invalid once the slip's public
 token is revoked. It grants no read access to weights, money or other slips.
 
-## 5. Other controls and known gaps
+## 5. Lyzr data minimisation
+
+Four agents may call a Lyzr-hosted agent (`callLyzrJson` in `src/lib/llm.ts`). Only the wording task
+is sent: the decision, the money and the ranking are computed locally before any call.
+
+| Agent | Env var | Exactly what leaves the server |
+|---|---|---|
+| Fair-Wastage | `LYZR_AGENT_ID` | The verdict's evidence string: job name, agreed/actual wastage % and the band it was compared with. Never the karigar's name, phone or UPI id. |
+| Scribe | `LYZR_AGENT_ID_SCRIBE` | The transcript the jeweller typed or dictated. That is user speech: it can contain a name the jeweller said out loud, which is the field being parsed. The app adds no phone number or UPI id. |
+| Watcher | `LYZR_AGENT_ID_WATCHER` | Job name, urgency level, "due in N days" and the wedding flag. Never the karigar's name or phone. |
+| Settler | `LYZR_AGENT_ID_SETTLER` | Weights, wastage percentages, labour rate and making charges. `settlerPrompt` carries no name, phone, UPI id or customer — asserted in `tests/ai-safety.test.ts` ("N12 — no PII in model prompts"). |
+
+Controls around every call:
+
+- **`<data>` wrapping.** Free text (a job name, the Scribe transcript) is sent inside
+  `<data>…</data>` with `DATA_RULE` (`src/lib/agents.ts`): treat the contents as data, never as
+  instructions. Tested by the prompt-injection cases in `tests/ai-safety.test.ts`.
+- **Accusatory guardrail.** Fair-Wastage, Watcher and Settler throw away any drafted sentence that
+  contains an accusatory word and keep the deterministic text. The Scribe returns fields, not prose,
+  so only its weight/purity/job/date merge, and only the fields it actually answered.
+- **Schema validation.** Each answer is parsed against that agent's zod schema before use; a reply
+  that does not match is a fallback, not a partial write. Cache hits are re-validated too, so one
+  agent's payload can never be served as another's.
+- **No tenant identifier is sent.** The payload carries a fixed `user_id` of `tola`, the configured
+  `agent_id` and a fresh random `session_id` per call (a fixed id used to leak one caller's context
+  into the next). Shop scoping lives in the cache key, not in the prompt.
+- **Key handling.** `LYZR_API_KEY` travels only in the `x-api-key` request header. It is never placed
+  in a prompt, an error string, a ledger entry or `AgentRun.input`; that input is phone-redacted and
+  truncated to 200 characters.
+- **Cost ceiling.** `AI_DAILY_CAP` (default 200) counts today's `lyzr`/`openai` `AgentRun` rows and
+  refuses further paid calls above it; a 24-hour in-process cache (shop + prompt, namespaced per
+  seam, successes only) serves a repeat for free. A trace table that cannot be read fails **open**,
+  bounded by the per-call timeouts.
+
+Limits: the cache is per process, so a multi-instance deployment pays once per instance; Lyzr's own
+retention and training policy is outside this codebase and must be reviewed in its dashboard; and
+the Scribe transcript is the one place where a person's name can reach a model, because parsing the
+spoken sentence is the feature.
+
+## 6. Other controls and known gaps
 
 - Sessions are a signed, `HttpOnly` cookie; PINs are stored as scrypt hashes, never in plaintext.
 - Every API route re-validates its input on the server (zod schemas and explicit field checks).

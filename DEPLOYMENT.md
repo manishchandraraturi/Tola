@@ -39,7 +39,7 @@ Demo PINs: jeweller `1234`, Ravi `1111`, Suresh `2222`, Meena `3333`.
 | `npm run db:migrate` | Create + apply a migration after editing `schema.prisma`. |
 | `npm run db:push` | Sync the schema without a migration file (dev only). |
 | `npm run db:reset` | Drop the database and replay every migration. |
-| `npm test` | Vitest against throwaway SQLite files. |
+| `npm test` | 371 Vitest tests across 24 files, against throwaway SQLite files. |
 
 ## Vercel + Neon Postgres
 
@@ -64,11 +64,14 @@ Set these in **Vercel → Project → Settings → Environment Variables**
 | `DIRECT_URL` | recommended | Neon **direct** connection string. Stored for `prisma db push` / `migrate` and for future `directUrl` support; the current `datasource` blocks only read `DATABASE_URL`, so the app ignores it. |
 | `AUTH_SECRET` | yes | Signs the session cookie (`src/lib/auth.ts`). Without it a dev fallback is used — unsafe on the public internet. |
 | `CRON_SECRET` | yes | Vercel sends `Authorization: Bearer <CRON_SECRET>` to the daily Watcher cron. GET `/api/agents/watcher/run` returns 401 without it. |
-| `NEXT_PUBLIC_DEMO` | recommended | `"1"` keeps demo affordances (demo login hint, ledger tamper/repair APIs). **Use `"0"` for a public deployment.** |
-| `DEMO_RESET_ENABLED` | optional | **Reserved — not read by this build.** Documented here so the intended switch has a home; today the demo reset paths are gated by `NEXT_PUBLIC_DEMO` only. |
-| `LYZR_API_KEY` | optional | Enables the Lyzr-hosted Fair-Wastage agent. Unset ⇒ OpenAI seam, then the rule. |
-| `LYZR_AGENT_ID` | optional | The Lyzr agent id used with the key above. |
-| `AI_DAILY_CAP` | optional | **Reserved — not read by this build.** There is currently no per-day AI spend cap in code; the agents fall back to deterministic answers when no key is set. |
+| `NEXT_PUBLIC_DEMO` | recommended | `"1"` shows the demo OTP on the card (no SMS is sent). **Use `"0"` for a public deployment.** |
+| `DEMO_RESET_ENABLED` | optional | The second key to the destructive routes (`/api/seed`, `/api/seed/scale`, `/api/ledger/demo-tamper`) and the dashboard RESET button. They also need `NEXT_PUBLIC_DEMO=1`, a jeweller session and a body of `{ "confirm": "RESET" }`, and are limited to three per shop per hour (`src/lib/demo-gate.ts`). **Leave unset for a public deployment.** |
+| `LYZR_API_KEY` | optional | Enables the Lyzr-hosted agents. Unset ⇒ OpenAI seam, then the rule. Shared by all four agents. |
+| `LYZR_AGENT_ID` | optional | Lyzr agent id for **Fair-Wastage** (`GET /api/agents/fairwastage`). |
+| `LYZR_AGENT_ID_SCRIBE` | optional | Lyzr agent id for **Scribe** (`POST /api/agents/scribe`). Unset ⇒ OpenAI, then the regex parser. |
+| `LYZR_AGENT_ID_WATCHER` | optional | Lyzr agent id for the **on-demand Watcher** (`GET /api/agents/watcher`). The cron run is unaffected and stays OpenAI → rule. |
+| `LYZR_AGENT_ID_SETTLER` | optional | Lyzr agent id for **Settler** (`POST /api/agents/settler`). Unset ⇒ OpenAI, then the template summary. |
+| `AI_DAILY_CAP` | optional | Daily ceiling on paid model calls, default `200`. Counts today's `lyzr`/`openai` `AgentRun` rows; above it every agent keeps its deterministic answer and makes no call. A second guard: a 24-hour per-process answer cache keyed by shop + prompt. |
 | `OPENAI_API_KEY` | optional | Wording for Scribe/Watcher/Settler, and Fair-Wastage's second seam. Never exposed to the browser. |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` | optional | WhatsApp Cloud API; without them notifications are written to `DEMO_SMS`. |
 
@@ -86,7 +89,8 @@ npm run build:pg
 That regenerates the Postgres schema mirror, generates a Postgres-flavoured
 Prisma client, and runs `next build`. (Vercel installs with `npm install`,
 whose `postinstall` generates the SQLite client — `build:pg` replaces it before
-the build, so the deployed app speaks Postgres.)
+the build, so the deployed app speaks Postgres.) For a single host that has a
+disk, `npm run build` is the SQLite build and needs no Postgres at all.
 
 ### 4. Prepare the database once
 
