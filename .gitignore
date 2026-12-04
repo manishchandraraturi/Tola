@@ -55,6 +55,8 @@ server.log
 /skills/
 # local sqlite database (created by prisma db push / tests; never commit)
 db/custom.db
+db/custom.db-wal
+db/custom.db-shm
 
 # local dev server pid
 .zscripts/dev.pid
