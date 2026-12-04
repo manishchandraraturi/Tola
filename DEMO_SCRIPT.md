@@ -1,5 +1,9 @@
 # Tola — 90-second demo script
 
+> **Authoritative version:** [`submission/DEMO_SCRIPT.md`](./submission/DEMO_SCRIPT.md) is the judged
+> 3-minute walkthrough. This file is the short 90-second version kept for an in-repo demo; if the two
+> disagree, the submission copy wins.
+
 For judges. One laptop, one browser, one SQLite file. Every step below is a real screen in the
 running app; nothing is pre-recorded.
 
@@ -9,15 +13,18 @@ running app; nothing is pre-recorded.
 npm install
 echo 'DATABASE_URL="file:./db/custom.db"' > .env
 npm run db:push
-NEXT_PUBLIC_DEMO=1 npm run dev      # demo mode keeps the OTP visible on screen
+NEXT_PUBLIC_DEMO=1 DEMO_RESET_ENABLED=1 npm run dev   # OTP visible; demo reset/tamper routes enabled
 ```
 
 `NEXT_PUBLIC_DEMO=1` is the switch that makes the demo honest and watchable: the 6-digit OTP is
 shown on the confirmation card and the DEMO SMS inbox keeps the plaintext code, because no SMS is
-actually sent. **Leave it unset in production** — codes are then masked in the message log. No
-`OPENAI_API_KEY` is needed: the agents run deterministic local adapters (see
-[README → Deterministic AI Adapters](./README.md#-deterministic-ai-adapters)), and if a key *is*
-present they call the model with the rule-based path as the fallback.
+actually sent. `DEMO_RESET_ENABLED=1` is the second key to the destructive demo routes (seed, scale,
+ledger tamper/repair, dashboard RESET); they also need a jeweller session, a body of
+`{ "confirm": "RESET" }` and are limited to three per shop per hour. **Leave both unset in
+production** — codes are then masked and those routes answer 403. No AI key is needed: the agents
+run deterministic local adapters (see
+[README → AI providers: Lyzr → OpenAI → rules](./README.md#-ai-providers-lyzr--openai--rules)), and a
+configured Lyzr agent or `OPENAI_API_KEY` only rewords what those adapters decided.
 
 Seed data is dated relative to today, so the Watcher always has real work: slip **#214** is a
 wedding necklace due in 3 days, **#213** is working, **#215** came back a day ago, and **#211/#212**
@@ -41,7 +48,7 @@ slips, disputes, and the payment clock.
 
 ### 0:15 — Issue a slip (20s)
 
-Go to **Issue**. Type (or press the Scribe's demo button):
+Go to **Issue gold**. Type (or press the Scribe's demo button):
 
 > `Ravi Kumar: 25.4 grams 22K necklace set, wastage 3, due 12 Nov, wedding order`
 
@@ -68,9 +75,9 @@ Fair-Wastage agent prints its plain-words verdict next to it. It never accuses a
 Back as the jeweller → **Ledger** tab. Point at the entries: each one carries the first 10
 characters of its hash, and each is linked to the one before it.
 
-The chain checks and the tamper/repair demo are API calls in this build (there are no buttons yet),
-so keep a terminal beside the browser. In demo mode the tamper route is open; with
-`NEXT_PUBLIC_DEMO` unset it answers 403.
+The chain checks and the tamper/repair demo are API calls in this build (there are no buttons), so
+keep a terminal beside the browser. The tamper route needs **both** demo flags, a jeweller session
+and the typed confirmation; with either flag unset it answers 403.
 
 ```bash
 # 1. clean chain
@@ -78,14 +85,14 @@ curl -s -b cookies.txt localhost:3000/api/ledger/verify
 # → {"ok":true,"checked":N,...}
 
 # 2. edit the newest entry straight in the database
-curl -s -b cookies.txt -X POST localhost:3000/api/ledger/demo-tamper   -H 'Content-Type: application/json' -d '{"action":"tamper"}'
+curl -s -b cookies.txt -X POST localhost:3000/api/ledger/demo-tamper   -H 'Content-Type: application/json' -d '{"action":"tamper","confirm":"RESET"}'
 
 # 3. verify again → red, and it names the first broken sequence number
 curl -s -b cookies.txt localhost:3000/api/ledger/verify
 # → {"ok":false,"checked":K,"brokenAtSeq":K+1}
 
 # 4. recompute every hash in seq order
-curl -s -b cookies.txt -X POST localhost:3000/api/ledger/demo-tamper   -H 'Content-Type: application/json' -d '{"action":"repair"}'
+curl -s -b cookies.txt -X POST localhost:3000/api/ledger/demo-tamper   -H 'Content-Type: application/json' -d '{"action":"repair","confirm":"RESET"}'
 curl -s -b cookies.txt localhost:3000/api/ledger/verify
 # → {"ok":true,...}
 ```
@@ -99,12 +106,12 @@ Say the honest part out loud:
 
 ### 1:20 — Show the Agent Trace (10s)
 
-**Agents** tab → the **Agent Trace** table at the bottom. Each row is one real attempt: agent,
-provider (**LLM** or **Rule**), latency in ms, whether it fell back, and the timestamp.
+**AI agents** tab → the **Agent Trace** table. Each row is one real attempt: agent, provider
+(**Lyzr**, **LLM** or **Rule**), latency in ms, whether it fell back, and the timestamp.
 
-Say: *"With no API key, these rows say Rule — deterministic adapters. Add `OPENAI_API_KEY` and the
-same rows say LLM, with the rule path still under them. The AI suggests; people approve. It never
-changes a number."*
+Say: *"With no API key, these rows say Rule — deterministic adapters. Configure a Lyzr agent id and
+the same rows say Lyzr; an `OPENAI_API_KEY` alone gives LLM; the rule path stays underneath both.
+The AI suggests; people approve. It never changes a number."*
 
 ---
 
@@ -115,10 +122,10 @@ changes a number."*
 | Dashboard is empty | `npm run db:push` then reload — the seed runs on first read. |
 | Dates look stale | The seed is relative to today; restart the dev server after pulling. |
 | Buttons for approve/pay are greyed out | The browser is offline. Signatures (OTP) need the internet — that is deliberate. |
-| More data than you need | `POST /api/seed/scale` adds 8 karigars and 40 slips; `/api/state` returns the 50 newest slips and 100 newest ledger links. |
+| More data than you need | `POST /api/seed/scale` with `{"confirm":"RESET"}` adds 8 karigars and 40 slips (both demo flags and a jeweller session required); `/api/state` returns the 50 newest slips and 100 newest ledger links. |
 
 ## Numbers to quote (and their limits)
 
-- **253 tests** across 18 files, 0 TypeScript errors, 0 lint errors, production build verified.
+- **371 tests** across 24 files, 0 TypeScript errors, 0 lint errors, production build verified.
 - Every claim marked *proposed* (Rs 499 plan, 10-karigar cap, pilot pricing) is a design
   assumption, not a field result. No survey is claimed.
