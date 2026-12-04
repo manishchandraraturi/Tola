@@ -202,6 +202,7 @@ export function CustomerShareButtons({
   customerPhone?: string | null;
 }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
 
   function copy() {
     const url = absoluteCustomerStatusUrl(token);
@@ -228,7 +229,7 @@ export function CustomerShareButtons({
         style={{ background: "var(--blue-fill)", borderColor: "var(--blue-line)", color: "var(--blue-ink)" }}
         onClick={copy}
       >
-        Copy customer link
+        {t("customers.copy")}
       </button>
       <button
         type="button"
@@ -236,7 +237,7 @@ export function CustomerShareButtons({
         style={{ background: "var(--green-fill)", borderColor: "var(--green-line)", color: "var(--green-ink)" }}
         onClick={sendOnWhatsApp}
       >
-        Send on WhatsApp
+        {t("customers.whatsapp")}
       </button>
     </div>
   );
@@ -361,6 +362,7 @@ export function SlipsPanel({
   onSelect: (id: string | null) => void;
   onRefresh: () => void;
 }) {
+  const { t } = useTranslation();
   const [filter, setFilter] = React.useState<"ALL" | SlipStatus>("ALL");
   const filtered = slips.filter((s) => filter === "ALL" || s.status === filter);
   const selected = slips.find((s) => s.id === selectedId) ?? null;
@@ -382,7 +384,15 @@ export function SlipsPanel({
                 color: "var(--ink)",
               }}
             >
-              {f === "ALL" ? "ALL" : f === "WORKING" ? "WITH KARIGAR" : f}
+              {f === "ALL"
+                ? t("slips.filterAll")
+                : f === "WORKING"
+                  ? t("slips.filterWorking")
+                  : f === "ISSUED"
+                    ? t("slips.filterIssued")
+                    : f === "RETURNED"
+                      ? t("slips.filterReturned")
+                      : t("slips.filterSettled")}
             </button>
           ))}
         </div>
@@ -390,7 +400,7 @@ export function SlipsPanel({
         <div className="tola-scroll mt-4 max-h-[70vh] space-y-3 overflow-y-auto pr-1">
           {filtered.length === 0 && (
             <SketchBox tone="gray" className="px-4 py-6 text-center font-hand text-ink-soft">
-              No slips here yet.
+              {t("slips.empty")}
             </SketchBox>
           )}
           {filtered.map((s, i) => (
@@ -407,12 +417,12 @@ export function SlipsPanel({
                   </span>
                   {s.isWedding && (
                     <span className="stamp" style={{ background: "var(--salmon-fill)", border: "2px solid var(--salmon-line)", color: "var(--ink)" }}>
-                      WEDDING
+                      {t("slips.wedding")}
                     </span>
                   )}
                   {s.disputed && (
                     <span className="stamp" style={{ background: "var(--salmon-fill)", border: "2px solid var(--marker-red)", color: "var(--ink)" }}>
-                      DISPUTE
+                      {t("slips.dispute")}
                     </span>
                   )}
                   <span className="ml-auto flex items-center gap-2">
@@ -421,16 +431,16 @@ export function SlipsPanel({
                   </span>
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 font-hand text-sm text-ink-soft">
-                  <span>with {s.karigarName}</span>
+                  <span>{t("slips.with", { name: s.karigarName })}</span>
                   <span className="flex items-center gap-1.5">
-                    due
+                    {t("slips.due")}
                     <DueChip
                       day={fmtDate(s.dueDate, false)}
                       month={new Date(s.dueDate).toLocaleDateString("en-IN", { month: "short" }).toUpperCase()}
                       className="scale-90"
                     />
                   </span>
-                  <span>agreed wastage {s.wastageAgreedPct}%</span>
+                  <span>{t("slips.agreedWastage", { pct: s.wastageAgreedPct })}</span>
                 </div>
               </SketchBox>
             </button>
@@ -445,7 +455,7 @@ export function SlipsPanel({
           <SketchBox tone="paper" variant="c" className="flex h-full min-h-40 flex-col items-center justify-center gap-2 px-6 py-10 text-center">
             <StickKarigar className="h-24 w-16 opacity-70" mood="happy" />
             <p className="font-hand text-lg text-ink-soft">
-              Pick a slip to weigh, return, approve or settle it.
+              {t("slips.pick")}
             </p>
           </SketchBox>
         )}
@@ -883,7 +893,7 @@ export function PaymentPanel({
             ) : (
               // P10-04b: no id means no link — say what is missing instead.
               <p className="font-hand text-sm text-[var(--red-ink)]">
-                Ask the karigar to add their UPI ID
+                {t("detail.askUpi")}
               </p>
             )}
             {qr && (
@@ -1035,20 +1045,30 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
       />
 
       <p className="font-hand text-base text-ink">
-        {slip.weightGrams.toFixed(2)} g ({slip.purity}) ·{" "}
-        <b>{fineGrams(slip.weightGrams, slip.purity).toFixed(2)} g fine</b>{" "}
-        <span className="text-ink-soft">(24K equivalent)</span>
+        {
+          t("detail.fine", {
+            weight: slip.weightGrams.toFixed(2),
+            purity: slip.purity,
+            fine: fineGrams(slip.weightGrams, slip.purity).toFixed(2),
+          })
+        }{" "}
+        <span className="text-ink-soft">{t("detail.fineEquivalent")}</span>
       </p>
 
       <CustomerLinkBox key={slip.id} slip={slip} onRefresh={onRefresh} />
 
       {slip.photos?.length ? (
         <SketchBox tone="gray" variant="c" className="px-4 py-3">
-          <p className="font-sketch text-sm font-bold text-ink">Scale photo on record</p>
+          <p className="font-sketch text-sm font-bold text-ink">{t("detail.scalePhoto")}</p>
           {slip.photos.map((photo) => (
             <p key={photo.id} className="font-hand text-sm text-ink">
-              {photo.filename} · read {photo.weightGrams.toFixed(2)} g · confidence{" "}
-              {Math.round(photo.confidence * 100)}%{" "}
+              {
+                t("detail.photoLine", {
+                  file: photo.filename,
+                  weight: photo.weightGrams.toFixed(2),
+                  pct: Math.round(photo.confidence * 100),
+                })
+              }{" "}
               <span className="font-mono text-[10px] text-ink-soft">
                 sha256 {photo.sha256.slice(0, 12)}… · {photo.actor}
               </span>
@@ -1060,10 +1080,9 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
       {/* ---- ISSUED ---- */}
       {slip.status === "ISSUED" && (
         <SketchBox tone="blue" variant="b" className="px-4 py-4">
-          <p className="font-sketch font-bold">Step 1 · waiting for his tap</p>
+          <p className="font-sketch font-bold">{t("detail.step1")}</p>
           <p className="mt-1 font-hand text-base leading-relaxed text-ink">
-            The jeweller tapped. {slip.karigarName} got the slip on his phone — nothing changes
-            until he taps too.
+            {t("detail.step1Body", { name: slip.karigarName })}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <TapChip label="Jeweller" checked who="jeweller" />
@@ -1077,7 +1096,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                 }, "Both taps done — gold is now in his account")
               }
             >
-              Simulate: he taps confirm on his phone
+              {t("detail.step1Button")}
             </SketchButton>
             {!online && (
               <span className="font-hand text-sm text-marker-red">{t("offline.signature_disabled")}</span>
@@ -1085,7 +1104,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
           </div>
           {slip.wastageProposalStatus === "PENDING" && (
             <p className="mt-2 font-hand text-sm font-bold text-marker-red">
-              Locked: a wastage counter-proposal is waiting for the jeweller.
+              {t("detail.step1Locked")}
             </p>
           )}
         </SketchBox>
@@ -1098,14 +1117,13 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
       {/* ---- WORKING ---- */}
       {slip.status === "WORKING" && (
         <SketchBox tone="green" variant="c" className="px-4 py-4">
-          <p className="font-sketch font-bold">Gold is with {slip.karigarName}</p>
+          <p className="font-sketch font-bold">{t("detail.working", { name: slip.karigarName })}</p>
           <p className="mt-1 font-hand text-base leading-relaxed text-ink">
-            Live balance seen by both. When the piece comes back, weigh it, snap the scale, and
-            enter the two weights below.
+            {t("detail.workingBody")}
           </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="font-sketch text-sm font-bold text-ink">
-              Finished piece (g)
+              {t("detail.piece")}
               <input
                 value={piece}
                 onChange={(e) => setPiece(e.target.value)}
@@ -1115,7 +1133,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
               />
             </label>
             <label className="font-sketch text-sm font-bold text-ink">
-              Scrap recovered (g)
+              {t("detail.scrap")}
               <input
                 value={scrap}
                 onChange={(e) => setScrap(e.target.value)}
@@ -1127,7 +1145,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
           </div>
           {wastagePreview !== null && (
             <p className="mt-2 font-hand text-base text-ink">
-              Wastage will work out to <b>{wastagePreview}%</b> (agreed {slip.wastageAgreedPct}%).
+              {t("detail.wastagePreview", { pct: wastagePreview, agreed: slip.wastageAgreedPct })}
             </p>
           )}
           <SketchButton
@@ -1145,7 +1163,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
               }, "Return recorded — wastage worked out")
             }
           >
-            Record the return
+            {t("detail.recordReturn")}
           </SketchButton>
         </SketchBox>
       )}
@@ -1158,25 +1176,25 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
       {slip.status === "RETURNED" && (
         <>
           <SketchBox tone="orange" variant="b" className="px-4 py-4">
-            <p className="font-sketch font-bold">Step 3 · wastage, worked out in the open</p>
+            <p className="font-sketch font-bold">{t("detail.step3")}</p>
             <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 font-hand text-base text-ink">
               <span>
-                Piece: <b>{(slip.pieceWeightGrams ?? 0).toFixed(2)} g</b>
+                {t("detail.pieceLabel")} <b>{(slip.pieceWeightGrams ?? 0).toFixed(2)} g</b>
               </span>
               <span>
-                Scrap: <b>{(slip.scrapWeightGrams ?? 0).toFixed(2)} g</b>
+                {t("detail.scrapLabel")} <b>{(slip.scrapWeightGrams ?? 0).toFixed(2)} g</b>
               </span>
               <span>
-                Actual wastage:{" "}
+                {t("detail.actualWastage")}{" "}
                 <b className={((slip.wastageActualPct ?? 0) > slip.wastageAgreedPct + 1) ? "text-marker-red" : "text-[var(--green-ink)]"}>
                   {slip.wastageActualPct}%
                 </b>{" "}
-                (agreed {slip.wastageAgreedPct}%)
+                {t("detail.agreedShort", { pct: slip.wastageAgreedPct })}
               </span>
             </div>
             {slip.fairFlag && (
               <p className="mt-3 border-t-2 border-dashed border-ink-soft/40 pt-3 font-hand text-base leading-relaxed text-ink">
-                <b className="font-sketch">Fair-wastage agent:</b> {slip.fairFlag}
+                <b className="font-sketch">{t("detail.fairAgent")}</b> {slip.fairFlag}
               </p>
             )}
           </SketchBox>
@@ -1184,10 +1202,10 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
           <DisputeBox slip={slip} side="jeweller" onRefresh={onRefresh} />
 
           <SketchBox tone="salmon" variant="c" className="px-4 py-4">
-            <p className="font-sketch font-bold">Step 4 · settle — both must tap</p>
+            <p className="font-sketch font-bold">{t("detail.step4")}</p>
             {slip.disputed && (
               <p className="mt-2 font-hand text-base font-bold text-marker-red">
-                Locked: an open dispute blocks approvals and the Settler. Resolve it below first.
+                {t("detail.step4Locked")}
               </p>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -1234,7 +1252,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                 }
               />
               <span className="font-hand text-sm text-ink-soft">
-                (tap either side here to see both approvals — on two real phones they are two people)
+                {t("detail.tapHint")}
               </span>
             </div>
             {!online && (
@@ -1250,12 +1268,14 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                   {statement.summary && (
                     <div className="mb-3 border-[2px] border-ink bg-[var(--marker-yellow)] px-3 py-2 sketch-c">
                       <p className="font-sketch text-xs font-bold uppercase tracking-wide text-ink">
-                        {statement.summarySource === "llm" ? "AI summary · model wording" : "AI summary · template wording"}
+                        {statement.summarySource === "llm"
+                          ? t("detail.summaryModel")
+                          : t("detail.summaryTemplate")}
                       </p>
                       <p className="mt-1 font-hand text-sm text-ink">{statement.summary}</p>
                     </div>
                   )}
-                  <p className="font-sketch font-bold text-ink">Statement for both phones</p>
+                  <p className="font-sketch font-bold text-ink">{t("detail.statementTitle")}</p>
                   <ul className="mt-1 space-y-0.5 font-hand text-sm text-ink sm:text-base">
                     {statement.lines.map((l) => (
                       <li key={l}>• {l}</li>
@@ -1263,18 +1283,24 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                   </ul>
                   {statement.upiLink ? (
                     <p className="mt-2 flex items-center gap-2 font-hand text-sm text-[var(--blue-ink)]">
-                      <span className="font-sketch font-bold">UPI link ready:</span>
+                      <span className="font-sketch font-bold">{t("detail.upiReady")}</span>
                       <code className="rounded bg-[var(--blue-fill)] px-1.5 py-0.5 text-xs">{statement.upiLink}</code>
                     </p>
                   ) : (
                     // P10-04b: the Settler now returns null instead of a fake link.
                     <p className="mt-2 font-hand text-sm text-[var(--red-ink)]">
-                      Ask the karigar to add their UPI ID
+                      {t("detail.askUpi")}
                     </p>
                   )}
                   <p className="mt-1 font-hand text-sm text-ink-soft">
-                    Payment clock started {fmtDateTime(statement.clockStartedAt)} · waiting for:{" "}
-                    {statement.waitingFor.length ? statement.waitingFor.join(" + ") : "nobody — both tapped"}
+                    {
+                      t("detail.clockStarted", {
+                        at: fmtDateTime(statement.clockStartedAt),
+                        who: statement.waitingFor.length
+                          ? statement.waitingFor.join(" + ")
+                          : t("detail.nobodyBoth"),
+                      })
+                    }
                   </p>
                   {statement.receipt && statement.signature ? (
                     <button
@@ -1297,7 +1323,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                         URL.revokeObjectURL(url);
                       }}
                     >
-                      Download signed receipt
+                      {t("detail.downloadReceipt")}
                     </button>
                   ) : null}
                 </div>
@@ -1316,7 +1342,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                     }, "Settler built the statements and started the clock")
                   }
                 >
-                  Run Settler: statements + payment clock + UPI link
+                  {t("detail.runSettler")}
                 </SketchButton>
               )}
             </div>
@@ -1330,18 +1356,24 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
           <SketchBox tone="green" variant="b" className="px-4 py-4">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-sketch text-lg font-bold text-[var(--green-ink)]">
-                Settlement — paid on the clock, not on mood
+                {t("detail.settled")}
               </p>
               <PaymentClockChip slip={slip} className="ml-auto" />
             </div>
             <div className="mt-2 space-y-1 font-hand text-base text-ink">
               <p>
-                Making charges: <b>{fmtRupees(slip.payment?.amount ?? slip.makingCharges ?? 0)}</b> by{" "}
+                {t("detail.makingCharges")}{" "}
+                <b>{fmtRupees(slip.payment?.amount ?? slip.makingCharges ?? 0)}</b> ·{" "}
                 {slip.payment?.method ?? "UPI"}
               </p>
-              <p>Payment clock due: {slip.payDueAt ? fmtDateTime(slip.payDueAt) : "—"}</p>
               <p>
-                Wastage: {slip.wastageActualPct}% against agreed {slip.wastageAgreedPct}%
+                {t("detail.clockDue")} {slip.payDueAt ? fmtDateTime(slip.payDueAt) : "—"}
+              </p>
+              <p>
+                {t("detail.wastageAgainst", {
+                  actual: slip.wastageActualPct ?? "—",
+                  agreed: slip.wastageAgreedPct,
+                })}
               </p>
             </div>
           </SketchBox>
@@ -1350,8 +1382,8 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
       )}
 
       <p className="font-hand text-sm text-ink-soft">
-        Every step above wrote one entry to the shared ledger. Hash-linked, so tampering shows.
-        {slip.source ? ` Created via ${slip.source}.` : ""}
+        {t("detail.footer")}
+        {slip.source ? t("detail.viaSource", { source: slip.source }) : ""}
       </p>
     </div>
   );

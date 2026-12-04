@@ -145,8 +145,8 @@ export default function Dashboard({
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         toast({
-          title: "Demo reset refused",
-          description: data.error ?? "Try again later.",
+          title: t("reset.refused"),
+          description: data.error ?? t("reset.failedHint"),
         });
         return;
       }
@@ -154,7 +154,7 @@ export default function Dashboard({
       setResetWord("");
       setSelectedSlipId(null);
       await refresh();
-      toast({ title: "Demo reset", description: "Back to the prototype's seed data." });
+      toast({ title: t("reset.done"), description: t("reset.doneHint") });
     } finally {
       setResetBusy(false);
     }
@@ -179,7 +179,11 @@ export default function Dashboard({
       {/* ---------- header ---------- */}
       <header className="sticky top-0 z-40 border-b-[2.5px] border-ink bg-paper/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
-          <button onClick={onExit} className="flex items-center gap-2" title="Back to the website">
+          <button
+            onClick={onExit}
+            className="flex items-center gap-2"
+            title={t("shell.backToWebsite")}
+          >
             <GoldBar label="1 TOLA" className="h-7 w-12" />
             <span className="font-sketch text-2xl font-bold text-ink">Tola</span>
           </button>
@@ -195,7 +199,7 @@ export default function Dashboard({
               onClick={onLogout}
               className="min-h-12 !px-3 !py-1.5 text-sm"
             >
-              Logout
+              {t("action.logout")}
             </SketchButton>
             <LanguageSwitcher className="mr-1" />
             <button
@@ -226,7 +230,7 @@ export default function Dashboard({
           </div>
         </div>
         {/* tabs */}
-        <nav aria-label="Dashboard sections" className="border-t-2 border-dashed border-ink-soft/40">
+        <nav aria-label={t("shell.sections")} className="border-t-2 border-dashed border-ink-soft/40">
           <div className="tola-scroll mx-auto flex max-w-7xl gap-1 overflow-x-auto px-3 py-1.5">
             {TABS.map((tabItem) => (
               <button
@@ -250,18 +254,15 @@ export default function Dashboard({
       {resetOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
           <div className="w-full max-w-md border-[2.5px] border-ink bg-paper p-5 sketch-c">
-            <h2 className="font-sketch text-xl font-bold text-ink">
-              Reset this shop&apos;s demo data?
-            </h2>
+            <h2 className="font-sketch text-xl font-bold text-ink">{t("reset.title")}</h2>
             <p className="mt-1 font-hand text-sm leading-snug text-ink-soft">
-              Slips, karigars and ledger rows for <strong>{state.jeweller.name}</strong> go back to
-              the seed. Other shops are not touched. A demo action like this cannot be undone.
+              {t("reset.body", { shop: state.jeweller.name })}
             </p>
             <label
               className="mt-4 block font-sketch text-sm font-bold text-ink"
               htmlFor="reset-confirm"
             >
-              Type RESET to confirm
+              {t("reset.typeWord")}
             </label>
             <input
               id="reset-confirm"
@@ -281,7 +282,7 @@ export default function Dashboard({
                 }}
                 className="min-h-12"
               >
-                Cancel
+                {t("reset.cancel")}
               </SketchButton>
               <SketchButton
                 tone="yellow"
@@ -289,7 +290,7 @@ export default function Dashboard({
                 disabled={resetWord !== "RESET" || resetBusy}
                 className="min-h-12 disabled:opacity-50"
               >
-                {resetBusy ? "Resetting…" : "Reset demo"}
+                {resetBusy ? t("reset.busy") : t("action.resetDemo")}
               </SketchButton>
             </div>
           </div>
@@ -327,10 +328,8 @@ export default function Dashboard({
 
       <footer className="mt-auto border-t-[2.5px] border-ink bg-[var(--paper-deep)]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <p className="font-hand text-sm text-ink-soft">
-            Tola — every gram, one record, two signatures.
-          </p>
-          <Kicker>Tech4Bharat 2026 | Problem 2.2: Jeweltech</Kicker>
+          <p className="font-hand text-sm text-ink-soft">{t("shell.footer")}</p>
+          <Kicker>{t("shell.problem")}</Kicker>
         </div>
       </footer>
     </div>
@@ -351,14 +350,14 @@ function Overview({
   const { t } = useTranslation();
   const { stats } = state;
   const kpis = [
-    { labelKey: "dash.goldWithKarigars" as const, value: `${stats.goldOut.toFixed(2)} g`, sub: "live balance, seen by both", tone: "gold" as const },
-    { labelKey: "dash.openSlips" as const, value: String(stats.openSlips), sub: `${stats.settledCount} settled so far`, tone: "blue" as const },
-    { labelKey: "dash.dueSoon" as const, value: String(stats.dueSoon), sub: "wedding dates come first", tone: "salmon" as const },
-    { labelKey: "dash.daysToPay" as const, value: `${stats.avgPayDays}`, sub: `${fmtRupees(stats.paidTotal)} paid by UPI`, tone: "green" as const },
+    { labelKey: "dash.goldWithKarigars" as const, value: `${stats.goldOut.toFixed(2)} g`, sub: t("overview.kpiLive"), tone: "gold" as const },
+    { labelKey: "dash.openSlips" as const, value: String(stats.openSlips), sub: t("overview.kpiSettled", { count: stats.settledCount }), tone: "blue" as const },
+    { labelKey: "dash.dueSoon" as const, value: String(stats.dueSoon), sub: t("overview.kpiWeddingFirst"), tone: "salmon" as const },
+    { labelKey: "dash.daysToPay" as const, value: `${stats.avgPayDays}`, sub: t("overview.kpiPaidByUpi", { amount: fmtRupees(stats.paidTotal) }), tone: "green" as const },
     {
       labelKey: "dash.openDisputes" as const,
       value: String(stats.disputes),
-      sub: `${stats.disputesThisMonth} opened this month · avg ${stats.avgDisputeDays}d to resolve`,
+      sub: t("overview.kpiDisputesSub", { opened: stats.disputesThisMonth, days: stats.avgDisputeDays }),
       tone: "gray" as const,
     },
   ];
@@ -385,41 +384,41 @@ function Overview({
       {/* P13: impact metrics + audit links */}
       <SketchBox tone="white" variant="b" className="px-4 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-sketch text-lg font-bold text-ink">
-            Impact · the three numbers from the deck
-          </p>
+          <p className="font-sketch text-lg font-bold text-ink">{t("impact.title")}</p>
           <span
             className="stamp ml-auto"
             style={{ background: "var(--blue-fill)", border: "2px solid var(--blue-line)", color: "var(--ink)" }}
           >
-            MONTH BY MONTH
+            {t("impact.badge")}
           </span>
         </div>
-        <p className="mt-1 font-hand text-sm text-ink-soft">
-          Computed from this ledger: disputes opened, days from approval to money received,
-          and jobs returned by the due date.
-        </p>
+        <p className="mt-1 font-hand text-sm text-ink-soft">{t("impact.subtitle")}</p>
         <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
           {[
             {
-              label: "Disputes this month",
+              label: t("impact.disputes"),
               value: String(stats.disputesThisMonth),
-              sub: `${stats.disputes} open now`,
+              sub: t("impact.openNow", { count: stats.disputes }),
             },
             {
-              label: "Avg days approval → paid",
+              label: t("impact.avgPay"),
               value: stats.avgPayDays.toFixed(1),
-              sub: `${stats.paidSample} paid slip${stats.paidSample === 1 ? "" : "s"}`,
+              sub: t(stats.paidSample === 1 ? "impact.paidSlipOne" : "impact.paidSlips", {
+                count: stats.paidSample,
+              }),
             },
             {
-              label: "Returned on time",
+              label: t("impact.onTime"),
               value: `${stats.onTimeDeliveryPct.toFixed(1)}%`,
-              sub: `${stats.onTimeCount} of ${stats.returnedCount} dated returns`,
+              sub: t("impact.onTimeSub", {
+                onTime: stats.onTimeCount,
+                total: stats.returnedCount,
+              }),
             },
             {
-              label: "Gold with karigars",
+              label: t("dash.goldWithKarigars"),
               value: `${stats.goldOut.toFixed(2)} g`,
-              sub: "same number on both phones",
+              sub: t("impact.sameNumber"),
             },
           ].map((metric) => (
             <div
@@ -440,27 +439,27 @@ function Overview({
             >
               <p className="font-hand text-[11px] text-ink-soft">{monthShort(m.month)}</p>
               <p className="font-sketch text-lg font-bold text-ink">{m.opened}</p>
-              <p className="font-hand text-[10px] text-ink-soft">opened</p>
+              <p className="font-hand text-[10px] text-ink-soft">{t("impact.opened")}</p>
             </div>
           ))}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-ink-soft/40 pt-3">
-          <span className="font-sketch text-sm font-bold text-ink">Audit &amp; month-end:</span>
+          <span className="font-sketch text-sm font-bold text-ink">{t("impact.audit")}</span>
           <a
             href="/audit/export"
             target="_blank"
             rel="noreferrer"
             className="inline-flex min-h-12 items-center font-hand text-sm text-[var(--blue-ink)] underline"
           >
-            Audit export · print view
+            {t("impact.auditPrint")}
           </a>
           <a
             href="/api/audit/export"
             className="inline-flex min-h-12 items-center font-hand text-sm text-[var(--blue-ink)] underline"
           >
-            Download CSV
+            {t("impact.downloadCsv")}
           </a>
-          <span className="font-hand text-sm text-ink-soft">Statement:</span>
+          <span className="font-hand text-sm text-ink-soft">{t("impact.statement")}</span>
           {state.karigars.map((k) => (
             <a
               key={k.id}
@@ -478,20 +477,15 @@ function Overview({
       {/* P8: customer links — no login, progress only */}
       <SketchBox tone="paper" variant="c" className="px-4 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-sketch text-lg font-bold text-ink">
-            Customer status links · no login
-          </p>
+          <p className="font-sketch text-lg font-bold text-ink">{t("customers.title")}</p>
           <span
             className="stamp ml-auto"
             style={{ background: "#fff", border: "2px solid var(--ink)", color: "var(--ink)" }}
           >
-            PROGRESS ONLY
+            {t("customers.badge")}
           </span>
         </div>
-        <p className="mt-1 font-hand text-sm text-ink-soft">
-          Send a customer a private link with the due-date countdown and the last updates. It never
-          shows gold weights, wastage, making charges, payments or the karigar&apos;s details.
-        </p>
+        <p className="mt-1 font-hand text-sm text-ink-soft">{t("customers.body")}</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {state.slips
             .filter((s) => s.publicToken)
@@ -504,7 +498,7 @@ function Overview({
                 <div className="flex flex-wrap items-baseline gap-2">
                   <span className="font-sketch font-bold text-ink">#{s.number}</span>
                   <span className="font-hand text-sm text-ink">
-                    {s.customerName ?? "No customer saved"}
+                    {s.customerName ?? t("customers.none")}
                   </span>
                   <a
                     href={customerStatusPath(s.publicToken as string)}
@@ -512,7 +506,7 @@ function Overview({
                     rel="noreferrer"
                     className="ml-auto font-hand text-sm text-[var(--blue-ink)] underline"
                   >
-                    Open status page
+                    {t("customers.open")}
                   </a>
                 </div>
                 <div className="mt-1">
@@ -534,12 +528,12 @@ function Overview({
           <div className="flex items-center justify-between">
             <p className="font-sketch text-lg font-bold text-ink">{t("dash.watcher")}</p>
             <span className="stamp" style={{ background: "var(--marker-yellow)", border: "2px solid #B99420", color: "var(--ink)" }}>
-              AI SUGGESTS · YOU APPROVE
+              {t("watcher.badge")}
             </span>
           </div>
           <div className="tola-scroll mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
             {state.alerts.length === 0 && (
-              <p className="font-hand text-base text-ink-soft">All quiet. Nothing due this week.</p>
+              <p className="font-hand text-base text-ink-soft">{t("watcher.quiet")}</p>
             )}
             {state.alerts.map((a) => (
               <AlertRow key={a.slipNumber} alert={a} onClick={() => onSelectSlip(state.slips.find((s) => s.number === a.slipNumber)?.id ?? "")} />
@@ -555,26 +549,27 @@ function Overview({
               <div>
                 <p className="font-sketch text-base font-bold text-ink">{k.name}</p>
                 <p className="font-hand text-sm text-ink-soft">
-                  {k.speciality} · {k.openSlips} open slip{k.openSlips === 1 ? "" : "s"}
+                  {t(k.openSlips === 1 ? "balances.openSlipOne" : "balances.openSlips", {
+                    speciality: k.speciality,
+                    count: k.openSlips,
+                  })}
                 </p>
               </div>
               <div className="ml-auto text-right">
                 <p className="font-sketch text-2xl font-bold text-ink">{k.goldBalance.toFixed(2)} g</p>
-                <p className="font-hand text-xs text-ink-soft">gold in his hands</p>
+                <p className="font-hand text-xs text-ink-soft">{t("balances.goldInHands")}</p>
                 <a
                   href={`/statement/karigar/${k.id}`}
                   target="_blank"
                   rel="noreferrer"
                   className="mt-1 inline-flex min-h-12 items-center font-hand text-xs text-[var(--blue-ink)] underline"
                 >
-                  Month-end statement
+                  {t("balances.statement")}
                 </a>
               </div>
             </SketchBox>
           ))}
-          <p className="font-hand text-sm text-ink-soft">
-            The same numbers sit on each karigar&apos;s phone. One record instead of two memories.
-          </p>
+          <p className="font-hand text-sm text-ink-soft">{t("balances.footer")}</p>
         </div>
       </div>
 
@@ -582,7 +577,7 @@ function Overview({
       <SketchBox tone="paper" variant="a" className="px-4 py-4">
         <div className="flex items-center justify-between">
           <p className="font-sketch text-lg font-bold text-ink">{t("dash.latestLedger")}</p>
-          <span className="font-hand text-sm text-ink-soft">append-only · hash-linked</span>
+          <span className="font-hand text-sm text-ink-soft">{t("ledger.badge")}</span>
         </div>
         <div className="mt-2 divide-y divide-dashed divide-ink-soft/40">
           {state.ledger.slice(0, 5).map((e) => (
