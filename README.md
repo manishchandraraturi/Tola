@@ -15,7 +15,7 @@ No more paper slips. No more *"I said 3%!" / "No, we said 4%!"*
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=for-the-badge&logo=prisma&logoColor=white)
 ![Tailwind](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
-![Vitest](https://img.shields.io/badge/tests-371_passing-2ea44f?style=for-the-badge&logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-399_passing-2ea44f?style=for-the-badge&logo=vitest&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-offline--first-F5A623?style=for-the-badge)
 ![i18n](https://img.shields.io/badge/EN_·_हिन्दी_·_ಕನ್ನಡ-8B5CF6?style=for-the-badge)
 
@@ -124,7 +124,7 @@ A fuller account — including what each control does *not* protect — is in [`
 | Language | TypeScript |
 | UI | Tailwind CSS 4, shadcn/ui, custom Sketch Notebook design system |
 | Database | Prisma ORM + **SQLite** (prototype). PostgreSQL is the production design |
-| Testing | Vitest: **371 passing tests** across 24 files |
+| Testing | Vitest: **399 passing tests** across 27 files |
 | Architecture | Full-stack Next.js, server-side API routes, offline-first PWA |
 
 ---
@@ -183,7 +183,7 @@ A 90-second walkthrough for judges is in [`DEMO_SCRIPT.md`](./DEMO_SCRIPT.md).
 | `npm run dev` | Start the dev server on port 3000 |
 | `npm run build` | Production build with strict type checking |
 | `npm start` | Serve the production build |
-| `npm test` | Run all 371 Vitest tests |
+| `npm test` | Run all 399 Vitest tests |
 | `npm run test:watch` | Tests in watch mode |
 | `npm run lint` | ESLint |
 | `npm run check:routes` | Route sanity check |
@@ -195,7 +195,7 @@ Deploying to Vercel or Render, or moving to PostgreSQL? See [`DEPLOYMENT.md`](./
 
 ## ✅ Quality
 
-- 🧪 **371 tests**: ledger integrity (tampering, reordering, deletion), auth privacy, cross-tenant isolation, OTP expiry/reuse, payment flows, refiner scrap acknowledgement, fair-wastage bands, AI cache/daily cap/prompt-injection defence, Lyzr agent coverage, i18n parity and offline signature gating
+- 🧪 **399 tests**: ledger integrity (tampering, reordering, deletion), auth privacy, cross-tenant isolation, OTP expiry/reuse, payment flows, refiner scrap acknowledgement, fair-wastage bands, AI cache/daily cap/prompt-injection defence, Lyzr agent coverage, i18n parity and offline signature gating
 - 🧹 **0 lint errors · 0 TypeScript errors**
 - 📦 **Production build verified**, Prisma client generated via `postinstall`
 

@@ -131,6 +131,7 @@ spoken sentence is the feature.
 - Every API route re-validates its input on the server (zod schemas and explicit field checks).
 - The demo tamper/repair routes require `NEXT_PUBLIC_DEMO=1` and a jeweller session.
 - `scripts/smoke.mjs` probes sensitive endpoints anonymously and fails if any answers `2xx`.
+- **Known limitation:** Passport consent routes (`/passport/[token]`) on dynamic pages in Next.js 16 return HTTP 200 with the 404 page body instead of a true 404 status; the route relies on body-based detection. See `P11-04b` report for details.
 - Not built: external ledger anchoring, database-level row security, real SMS delivery, PSP
   settlement, key rotation, and any audit of operator access to the SQLite file.
 

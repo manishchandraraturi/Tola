@@ -88,8 +88,8 @@ anchor the head hash somewhere we don't control."
 
 - Point at rows: agent, **provider** (`Lyzr` / `LLM` / `Rule`), latency, fallback flag, timestamp.
 - **Say:** "Every attempt is recorded, scoped to this shop. Provider `Lyzr` means a hosted agent
-  answered; `Rule` means it fell back and the numbers never moved. 371 tests cover the fallback chain
-  and the guardrails."
+  answered; `Rule` means it fell back and the numbers never moved. 399 tests cover the fallback chain
+  and the guardrails (P11-06b added 2 new test suites + resolved 1 pre-existing failure)."
 
 ---
 

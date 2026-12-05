@@ -60,7 +60,7 @@ only this table needs updating.
 ```bash
 npx tsc --noEmit     # 0
 npm run lint         # 0 errors
-npm test             # 24 files / 371 tests
+npm test             # 27 files / 399 tests
 AUTH_SECRET=build-verification-only-secret npm run build   # succeeds
 node scripts/smoke.mjs   # 5/5 anonymous probes + full two-session lifecycle → ✅ SMOKE PASSED
 ```

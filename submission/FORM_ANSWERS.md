@@ -42,7 +42,8 @@ across 24 files · Tailwind CSS 4 + a hand-drawn Sketch Notebook design system �
 
 Free for karigars; **Rs 499/month per jeweller** (up to 10 karigars) — a **proposed** price, not a
 measured one. There is no billing in the build: the plan cap only returns `409` from the add-karigar
-route, and the landing page labels the price "proposed". Scale assumption: India's gold job-work runs
+route, and the landing page labels the price "proposed". The test count was 371 at the time of
+submission; after P11-06b the full suite passes at 399 tests. 371 → 399 was the 7-test-fix effort. Scale assumption: India's gold job-work runs
 on roughly 5 million karigars (trade estimate) and two-person workshops, so distribution is
 jeweller-by-jeweller, with the karigar's app free because the jeweller pays.
 
