@@ -17,5 +17,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // Test files share one SQLite database and are not safe to run in parallel:
+    // concurrent writers cause lock/busy timeouts (e.g. slip-number allocation
+    // in tests/concurrency.test.ts). Run files one at a time, deterministically.
+    fileParallelism: false,
   },
 });
