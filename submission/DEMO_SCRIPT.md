@@ -13,8 +13,8 @@ NEXT_PUBLIC_DEMO=1 DEMO_RESET_ENABLED=1 npm run dev
 
 - Open `http://localhost:3000`, log in as the jeweller with PIN **1234** (demo mode shows the PINs).
 - Keep a second tab (or phone-sized window) logged in as karigar **Ravi** (PIN `1111`).
-- Keep DevTools open on the Console tab for the Ledger beat — `/api/ledger/verify` and the demo
-  tamper/repair routes are **API calls**, not buttons, and the console sends the session cookie.
+- No DevTools needed: the Ledger tab has **Verify Chain**, **DEMO: Tamper** and **DEMO: Repair**
+  buttons. They only exist when the server runs with `NEXT_PUBLIC_DEMO=1`.
 
 If the ledger was tampered with during rehearsal, reset first: Dashboard → **RESET** → type `RESET`.
 That path needs both demo flags, a jeweller session and the typed word, and is limited to 3 per shop
@@ -69,31 +69,14 @@ Switch to the karigar window (Ravi, PIN `1111`).
 ## 2:20–2:50 — Ledger: verify → tamper → verify (red) → repair
 
 **Ledger** tab: show the append-only list and the demo note — *"In production, the head hash is
-anchored outside the server."* Then in the DevTools Console (same tab, session cookie included):
+anchored outside the server."* Then, using the buttons under the list (no DevTools):
 
-```js
-// 1. clean chain
-await (await fetch("/api/ledger/verify")).json()
-// → { ok: true, checked: N }
+1. **Verify Chain** → green badge, *"Chain OK: N entries"*.
+2. **DEMO: Tamper** → type `RESET` in the modal → the **Verify Chain** badge turns red and names the
+   entry where the chain broke.
+3. **DEMO: Repair** → type `RESET` again → the badge is green again.
 
-// 2. edit the latest entry of this shop, leaving its stored hash alone
-await (await fetch("/api/ledger/demo-tamper", {
-  method: "POST", headers: { "content-type": "application/json" },
-  body: JSON.stringify({ action: "tamper", confirm: "RESET" })
-})).json()
-
-// 3. the chain now shows exactly where it broke
-await (await fetch("/api/ledger/verify")).json()
-// → { ok: false, checked: K, brokenAtSeq: K+1 }
-
-// 4. recompute every link (demo only, whole chain)
-await (await fetch("/api/ledger/demo-tamper", {
-  method: "POST", headers: { "content-type": "application/json" },
-  body: JSON.stringify({ action: "repair", confirm: "RESET" })
-})).json()
-await (await fetch("/api/ledger/verify")).json()
-// → { ok: true, checked: N }
-```
+The verify result refreshes by itself after each step, so there is nothing to paste into a console.
 
 **Say:** "Tamper-EVIDENT, not tamper-proof. Whoever owns the database can rewrite the chain — this
 repair button proves it. What makes it useful is that rewriting is visible, and production would
@@ -116,4 +99,4 @@ anchor the head hash somewhere we don't control."
   behaviour: Lyzr → OpenAI → rules, and the slip still completes."
 - **A route 403s:** check both demo flags are set on the running server, and that you are logged in
   as the jeweller (`DEMO_RESET_ENABLED` gates the destructive routes; a karigar gets 403).
-- **Chain already red:** run the repair snippet above, then verify again.
+- **Chain already red:** click **DEMO: Repair**, type `RESET`, then **Verify Chain** again.

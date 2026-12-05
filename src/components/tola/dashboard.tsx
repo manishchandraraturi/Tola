@@ -1377,37 +1377,28 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
 
 /* ================= Ledger ================= */
 
+type VerifyResult = { ok: boolean; checked: number; brokenAtSeq?: number };
+
 // P11-01a: recompute the whole hash chain on the server and say, in one badge,
 // whether it is intact. Green is a verified chain; red names the first break.
-function VerifyChain() {
+// P11-01b: the state lives in Ledger, so a demo tamper/repair can verify again
+// and show the badge flip without a second button.
+function VerifyChain({
+  result,
+  busy,
+  error,
+  onVerify,
+}: {
+  result: VerifyResult | null;
+  busy: boolean;
+  error: string | null;
+  onVerify: () => void;
+}) {
   const { t } = useTranslation();
-  const [result, setResult] = React.useState<null | {
-    ok: boolean;
-    checked: number;
-    brokenAtSeq?: number;
-  }>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-
-  async function verify() {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/ledger/verify", { cache: "no-store" });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((body as { error?: string }).error ?? "Could not verify the chain");
-      setResult(body as { ok: boolean; checked: number; brokenAtSeq?: number });
-    } catch (e) {
-      setResult(null);
-      setError(e instanceof Error ? e.message : "Could not verify the chain");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <SketchButton tone="green" className="!py-1.5 text-sm" disabled={busy} onClick={verify}>
+      <SketchButton tone="green" className="!py-1.5 text-sm" disabled={busy} onClick={onVerify}>
         {t("ledger.verify")}
       </SketchButton>
       {result &&
@@ -1440,10 +1431,134 @@ function VerifyChain() {
 }
 
 function Ledger({ state }: { state: StateResponse }) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const [result, setResult] = React.useState<VerifyResult | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [demoAction, setDemoAction] = React.useState<null | "tamper" | "repair">(null);
+  const [demoWord, setDemoWord] = React.useState("");
+  const [demoBusy, setDemoBusy] = React.useState(false);
+  // P11-01b: the demo buttons exist only in a demo build. The routes behind
+  // them also need DEMO_RESET_ENABLED and the typed word, so this is just UI.
+  const demo = process.env.NEXT_PUBLIC_DEMO === "1";
+
+  const verify = React.useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/ledger/verify", { cache: "no-store" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((body as { error?: string }).error ?? "Could not verify the chain");
+      setResult(body as VerifyResult);
+    } catch (e) {
+      setResult(null);
+      setError(e instanceof Error ? e.message : "Could not verify the chain");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  function openDemo(action: "tamper" | "repair") {
+    setDemoWord("");
+    setDemoAction(action);
+  }
+
+  async function runDemo() {
+    if (!demoAction || demoWord !== "RESET") return;
+    setDemoBusy(true);
+    try {
+      const res = await fetch("/api/ledger/demo-tamper", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: demoAction, confirm: "RESET" }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast({
+          title: t(demoAction === "tamper" ? "ledger.tamper" : "ledger.repair"),
+          description: data.error ?? "Could not run the demo step",
+          variant: "destructive",
+        });
+        return;
+      }
+      setDemoAction(null);
+      setDemoWord("");
+      // Show the result straight away: red after a tamper, green after a repair.
+      await verify();
+    } finally {
+      setDemoBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <SectionTitle>The shared ledger</SectionTitle>
-      <VerifyChain />
+      <VerifyChain result={result} busy={busy} error={error} onVerify={() => void verify()} />
+      {demo && (
+        <SketchBox tone="white" variant="c" className="px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="stamp" style={{ background: "var(--gray-fill)", border: "2px solid var(--ink)", color: "var(--ink)" }}>
+              DEMO
+            </span>
+            <SketchButton tone="salmon" className="!py-1.5 text-sm" onClick={() => openDemo("tamper")}>
+              {t("ledger.tamper")}
+            </SketchButton>
+            <SketchButton tone="green" className="!py-1.5 text-sm" onClick={() => openDemo("repair")}>
+              {t("ledger.repair")}
+            </SketchButton>
+            <p className="font-hand text-sm text-ink-soft">{t("ledger.tamper_hint")}</p>
+          </div>
+        </SketchBox>
+      )}
+
+      {demoAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
+          <div className="w-full max-w-md border-[2.5px] border-ink bg-paper p-5 sketch-c">
+            <h2 className="font-sketch text-xl font-bold text-ink">
+              {t(demoAction === "tamper" ? "ledger.tamper" : "ledger.repair")}
+            </h2>
+            <p className="mt-1 font-hand text-sm leading-snug text-ink-soft">
+              {t("ledger.tamper_confirm")}
+            </p>
+            <label
+              className="mt-4 block font-sketch text-sm font-bold text-ink"
+              htmlFor="ledger-demo-confirm"
+            >
+              {t("reset.typeWord")}
+            </label>
+            <input
+              id="ledger-demo-confirm"
+              value={demoWord}
+              onChange={(e) => setDemoWord(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="RESET"
+              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-mono text-base text-ink"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <SketchButton
+                tone="paper"
+                onClick={() => {
+                  setDemoAction(null);
+                  setDemoWord("");
+                }}
+                className="min-h-12"
+              >
+                {t("reset.cancel")}
+              </SketchButton>
+              <SketchButton
+                tone={demoAction === "tamper" ? "salmon" : "green"}
+                onClick={runDemo}
+                disabled={demoWord !== "RESET" || demoBusy}
+                className="min-h-12 disabled:opacity-50"
+              >
+                {t(demoAction === "tamper" ? "ledger.tamper" : "ledger.repair")}
+              </SketchButton>
+            </div>
+          </div>
+        </div>
+      )}
       <SketchBox tone="paper" variant="a" className="px-4 py-3">
         <p className="font-hand text-sm text-ink-soft sm:text-base">
           Append-only entries, each one hash-linked to the one before it. Both sides confirm with an
