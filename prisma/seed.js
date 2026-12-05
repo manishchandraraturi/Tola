@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Works on both SQLite and Postgres. Uses Prisma Client, not raw SQL.
 /* eslint-disable @typescript-eslint/no-require-imports -- this file is deliberately CommonJS so `node prisma/seed.js` runs with no tsx/ts-node build step. */
 /**
  * Standalone demo seed — plain CommonJS, so it runs with `node prisma/seed.js`

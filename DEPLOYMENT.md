@@ -39,7 +39,7 @@ Demo PINs: jeweller `1234`, Ravi `1111`, Suresh `2222`, Meena `3333`.
 | `npm run db:migrate` | Create + apply a migration after editing `schema.prisma`. |
 | `npm run db:push` | Sync the schema without a migration file (dev only). |
 | `npm run db:reset` | Drop the database and replay every migration. |
-| `npm test` | 371 Vitest tests across 24 files, against throwaway SQLite files. |
+| `npm test` | 397 Vitest tests across 27 files, against throwaway SQLite files. |
 
 ## Vercel + Neon Postgres
 
@@ -115,7 +115,12 @@ After seeding, regenerate the SQLite client before local work again:
 npx prisma generate    # back to SQLite for dev/tests
 ```
 
-### 5. Deploy and smoke it
+### Platform limits (Vercel Hobby + Neon free)
+
+> **Warning.** On Vercel Hobby, cron runs max once per day. Free Neon DB pauses
+> after 5 min inactivity — the first request may take ~5s.
+
+### 5. Post-deploy smoke
 
 Deploy from the Vercel dashboard (or `vercel --prod`), then:
 
