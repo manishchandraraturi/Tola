@@ -815,6 +815,24 @@ function AgentTrace({ runs }: { runs: AgentRunRow[] }) {
     Watcher: "Watcher",
     Settler: "Settler",
   };
+  const [status, setStatus] = React.useState<{
+    fairwastage: boolean;
+    scribe: boolean;
+    watcher: boolean;
+    settler: boolean;
+  } | null>(null);
+  React.useEffect(() => {
+    let cancelled = false;
+    fetch("/api/agents/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setStatus(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   return (
     <SketchBox tone="white" variant="a" className="px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -824,6 +842,12 @@ function AgentTrace({ runs }: { runs: AgentRunRow[] }) {
         </span>
       </div>
       <p className="mt-1 font-hand text-sm text-ink-soft">{t("trace.subtitle")}</p>
+      <p className="mt-1 font-hand text-sm text-ink-soft">
+        AI agents: Fair-wastage {status ? (status.fairwastage ? "✅" : "❌") : "…"}, Scribe{" "}
+        {status ? (status.scribe ? "✅" : "❌") : "…"}, Watcher{" "}
+        {status ? (status.watcher ? "✅" : "❌") : "…"}, Settler{" "}
+        {status ? (status.settler ? "✅" : "❌") : "…"}
+      </p>
       {runs.length === 0 ? (
         <p className="mt-3 font-hand text-sm text-ink-soft">{t("trace.empty")}</p>
       ) : (

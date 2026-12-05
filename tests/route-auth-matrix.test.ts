@@ -66,6 +66,7 @@ import { GET as fairWastage } from "@/app/api/agents/fairwastage/route";
 import { POST as scribeAgent } from "@/app/api/agents/scribe/route";
 import { POST as settlerAgent } from "@/app/api/agents/settler/route";
 import { GET as watcherAgent } from "@/app/api/agents/watcher/route";
+import { GET as statusAgent } from "@/app/api/agents/status/route";
 import { POST as watcherRun } from "@/app/api/agents/watcher/run/route";
 import { POST as readScale } from "@/app/api/scribe/scale/route";
 import { POST as transcribe } from "@/app/api/scribe/whisper/route";
@@ -162,6 +163,7 @@ const ROUTE_CLASSIFICATION: Array<{
   { method: "POST", path: "/api/agents/scribe", access: "session", note: "scribe draft" },
   { method: "POST", path: "/api/agents/settler", access: "jeweller", note: "settler drafts a statement" },
   { method: "GET", path: "/api/agents/watcher", access: "session", note: "due-date alerts" },
+  { method: "GET", path: "/api/agents/status", access: "session", note: "agent config flags" },
   // P10-06b: the cron bearer is the authorisation here, not a session.
   { method: "GET", path: "/api/agents/watcher/run", access: "public", note: "daily cron; Bearer CRON_SECRET" },
   { method: "GET", path: "/api/health", access: "public", note: "liveness/readiness probe" },
@@ -222,6 +224,7 @@ const anonymousProbes: Array<{ route: string; call: () => Promise<Response>; err
   { route: "GET /api/agents/fairwastage", call: () => fairWastage(request("GET", "/api/agents/fairwastage")) },
   { route: "POST /api/agents/scribe", call: () => scribeAgent(request("POST", "/api/agents/scribe")) },
   { route: "GET /api/agents/watcher", call: () => watcherAgent(request("GET", "/api/agents/watcher")) },
+  { route: "GET /api/agents/status", call: () => statusAgent(request("GET", "/api/agents/status")) },
   { route: "POST /api/agents/watcher/run", call: () => watcherRun(request("POST", "/api/agents/watcher/run")) },
   { route: "GET /api/audit/export", call: () => exportAudit(request("GET", "/api/audit/export")) },
   { route: "POST /api/karigar/passport/toggle", call: () => togglePassport(request("POST", "/api/karigar/passport/toggle")) },
@@ -748,5 +751,23 @@ describe("P11-01a ledger and receipt copy", () => {
   it("translates the verify action instead of copying the English label", () => {
     expect(dictionaries.hi["ledger.verify"]).not.toBe(dictionaries.en["ledger.verify"]);
     expect(dictionaries.kn["ledger.verify"]).not.toBe(dictionaries.en["ledger.verify"]);
+  });
+});
+
+// P11-06: agent status endpoint exposes only booleans.
+describe("P11-06 GET /api/agents/status", () => {
+  it("returns 200 with the four config booleans for a jeweller", async () => {
+    const res = await statusAgent(request("GET", "/api/agents/status", jewellerCookie()));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      fairwastage: boolean;
+      scribe: boolean;
+      watcher: boolean;
+      settler: boolean;
+    };
+    expect(typeof body.fairwastage).toBe("boolean");
+    expect(typeof body.scribe).toBe("boolean");
+    expect(typeof body.watcher).toBe("boolean");
+    expect(typeof body.settler).toBe("boolean");
   });
 });
