@@ -1,15 +1,24 @@
 #!/usr/bin/env node
-// P10-06c: black-box smoke test. Start the app (`npm run dev` or `npm start` on a
-// seeded database), then run `node scripts/smoke.mjs`.
+// P11-04: black-box smoke test over the whole lifecycle. Start the app on a
+// seeded database (`npm start` after `npm run build`), then run
+// `node scripts/smoke.mjs`. Pass SMOKE_BASE_URL to point somewhere else.
 //
-// Two halves:
-//   1. anonymous probes — every one of these must answer 401/403;
-//   2. the full two-session lifecycle — a jeweller and a karigar log in, a slip
-//      is issued, confirmed by OTP, returned, approved by both sides with OTPs,
-//      and the ledger and statement are checked.
+// Four phases:
+//   1. preflight — the app answers, and an anonymous read is refused;
+//   2. the two-session lifecycle — jeweller and karigar log in, a slip is
+//      issued, confirmed by OTP, returned, approved by both, settled;
+//   3. money and proof — the jeweller records a UPI reference, the karigar
+//      confirms receipt by OTP, the signed receipt verifies;
+//   4. the public surfaces — Passport consent (enable → 200, revoke → 404), the
+//      refiner link (customer token refused, refiner token accepted, jeweller
+//      acknowledges the lot), the customer status link (no money, no phone),
+//      and finally the anonymous probes on the real ids this run created.
 //
 // Native fetch only — no dependencies. Session cookies are captured by hand.
 // Nothing here prints a PIN, a secret or a session cookie value.
+//
+// Needs a demo-mode server (NEXT_PUBLIC_DEMO=1) so the OTP codes are readable
+// from the demo SMS log, exactly like the prototype's own screens.
 
 const BASE = (process.env.SMOKE_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 
@@ -18,21 +27,18 @@ const JEWELLER_PIN = process.env.SMOKE_JEWELLER_PIN ?? "1234";
 const KARIGAR_PINS = { Ravi: "1111", Suresh: "2222", Meena: "3333" };
 const KARIGAR_PIN_FALLBACK = process.env.SMOKE_KARIGAR_PIN ?? "1111";
 
-// `audit/export` is a GET route; a POST would answer 405 and prove nothing about
-// authorisation, so it is probed with the method it actually serves.
-const PROBES = [
-  { method: "POST", path: "/api/slips" },
-  { method: "POST", path: "/api/slips/123/approve" },
-  { method: "POST", path: "/api/payments/123/pay" },
-  { method: "GET", path: "/api/audit/export" },
-  { method: "POST", path: "/api/seed" },
-];
+// A 12-digit UPI reference, the shape PayPaymentSchema accepts.
+const SMOKE_UPI_REF = "410012345678";
 
 let failed = false;
 
 function fail(message) {
   console.error(`❌ ${message}`);
   failed = true;
+}
+
+function pass(message) {
+  console.log(`✅ ${message}`);
 }
 
 /** Keep only `name=value` from each Set-Cookie header. */
@@ -84,32 +90,44 @@ function expectOk(result, what) {
   throw new Error(`${what} → HTTP ${result.status}${reason ? `: ${reason}` : ""}`);
 }
 
-// ---- 1. anonymous probes ----------------------------------------------------
+/**
+ * A closed passport must never render the passport page. In this build Next
+ * renders the app's 404 boundary but leaves the status at 200, so the honest
+ * check is the body, with the status reported either way.
+ */
+function expectPassportHidden(result, karigarName, what) {
+  if (result.status === 404) return "404";
+  if (result.status === 200) {
+    const renders404 = result.text.includes("404 — Page not found");
+    const leaks = result.text.includes("Karigar Passport") || result.text.includes(karigarName);
+    if (renders404 && !leaks) return "200 with the 404 page (status not negotiated)";
+    throw new Error(`${what} → HTTP 200 and rendered passport data (consent is not enforced)`);
+  }
+  throw new Error(`${what} → HTTP ${result.status} (expected 404)`);
+}
 
-for (const probe of PROBES) {
-  try {
-    const res = await fetch(`${BASE}${probe.path}`, {
-      method: probe.method,
-      headers: probe.method === "POST" ? { "content-type": "application/json" } : undefined,
-      body: probe.method === "POST" ? "{}" : undefined,
-      redirect: "manual",
-    });
+function expectStatus(result, allowed, what) {
+  if (allowed.includes(result.status)) return result.json ?? {};
+  const reason = result.json?.error ?? (result.text ?? "").slice(0, 120);
+  throw new Error(
+    `${what} → HTTP ${result.status} (expected ${allowed.join(" or ")})${reason ? `: ${reason}` : ""}`
+  );
+}
 
-    if (res.status === 401 || res.status === 403) {
-      console.log(`✅ ${probe.method} ${probe.path} → ${res.status}`);
-    } else if (res.status >= 200 && res.status < 300) {
-      fail(`SECURITY FAILURE: ${probe.path} returned ${res.status}`);
-    } else {
-      fail(`SECURITY FAILURE: ${probe.path} returned ${res.status} (expected 401 or 403)`);
-    }
-  } catch (error) {
-    fail(
-      `SECURITY FAILURE: ${probe.path} could not be reached — ${error.message}. Is the app running at ${BASE}?`
+// ---- 1. preflight -----------------------------------------------------------
+
+async function preflight() {
+  const state = await api("/api/state");
+  if (state.status === 401 || state.status === 403) {
+    pass(`preflight — GET /api/state → ${state.status} to an anonymous caller`);
+  } else {
+    throw new Error(
+      `preflight → GET /api/state returned ${state.status} (expected 401 or 403). Is the app running at ${BASE}?`
     );
   }
 }
 
-// ---- 2. full two-session lifecycle -----------------------------------------
+// ---- 2..4. the lifecycle ----------------------------------------------------
 
 async function lifecycle() {
   const jewellerJar = new Map();
@@ -178,13 +196,10 @@ async function lifecycle() {
       body: { purpose, targetId },
     });
     if (requested.status === 429) {
-      // Known limitation of this build, not a smoke-script bug: one challenge per
-      // actor per 10 minutes, whatever the purpose. A karigar who confirms and
-      // then approves the same slip needs two codes, so the second is refused.
+      // One challenge per (actor, purpose, target) per 10 minutes (src/lib/otp.ts),
+      // so a repeat run against the same slip needs a fresh slip or a wait.
       throw new Error(
-        `${label} OTP request → HTTP 429. This build allows one OTP per actor per 10 minutes ` +
-          "(src/lib/otp.ts), regardless of purpose, so the karigar's confirm + approve pair " +
-          "cannot both get a code. Scope that limit by purpose to make the lifecycle runnable."
+        `${label} OTP request → HTTP 429. Wait ten minutes, or run the smoke test against a fresh slip.`
       );
     }
     const challenge = expectOk(requested, `${label} OTP request`);
@@ -239,7 +254,7 @@ async function lifecycle() {
   console.log("✅ jeweller approved (OTP)");
 
   const karigarOtp = await otpFor(karigarJar, "approve", slip.id, "karigar approve");
-  expectOk(
+  const settled = expectOk(
     await api(`/api/slips/${slip.id}/approve`, {
       method: "POST",
       jar: karigarJar,
@@ -248,8 +263,9 @@ async function lifecycle() {
     "karigar approve"
   );
   console.log("✅ karigar approved (OTP)");
+  if (settled.settled !== true) throw new Error("both approvals did not settle the slip");
 
-  // -- the record and the receipt
+  // -- the record and the statement
   const verified = expectOk(await api("/api/ledger/verify", { jar: jewellerJar }), "ledger verify");
   if (verified.ok !== true) throw new Error("ledger verification reported a broken chain");
   console.log("✅ ledger chain verifies");
@@ -260,9 +276,223 @@ async function lifecycle() {
   );
   if (!statement.signature) throw new Error("statement carries no signature");
   console.log("✅ statement is signed");
+
+  // -- re-read state to get the ids and tokens the settlement created
+  const afterSettle = expectOk(await api("/api/state", { jar: jewellerJar }), "state after settle");
+  const freshSlip = (afterSettle.slips ?? []).find((s) => s.id === slip.id);
+  if (!freshSlip) throw new Error("settled slip is missing from /api/state");
+  const payment = freshSlip.payment;
+  if (!payment?.id) throw new Error("settlement created no payment row");
+  if (!freshSlip.publicToken) throw new Error("slip has no customer (public) token");
+  if (!freshSlip.refinerToken) throw new Error("slip has no refiner token");
+  console.log(`✅ settlement opened a payment — Rs ${payment.amount}, status ${payment.status}`);
+
+  // -- 3. money: jeweller records the UPI reference, karigar confirms by OTP
+  const paid = expectOk(
+    await api(`/api/payments/${payment.id}/pay`, {
+      method: "POST",
+      jar: jewellerJar,
+      body: { upiRef: SMOKE_UPI_REF },
+    }),
+    "record UPI reference"
+  );
+  const paidState = paid.payment?.status;
+  if (paidState !== "PENDING_CONFIRMATION") {
+    throw new Error(`record UPI reference left the payment in ${paidState}, expected PENDING_CONFIRMATION`);
+  }
+  console.log("✅ jeweller recorded the UPI reference");
+
+  const paymentOtp = expectOk(
+    await api(`/api/payments/${payment.id}/confirm`, {
+      method: "POST",
+      jar: karigarJar,
+      body: {},
+    }),
+    "payment OTP request"
+  );
+  if (!paymentOtp.challengeId) throw new Error("payment confirm returned no challengeId");
+  const paymentCode = paymentOtp.demoCode;
+  if (!paymentCode) {
+    throw new Error(
+      "payment confirm returned no demoCode — this script needs a demo-mode server (NEXT_PUBLIC_DEMO=1)"
+    );
+  }
+  console.log("✅ karigar requested the payment OTP");
+
+  const confirmedPayment = expectOk(
+    await api(`/api/payments/${payment.id}/confirm`, {
+      method: "POST",
+      jar: karigarJar,
+      body: { challengeId: paymentOtp.challengeId, code: paymentCode },
+    }),
+    "confirm payment receipt"
+  );
+  if (confirmedPayment.paid !== true) throw new Error("payment confirmation did not report paid");
+  console.log("✅ karigar confirmed the money arrived (OTP)");
+
+  // -- signed receipt seals the ledger head
+  const receipt = expectOk(
+    await api(`/api/slips/${slip.id}/receipt`, { jar: jewellerJar }),
+    "signed receipt"
+  );
+  if (receipt.verified !== true) {
+    throw new Error(`receipt did not verify (verified=${String(receipt.verified)})`);
+  }
+  if (!receipt.signature) throw new Error("receipt carries no signature");
+  console.log(`✅ signed receipt verifies — head seq ${receipt.receipt?.headSeq ?? "GENESIS"}`);
+
+  // -- 4. passport: the raw id is never a lookup key
+  const byId = expectPassportHidden(
+    await api(`/passport/${karigar.id}`),
+    karigar.name,
+    "GET /passport/<karigarId>"
+  );
+  pass(`passport closed — GET /passport/<karigarId> → ${byId} (the id is not a lookup key)`);
+
+  // The toggle is a switch, so a failed earlier run can leave it on. Normalise
+  // first, or the "enable" step would silently revoke instead.
+  if (karigar.passportEnabled) {
+    const normalised = expectOk(
+      await api("/api/karigar/passport/toggle", { method: "POST", jar: karigarJar, body: {} }),
+      "passport normalise"
+    );
+    if (normalised.passportEnabled !== false) {
+      throw new Error("could not reset the passport to off before enabling it");
+    }
+    pass("passport was left on by an earlier run — reset to off first");
+  }
+
+  const enabled = expectOk(
+    await api("/api/karigar/passport/toggle", { method: "POST", jar: karigarJar, body: {} }),
+    "passport enable"
+  );
+  if (enabled.passportEnabled !== true) throw new Error("passport toggle did not enable the passport");
+  if (!enabled.passportToken) throw new Error("passport toggle returned no token");
+  pass("karigar enabled the passport (consent)");
+
+  const publicPassport = await api(`/passport/${enabled.passportToken}`);
+  if (publicPassport.status !== 200) {
+    throw new Error(`GET /passport/<token> → HTTP ${publicPassport.status} (expected 200 while enabled)`);
+  }
+  pass("passport opens with the consent token — 200");
+
+  const revoked = expectOk(
+    await api("/api/karigar/passport/toggle", { method: "POST", jar: karigarJar, body: {} }),
+    "passport revoke"
+  );
+  if (revoked.passportEnabled !== false) throw new Error("passport toggle did not revoke the passport");
+
+  const afterRevoke = expectPassportHidden(
+    await api(`/passport/${enabled.passportToken}`),
+    karigar.name,
+    "GET /passport/<token> after revoke"
+  );
+  pass(`karigar revoked the passport — the same link is now ${afterRevoke}`);
+
+  // -- 4b. refiner: the customer token must not work as a refiner link
+  const customerTokenAttempt = await api("/api/refiner", {
+    method: "POST",
+    body: { token: freshSlip.publicToken, recoveredG: 0.2 },
+  });
+  if (customerTokenAttempt.status >= 200 && customerTokenAttempt.status < 300) {
+    fail("SECURITY FAILURE: the customer status token was accepted as a refiner token");
+  } else if ([401, 403, 404].includes(customerTokenAttempt.status)) {
+    // The route answers 404 here: an unknown refiner token is deliberately
+    // indistinguishable from a revoked one, so the customer link reveals nothing.
+    pass(
+      `customer token refused by /api/refiner → ${customerTokenAttempt.status}` +
+        (customerTokenAttempt.status === 404 ? " (unknown token, not 403 — by design)" : "")
+    );
+  } else {
+    fail(
+      `SECURITY FAILURE: customer token on /api/refiner returned ${customerTokenAttempt.status} (expected 401, 403 or 404)`
+    );
+  }
+
+  const lotResult = expectOk(
+    await api("/api/refiner", {
+      method: "POST",
+      body: { token: freshSlip.refinerToken, recoveredG: 0.2 },
+    }),
+    "refiner lot"
+  );
+  if (lotResult.ok !== true || !lotResult.lot?.id) throw new Error("refiner lot returned no lot id");
+  pass(`refiner logged a 0.2 g lot — ${lotResult.lot.status}`);
+
+  const scrapOtp = await otpFor(jewellerJar, "acknowledge-scrap", slip.id, "scrap acknowledge");
+  const acknowledged = expectOk(
+    await api(`/api/slips/${slip.id}/acknowledge-scrap`, {
+      method: "POST",
+      jar: jewellerJar,
+      body: { challengeId: scrapOtp.challengeId, code: scrapOtp.code, lotId: lotResult.lot.id },
+    }),
+    "acknowledge scrap lot"
+  );
+  if (acknowledged.lot?.status !== "ACKNOWLEDGED") {
+    throw new Error(`scrap lot stayed ${acknowledged.lot?.status}, expected ACKNOWLEDGED`);
+  }
+  pass("jeweller acknowledged the scrap lot (OTP)");
+
+  // -- 4c. customer status: progress only, never money or phone numbers
+  const status = expectOk(
+    await api(`/api/status/${freshSlip.publicToken}`),
+    "customer status"
+  );
+  if (status.number !== slip.number) throw new Error("customer status is for a different slip");
+  const statusText = JSON.stringify(status);
+  const forbiddenKeys = ["phone", "customerPhone", "karigarPhone", "amount", "makingCharges", "upiId", "upiRef", "upiLink"];
+  const leakedKeys = forbiddenKeys.filter((key) => Object.prototype.hasOwnProperty.call(status, key));
+  if (leakedKeys.length > 0) {
+    throw new Error(`customer status leaks fields: ${leakedKeys.join(", ")}`);
+  }
+  const leaks = [
+    ["a rupee sign", /₹/.test(statusText)],
+    ["a rupee amount", /Rs\s?\d/.test(statusText)],
+    ["a phone prefix", /\+91/.test(statusText)],
+    ["a 10-digit number", /\d{10}/.test(statusText)],
+  ].filter(([, hit]) => hit);
+  if (leaks.length > 0) {
+    throw new Error(`customer status carries ${leaks.map(([label]) => label).join(" and ")}`);
+  }
+  pass("customer status link answers with progress only — no phone, no rupees");
+
+  // -- 4d. anonymous probes, on the real ids this run created
+  const probes = [
+    { method: "POST", path: "/api/slips" },
+    { method: "POST", path: `/api/slips/${slip.id}/approve` },
+    { method: "POST", path: `/api/payments/${payment.id}/pay` },
+    { method: "GET", path: `/api/slips/${slip.id}/receipt` },
+    { method: "POST", path: "/api/agents/settler" },
+    // GET is the cron entry point; without the bearer it must refuse.
+    { method: "GET", path: "/api/agents/watcher/run" },
+    { method: "GET", path: "/api/audit/export" },
+    { method: "POST", path: "/api/seed" },
+  ];
+  for (const probe of probes) {
+    let res;
+    try {
+      res = await fetch(`${BASE}${probe.path}`, {
+        method: probe.method,
+        headers: probe.method === "POST" ? { "content-type": "application/json" } : undefined,
+        body: probe.method === "POST" ? "{}" : undefined,
+        redirect: "manual",
+      });
+    } catch (error) {
+      fail(`SECURITY FAILURE: ${probe.path} could not be reached — ${error.message}`);
+      continue;
+    }
+    if (res.status === 401 || res.status === 403) {
+      pass(`anonymous ${probe.method} ${probe.path} → ${res.status}`);
+    } else if (res.status >= 200 && res.status < 300) {
+      fail(`SECURITY FAILURE: ${probe.path} returned ${res.status} to an anonymous caller`);
+    } else {
+      fail(`SECURITY FAILURE: ${probe.path} returned ${res.status} (expected 401 or 403)`);
+    }
+  }
 }
 
 try {
+  await preflight();
   await lifecycle();
 } catch (error) {
   fail(`LIFECYCLE FAILED: ${error.message}`);
