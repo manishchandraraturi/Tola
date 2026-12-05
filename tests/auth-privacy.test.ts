@@ -280,6 +280,7 @@ describe("P2 state privacy", () => {
 
 describe("P4 login rate limiting", () => {
   it("returns 429 on the 11th attempt from the same IP", async () => {
+    vi.stubEnv("DEMO_RATE_LIMIT_BYPASS", "0");
     const ip = "203.0.113.7";
     const attempt = () =>
       loginRoute(

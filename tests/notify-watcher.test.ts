@@ -402,6 +402,8 @@ describe("Watcher drafting", () => {
   // The route now reads the real throwaway database, so seed the slip these
   // expectations are written against (undoing the fake it used to be given).
   beforeEach(async () => {
+    vi.stubEnv("LYZR_API_KEY", "");
+    vi.stubEnv("LYZR_AGENT_ID_WATCHER", "");
     // The route is tenant-scoped (P10-02), so the slip belongs to the shop the
     // mocked session stands for.
     const jeweller = await client.jeweller.create({

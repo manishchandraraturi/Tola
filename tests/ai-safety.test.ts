@@ -343,6 +343,8 @@ describe("N12 — no PII in model prompts", () => {
     });
 
     vi.stubEnv("OPENAI_API_KEY", "test-key-not-real");
+    vi.stubEnv("LYZR_API_KEY", "");
+    vi.stubEnv("LYZR_AGENT_ID_SETTLER", "");
     const fetchMock = vi.fn(async () =>
       new Response(
         JSON.stringify({ choices: [{ message: { content: JSON.stringify({ summary: "ok" }) } }] }),
