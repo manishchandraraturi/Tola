@@ -1,16 +1,21 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { SketchBox, SketchButton, SectionTitle, Kicker, TapChip } from "./sketch";
+import { SketchBox, SketchButton, SectionTitle } from "./sketch";
+import { useTranslation } from "./language-switcher";
 
 export function OtpDialog({ open, purpose, targetId, title, onClose, onVerified }: { open: boolean; purpose: "issue" | "confirm" | "return" | "approve" | "resolve-dispute"; targetId?: string; title?: string; onClose: () => void; onVerified: (auth: { challengeId: string; otp: string }) => Promise<void> | void }) {
+  const { t } = useTranslation();
   const [otp, setOtp] = useState<string>("");
   const [show, setShow] = useState(false);
+  // P11-03a: an inline, translated error instead of a browser popup.
+  const [error, setError] = useState<string | null>(null);
 
   const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     let value = e.target.value.replace(/\D/g, ""); // keep only digits
     if (value.length > 6) value = value.slice(0, 6);
     setOtp(value);
+    setError(null);
   };
 
   useEffect(() => {
@@ -24,14 +29,15 @@ export function OtpDialog({ open, purpose, targetId, title, onClose, onVerified 
 
   const handleConfirm = async () => {
     if (!otp || otp.length !== 6) {
-      alert("Please enter a valid 6-digit OTP code.");
+      setError(t("otp.invalid_code"));
       return;
     }
     const challengeId = localStorage.getItem("tota_otp_challenge_id");
     if (challengeId) {
       await onVerified({ challengeId, otp });
     } else {
-      alert("No OTP challenge found. Please try again.");
+      setError(t("otp.no_challenge"));
+      return;
     }
     setShow(false);
   };
@@ -40,10 +46,8 @@ export function OtpDialog({ open, purpose, targetId, title, onClose, onVerified 
 
   return (
     <SketchBox tone="salmon" variant="c" style={{ padding: "1.5rem", maxWidth: "400px" }}>
-      <SectionTitle>{title || "OTP Confirmation"}</SectionTitle>
-      <p className="text-ink-soft small mb-4">
-        Enter the 6-digit OTP code sent to your DEMO SMS inbox
-      </p>
+      <SectionTitle>{title || t("otp.title")}</SectionTitle>
+      <p className="text-ink-soft small mb-4">{t("otp.hint")}</p>
 
       <div className="mt-4">
         <input
@@ -54,21 +58,29 @@ export function OtpDialog({ open, purpose, targetId, title, onClose, onVerified 
           pattern="[0-9]{6}"
           inputMode="numeric"
           className="w-full border-[2px] border-ink rounded paper-shadow px-3 py-2 text-3xl text-center font-sketch focus-outline"
-          aria-label="6-digit OTP code"
+          aria-label={t("otp.enter")}
           placeholder="123456"
         />
       </div>
 
+      {error && (
+        <p role="alert" className="mt-3 font-hand text-sm font-bold text-marker-red">
+          {error}
+        </p>
+      )}
+
       <div className="mt-6 flex gap-3">
         <SketchButton onClick={handleConfirm} disabled={otp.length !== 6}>
-          Confirm OTP
+          {t("otp.confirm")}
         </SketchButton>
-        <SketchButton onClick={() => setShow(false)} className="ml-3">Cancel</SketchButton>
+        <SketchButton onClick={() => setShow(false)} className="ml-3">
+          {t("common.cancel")}
+        </SketchButton>
       </div>
 
       <p className="text-ink-soft small mt-4">
         <a href="/api/notifications" className="underline text-ink-soft">
-          View DEMO SMS inbox
+          {t("otp.inbox")}
         </a>
       </p>
     </SketchBox>

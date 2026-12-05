@@ -38,7 +38,7 @@ async function post(url: string, body?: unknown) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? "Something went wrong");
+  if (!res.ok) throw new Error(data.error ?? "");
   return data;
 }
 
@@ -46,9 +46,6 @@ async function post(url: string, body?: unknown) {
 // in this build. Until then the phone footer stays honest about it.
 const OFFLINE_AND_VOICE_LIVE = false;
 
-const PHONE_FOOTER_NOTE = OFFLINE_AND_VOICE_LIVE
-  ? "works offline, syncs later · voice in Kannada or Hindi"
-  : "offline mode and voice: coming in this build";
 
 // P11-01a: the karigar can ask the server to recompute the ledger hash chain
 // from the start and see the same answer the jeweller sees.
@@ -68,11 +65,11 @@ function VerifyChain() {
     try {
       const res = await fetch("/api/ledger/verify", { cache: "no-store" });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((body as { error?: string }).error ?? "Could not verify the chain");
+      if (!res.ok) throw new Error((body as { error?: string }).error ?? "");
       setResult(body as { ok: boolean; checked: number; brokenAtSeq?: number });
     } catch (e) {
       setResult(null);
-      setError(e instanceof Error ? e.message : "Could not verify the chain");
+      setError(e instanceof Error && e.message ? e.message : t("ledger.verifyFailed"));
     } finally {
       setBusy(false);
     }
@@ -123,6 +120,7 @@ function VerifyChain() {
  */
 function UpiIdForm({ current, onSaved }: { current: string | null; onSaved: () => void }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   // Remounted through `key` when the saved value changes, so no sync effect.
   const [value, setValue] = React.useState(current ?? "");
   const [saving, setSaving] = React.useState(false);
@@ -131,12 +129,12 @@ function UpiIdForm({ current, onSaved }: { current: string | null; onSaved: () =
     setSaving(true);
     try {
       await post("/api/karigar/upi", { upiId: value.trim() });
-      toast({ title: "UPI id saved", description: "The jeweller can pay you on this id." });
+      toast({ title: t("upi.saved"), description: t("upi.savedHint") });
       onSaved();
     } catch (e) {
       toast({
-        title: "Could not save the UPI id",
-        description: (e as Error).message,
+        title: t("upi.saveFailed"),
+        description: (e as Error).message || t("common.error"),
         variant: "destructive",
       });
     } finally {
@@ -147,7 +145,7 @@ function UpiIdForm({ current, onSaved }: { current: string | null; onSaved: () =
   return (
     <div className="mt-2 border-[2px] border-ink bg-white px-2.5 py-2 sketch-c">
       <label htmlFor="karigar-upi" className="font-hand text-xs text-ink-soft">
-        Where the jeweller pays you
+        {t("karigar.upiWhere")}
       </label>
       <input
         id="karigar-upi"
@@ -165,12 +163,12 @@ function UpiIdForm({ current, onSaved }: { current: string | null; onSaved: () =
           disabled={saving || !value.trim()}
           className="min-h-10 !px-3 !py-1 text-xs"
         >
-          {saving ? "Saving…" : "Save UPI id"}
+          {saving ? t("common.saving") : t("karigar.upiSave")}
         </SketchButton>
         {current ? (
-          <span className="font-hand text-xs text-ink-soft">Paying to {current}</span>
+          <span className="font-hand text-xs text-ink-soft">{t("karigar.payingTo", { id: current })}</span>
         ) : (
-          <span className="font-hand text-xs text-marker-red">No UPI id yet — payments wait for this</span>
+          <span className="font-hand text-xs text-marker-red">{t("karigar.noUpi")}</span>
         )}
       </div>
     </div>
@@ -248,8 +246,11 @@ export default function KarigarView({
     link.remove();
     URL.revokeObjectURL(url);
     toast({
-      title: "Record downloaded",
-      description: `${mySlips.length} slip${mySlips.length === 1 ? "" : "s"} exported.`,
+      title: t("record.downloaded"),
+      description:
+        mySlips.length === 1
+          ? t("record.exportedOne")
+          : t("record.exported", { count: mySlips.length }),
     });
   }
 
@@ -276,7 +277,7 @@ export default function KarigarView({
     } catch (e) {
       toast({
         title: t("passport.failed"),
-        description: e instanceof Error ? e.message : "Try again",
+        description: e instanceof Error && e.message ? e.message : t("action.tryAgain"),
         variant: "destructive",
       });
     }
@@ -363,14 +364,14 @@ export default function KarigarView({
               <div className="mt-3 border-[2.5px] border-ink bg-[var(--marker-yellow-soft)] px-3 py-3 text-center sketch-c">
                 <p className="font-hand text-sm text-ink-soft">{t("karigar.balance")}</p>
                 <p className="font-sketch text-4xl font-bold text-ink">{me?.goldBalance.toFixed(2)} g</p>
-                <p className="font-hand text-xs text-ink-soft">the jeweller sees this same number</p>
+                <p className="font-hand text-xs text-ink-soft">{t("karigar.sameNumber")}</p>
               </div>
 
               {/* slips */}
-              <p className="mt-4 font-sketch text-sm font-bold tracking-wide text-ink-soft">MY GOLD SLIPS</p>
+              <p className="mt-4 font-sketch text-sm font-bold tracking-wide text-ink-soft">{t("karigar.mySlips")}</p>
               <div className="tola-scroll mt-2 max-h-[46vh] space-y-2 overflow-y-auto pr-1">
                 {mySlips.length === 0 && (
-                  <p className="font-hand text-sm text-ink-soft">No slips yet.</p>
+                  <p className="font-hand text-sm text-ink-soft">{t("karigar.noSlips")}</p>
                 )}
                 {mySlips.map((s) => (
                   <MySlipRow key={s.id} slip={s} me={me?.name ?? "Karigar"} onRefresh={onRefresh} />
@@ -378,10 +379,10 @@ export default function KarigarView({
               </div>
 
               {/* payments */}
-              <p className="mt-4 font-sketch text-sm font-bold tracking-wide text-ink-soft">PAYMENTS I GOT (UPI)</p>
+              <p className="mt-4 font-sketch text-sm font-bold tracking-wide text-ink-soft">{t("karigar.payments")}</p>
               <div className="mt-2 space-y-1.5">
                 {mySlips.filter((s) => s.payment).length === 0 && (
-                  <p className="font-hand text-sm text-ink-soft">Nothing yet.</p>
+                  <p className="font-hand text-sm text-ink-soft">{t("karigar.nothingYet")}</p>
                 )}
                 {mySlips
                   .filter((s) => s.payment)
@@ -389,7 +390,10 @@ export default function KarigarView({
                     <div key={s.id} className="flex items-center gap-2 border-[2px] border-[var(--green-line)] bg-[var(--green-fill)] px-2.5 py-1.5 sketch-c">
                       <BadgeCheck className="h-4 w-4 text-[var(--green-ink)]" />
                       <p className="font-hand text-sm text-ink">
-                        Slip #{s.number} · <b>{fmtRupees(s.payment?.amount ?? 0)}</b>
+                        {t("karigar.slipPaid", {
+                          number: s.number,
+                          amount: fmtRupees(s.payment?.amount ?? 0),
+                        })}
                       </p>
                       <p className="ml-auto font-hand text-[11px] text-ink-soft">
                         {s.paidAt ? fmtDateTime(s.paidAt) : ""}
@@ -397,11 +401,11 @@ export default function KarigarView({
                     </div>
                   ))}
                 <p className="font-hand text-sm text-ink-soft">
-                  Total received on this phone: <b className="text-ink">{fmtRupees(paidTotal)}</b>
+                  {t("karigar.totalReceived", { amount: fmtRupees(paidTotal) })}
                 </p>
               </div>
 
-              <p className="mt-4 font-sketch text-sm font-bold tracking-wide text-ink-soft">MY UPI ID</p>
+              <p className="mt-4 font-sketch text-sm font-bold tracking-wide text-ink-soft">{t("karigar.myUpi")}</p>
               <UpiIdForm
                 key={me?.upiId ?? "no-upi"}
                 current={me?.upiId ?? null}
@@ -409,7 +413,7 @@ export default function KarigarView({
               />
             </div>
             <p className="mt-3 text-center font-hand text-sm text-ink-soft">
-              {PHONE_FOOTER_NOTE}
+              {OFFLINE_AND_VOICE_LIVE ? t("karigar.footerLive") : t("karigar.footerSoon")}
             </p>
           </div>
 
@@ -422,29 +426,27 @@ export default function KarigarView({
               exampleSlip={mySlips[0]?.number}
             />
 
-            <Takeaway>
-              He sees the same numbers as the jeweller. That is the whole idea.
-            </Takeaway>
+            <Takeaway>{t("karigar.takeaway")}</Takeaway>
 
             <div className="grid gap-4 sm:grid-cols-3">
               <SketchBox tone="green" variant="a" className="px-4 py-3 text-center">
                 <p className="font-sketch text-2xl font-bold text-[var(--green-ink)]">{mySlips.filter((s) => s.status !== "SETTLED").length}</p>
-                <p className="font-hand text-sm text-ink">slips open now</p>
+                <p className="font-hand text-sm text-ink">{t("karigar.openNow")}</p>
               </SketchBox>
               <SketchBox tone="blue" variant="b" className="px-4 py-3 text-center">
                 <p className="font-sketch text-2xl font-bold text-[var(--blue-ink)]">{mySlips.filter((s) => s.status === "SETTLED").length}</p>
-                <p className="font-hand text-sm text-ink">slips settled</p>
+                <p className="font-hand text-sm text-ink">{t("karigar.settled")}</p>
               </SketchBox>
               <SketchBox tone="yellow" variant="c" className="px-4 py-3 text-center">
                 <p className="font-sketch text-2xl font-bold text-ink">{me?.openSlips ?? 0}</p>
-                <p className="font-hand text-sm text-ink">waiting on me</p>
+                <p className="font-hand text-sm text-ink">{t("karigar.waitingOnMe")}</p>
               </SketchBox>
             </div>
 
             <SketchBox tone="paper" variant="b" className="px-4 py-4">
-              <p className="font-sketch text-lg font-bold text-ink">My wastage history — my proof of fair dealing</p>
+              <p className="font-sketch text-lg font-bold text-ink">{t("karigar.wastageTitle")}</p>
               {settledWithWastage.length === 0 ? (
-                <p className="mt-1 font-hand text-base text-ink-soft">No settled jobs yet.</p>
+                <p className="mt-1 font-hand text-base text-ink-soft">{t("karigar.noSettled")}</p>
               ) : (
                 <div className="mt-2 space-y-1.5">
                   {settledWithWastage.map((s) => (
@@ -452,7 +454,10 @@ export default function KarigarView({
                       <span className="font-sketch font-bold">#{s.number}</span>
                       <span>{s.job}</span>
                       <span>
-                        wastage <b>{s.wastageActualPct}%</b> (agreed {s.wastageAgreedPct}%)
+                        {t("karigar.wastageLine", {
+                          actual: s.wastageActualPct ?? "",
+                          agreed: s.wastageAgreedPct,
+                        })}
                       </span>
                       <span className="ml-auto font-hand text-xs text-ink-soft">{fmtDate(s.paidAt ?? s.createdAt)}</span>
                     </div>
@@ -460,49 +465,44 @@ export default function KarigarView({
                 </div>
               )}
               <p className="mt-3 border-t-2 border-dashed border-ink-soft/40 pt-2 font-hand text-sm leading-relaxed text-ink-soft">
-                With his consent, this record can be shared with a new jeweller or a lender — his
-                <b className="text-ink"> Tola passport</b>. A clean record of delivered work is
-                trust that travels with him.
+                {t("karigar.passportNote")}
               </p>
             </SketchBox>
 
             <SketchBox tone="blue" variant="c" className="px-4 py-4">
-              <p className="font-sketch text-lg font-bold text-ink">How my wastage compares</p>
+              <p className="font-sketch text-lg font-bold text-ink">{t("karigar.compareTitle")}</p>
               {!benchForMe ? (
-                <p className="mt-1 font-hand text-base text-ink-soft">No settled jobs yet to compare.</p>
+                <p className="mt-1 font-hand text-base text-ink-soft">{t("karigar.noCompare")}</p>
               ) : (
                 <div className="mt-2 space-y-1 font-hand text-sm text-ink sm:text-base">
                   <p>
-                    My settled jobs: <b>{benchForMe.n}</b> · my average wastage:{" "}
-                    <b>{benchForMe.avg}%</b>
+                    {t("karigar.myAvg", { count: benchForMe.n, avg: benchForMe.avg })}
                   </p>
                   {benchForMe.bench ? (
                     <p>
-                      Trade range for <b>{benchForMe.bench.keyword}</b> jobs:{" "}
-                      <b>
-                        {benchForMe.bench.minPct}%–{benchForMe.bench.maxPct}%
-                      </b>{" "}
-                      (avg {benchForMe.bench.avgPct}%)
+                      {t("karigar.tradeRange", {
+                        keyword: benchForMe.bench.keyword,
+                        min: benchForMe.bench.minPct,
+                        max: benchForMe.bench.maxPct,
+                        avg: benchForMe.bench.avgPct,
+                      })}
                     </p>
                   ) : (
-                    <p className="text-ink-soft">No trade range on file for my job types yet.</p>
+                    <p className="text-ink-soft">{t("karigar.noTradeRange")}</p>
                   )}
-                  <p className="text-xs text-ink-soft">
-                    Trade ranges are a demo assumption and editable — shown so both sides compare the
-                    same numbers.
-                  </p>
+                  <p className="text-xs text-ink-soft">{t("karigar.tradeNote")}</p>
                 </div>
               )}
             </SketchBox>
 
-            <Kicker>Free for karigars, always. He never pays for Tola.</Kicker>
+            <Kicker>{t("karigar.freeKicker")}</Kicker>
           </div>
         </div>
       </main>
 
       <footer className="mt-auto border-t-[2.5px] border-ink bg-[var(--paper-deep)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <p className="font-hand text-sm text-ink-soft">Every gram, one record, two signatures.</p>
+          <p className="font-hand text-sm text-ink-soft">{t("karigar.footer")}</p>
           <Kicker>Tech4Bharat 2026 | Problem 2.2: Jeweltech</Kicker>
         </div>
       </footer>
@@ -532,7 +532,10 @@ function WhatsAppChat({
   const [messages, setMessages] = React.useState<ChatMessage[]>(() => [
     {
       from: "tola",
-      text: `Namaste ${name.split(" ")[0]}. This is Tola. Reply "balance" to see the gold in your hands, "status ${exampleSlip ?? "211"}" for a slip, or "ok ${exampleSlip ?? "211"}" to confirm a payment with an OTP.`,
+      text: t("chat.greeting", {
+        name: name.split(" ")[0],
+        slip: exampleSlip ?? "211",
+      }),
       at: clockNow(),
     },
   ]);
@@ -554,18 +557,18 @@ function WhatsAppChat({
       const data = await res.json();
       setMessages((m) => [
         ...m,
-        { from: "tola", text: data.reply ?? data.error ?? "Something went wrong.", at: clockNow() },
+        { from: "tola", text: data.reply ?? data.error ?? t("common.error"), at: clockNow() },
       ]);
       if (data.command === "ok" && data.challengeId) {
         toast({
           title: t("otp.sent"),
-          description: `Open the slip and tap “${t("otp.received")}” to enter the code.`,
+          description: t("chat.otpToast", { action: t("otp.received") }),
         });
       }
     } catch {
       setMessages((m) => [
         ...m,
-        { from: "tola", text: "I couldn't reach Tola just now. Please try again.", at: clockNow() },
+        { from: "tola", text: t("chat.unreachable"), at: clockNow() },
       ]);
     } finally {
       setBusy(false);
@@ -576,15 +579,12 @@ function WhatsAppChat({
     <SketchBox tone="green" variant="c" className="px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <MessageCircle className="h-5 w-5 text-[var(--green-ink)]" />
-        <p className="font-sketch text-lg font-bold text-ink">Karigar&apos;s WhatsApp (DEMO)</p>
+        <p className="font-sketch text-lg font-bold text-ink">{t("chat.title")}</p>
         <span className="stamp ml-auto" style={{ background: "var(--green-fill)", border: "2px solid var(--green-line)", color: "var(--green-ink)" }}>
-          WHATSAPP FIRST · SMS FALLBACK
+          {t("chat.stamp")}
         </span>
       </div>
-      <p className="mt-1 font-hand text-sm text-ink-soft">
-        The same commands work on a WhatsApp Business number when it is connected. Every answer is
-        limited to this karigar&apos;s own slips.
-      </p>
+      <p className="mt-1 font-hand text-sm text-ink-soft">{t("chat.desc")}</p>
 
       <div className="tola-scroll mt-3 max-h-64 space-y-2 overflow-y-auto rounded-sm bg-[var(--paper-deep)] px-2 py-2">
         {messages.map((m, i) => (
@@ -623,16 +623,15 @@ function WhatsAppChat({
           onKeyDown={(e) => {
             if (e.key === "Enter") send();
           }}
-          placeholder="Type balance, status 211, ok 211…"
+          placeholder={t("chat.placeholder")}
           className="min-w-0 flex-1 border-[2.5px] border-ink-soft bg-white px-2.5 py-1.5 font-hand text-sm text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
         />
         <SketchButton tone="green" className="!px-3 !py-1 text-sm" disabled={busy || !text.trim()} onClick={() => send()}>
-          Send
+          {t("action.send")}
         </SketchButton>
       </div>
       <p className="mt-2 font-hand text-xs text-ink-soft">
-        &quot;ok {exampleSlip ?? "211"}&quot; only sends the OTP — the payment is never marked received
-        without that code.
+        {t("chat.commandNote", { slip: exampleSlip ?? "211" })}
       </p>
     </SketchBox>
   );
@@ -661,7 +660,7 @@ function MySlipRow({
         </span>
         {slip.disputed && (
           <span className="stamp" style={{ background: "var(--salmon-fill)", border: "2px solid var(--marker-red)", color: "var(--ink)" }}>
-            DISPUTE
+            {t("slips.dispute")}
           </span>
         )}
         <span className="ml-auto">
@@ -669,25 +668,25 @@ function MySlipRow({
         </span>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-2 font-hand text-sm text-ink-soft">
-        <span>due</span>
+        <span>{t("slips.due")}</span>
         <DueChip
           day={fmtDate(slip.dueDate, false)}
           month={due.toLocaleDateString("en-IN", { month: "short" }).toUpperCase()}
           className="scale-90"
         />
-        {slip.isWedding && <span className="font-sketch text-xs font-bold text-marker-red">WEDDING ORDER</span>}
+        {slip.isWedding && <span className="font-sketch text-xs font-bold text-marker-red">{t("karigar.weddingOrder")}</span>}
         {slip.status === "RETURNED" && (
           <span>
-            · wastage {slip.wastageActualPct}% (agreed {slip.wastageAgreedPct}%)
+            · {t("karigar.wastageLine", { actual: slip.wastageActualPct ?? "", agreed: slip.wastageAgreedPct })}
           </span>
         )}
       </div>
 
       {slip.status === "ISSUED" && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <TapChip label="Jeweller" checked who="jeweller" />
+          <TapChip label={t("common.jeweller")} checked who="jeweller" />
           <TapChip
-            label={`Tap: it's me, ${me.split(" ")[0]}`}
+            label={t("karigar.tapMe", { name: me.split(" ")[0] })}
             checked={false}
             who="karigar"
             disabled={slip.wastageProposalStatus === "PENDING" || busy || !online}
@@ -695,8 +694,8 @@ function MySlipRow({
               request({
                 purpose: "confirm",
                 targetId: slip.id,
-                title: `Sign the confirm for slip #${slip.number}`,
-                success: "Confirmed — the gold shows in my account",
+                title: t("otp.signConfirm", { slip: slip.number }),
+                success: t("karigar.confirmDone"),
                 run: ({ challengeId, otp }) =>
                   post(`/api/slips/${slip.id}/confirm`, { challengeId, code: otp }),
               })
@@ -720,7 +719,7 @@ function MySlipRow({
       {slip.status === "RETURNED" && (
         <div className="mt-2 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <TapChip label="Jeweller" checked={slip.jewellerApproved} who="jeweller" />
+            <TapChip label={t("common.jeweller")} checked={slip.jewellerApproved} who="jeweller" />
             <TapChip
               label={t("action.approve")}
               checked={slip.karigarApproved}
@@ -730,8 +729,8 @@ function MySlipRow({
                 request({
                   purpose: "approve",
                   targetId: slip.id,
-                  title: `Sign my approval for slip #${slip.number}`,
-                  success: "Approved — waiting for the jeweller's tap, then UPI pays me",
+                  title: t("otp.signApprove", { slip: slip.number }),
+                  success: t("karigar.approveDone"),
                   run: ({ challengeId, otp }) =>
                     post(`/api/slips/${slip.id}/approve`, { challengeId, code: otp }),
                 })
@@ -746,7 +745,7 @@ function MySlipRow({
           {dialog}
           {slip.disputed && (
             <p className="font-hand text-xs font-bold text-marker-red">
-              My approval tap is locked while the dispute is open.
+              {t("karigar.approveLocked")}
             </p>
           )}
           <DisputeBox slip={slip} side="karigar" onRefresh={onRefresh} compact />
@@ -756,7 +755,7 @@ function MySlipRow({
       {slip.status === "WORKING" && (
         <>
           <p className="mt-1.5 font-hand text-sm text-ink-soft">
-            Gold is with me — the jeweller can see this balance live.
+            {t("karigar.workingNote")}
           </p>
           <DisputeBox slip={slip} side="karigar" onRefresh={onRefresh} compact />
         </>
@@ -766,8 +765,10 @@ function MySlipRow({
         <div className="mt-2 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-hand text-sm text-[var(--green-ink)]">
-              Making charges {fmtRupees(slip.payment?.amount ?? slip.makingCharges ?? 0)} by{" "}
-              {slip.payment?.method ?? "UPI"}.
+              {t("karigar.makingLine", {
+                amount: fmtRupees(slip.payment?.amount ?? slip.makingCharges ?? 0),
+                method: slip.payment?.method ?? "UPI",
+              })}
             </p>
             <PaymentClockChip slip={slip} className="ml-auto" />
           </div>

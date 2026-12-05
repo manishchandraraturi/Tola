@@ -5,6 +5,7 @@ import { ArrowRight, Check, Lock, Store, Users } from "lucide-react";
 import { SketchButton, Stamp, Kicker } from "./sketch";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { useTranslation } from "./language-switcher";
 
 type KarigarOption = { id: string; name: string };
 type JewellerOption = { id: string; name: string; city?: string };
@@ -22,6 +23,7 @@ export default function Login({
   onShowLanding?: () => void;
 }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const [role, setRole] = React.useState<"jeweller" | "karigar">("jeweller");
   const [pin, setPin] = React.useState<string>("1234");
   const [karigarId, setKarigarId] = React.useState<string>("");
@@ -65,12 +67,12 @@ export default function Login({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Login failed");
-      toast({ title: "Logged in", description: `Welcome, ${data.actor.name}` });
+      if (!res.ok) throw new Error(data.error ?? t("login.failed"));
+      toast({ title: t("login.welcomeTitle"), description: t("login.welcome", { name: data.actor.name }) });
       await onLoggedIn();
     } catch (e: any) {
-      setError(e.message ?? "Login failed");
-      toast({ title: "Login failed", description: e.message, variant: "destructive" });
+      setError(e.message || t("login.failed"));
+      toast({ title: t("login.failed"), description: e.message, variant: "destructive" });
     } finally {
       setSubmitting(false);
     }
@@ -98,9 +100,9 @@ export default function Login({
           <h1 className="mt-4 font-sketch text-4xl font-bold leading-tight text-ink sm:text-5xl">
             Tola
           </h1>
-          <Kicker className="mt-3">Dual-signed gold ledger</Kicker>
+          <Kicker className="mt-3">{t("login.tagline")}</Kicker>
           <p className="mx-auto mt-4 max-w-lg font-hand text-base text-ink-soft sm:text-lg">
-            Log in to continue. Each karigar sees only his own account.
+            {t("login.intro")}
           </p>
         </div>
 
@@ -110,7 +112,7 @@ export default function Login({
             onClick={onShowLanding}
             className="group mt-7 flex w-full items-center justify-center gap-2 border-[2.5px] border-ink bg-white px-4 py-3 font-hand text-base text-ink sketch-c transition-colors hover:bg-[var(--marker-yellow-soft)] sm:text-lg"
           >
-            View Pitch Deck &amp; How it Works
+            {t("login.pitch")}
             <ArrowRight
               className="h-5 w-5 transition-transform group-hover:translate-x-1"
               aria-hidden="true"
@@ -121,39 +123,39 @@ export default function Login({
         <div className="mt-8 space-y-6">
           {/* Role selection */}
           <div>
-            <p className="font-hand text-base font-bold text-ink">Sign in as</p>
+            <p className="font-hand text-base font-bold text-ink">{t("login.signInAs")}</p>
             <div
               role="radiogroup"
-              aria-label="Account type"
+              aria-label={t("login.accountType")}
               className="mt-3 grid gap-3 sm:grid-cols-2"
             >
               <RoleCard
                 selected={role === "jeweller"}
                 disabled={submitting}
                 icon={<Store className="h-6 w-6" aria-hidden="true" />}
-                title="Jeweller"
-                subtitle="Shop owner"
+                title={t("login.jeweller")}
+                subtitle={t("login.jewellerHint")}
                 onSelect={() => chooseRole("jeweller")}
               />
               <RoleCard
                 selected={role === "karigar"}
                 disabled={submitting}
                 icon={<Users className="h-6 w-6" aria-hidden="true" />}
-                title="Karigar login"
-                subtitle="Gold worker"
+                title={t("login.karigar")}
+                subtitle={t("login.karigarHint")}
                 onSelect={() => chooseRole("karigar")}
               />
             </div>
           </div>
 
-          {/* Jeweller account picker */}
+          {/* Jeweller picker */}
           {role === "jeweller" && (
             <div className="border-[2.5px] border-ink bg-[var(--marker-yellow-soft)]/60 p-4 sketch-c">
               <label
                 htmlFor="jeweller-account"
                 className="font-hand text-base font-bold text-ink"
               >
-                Jeweller account
+                {t("login.jewellerAccount")}
               </label>
               <select
                 id="jeweller-account"
@@ -162,7 +164,7 @@ export default function Login({
                 disabled={submitting || jewellers.length === 0}
                 className="mt-2 w-full border-[2.5px] border-ink bg-white px-3 py-3 font-hand text-base text-ink sketch-c outline-none sm:text-lg"
               >
-                {jewellers.length === 0 && <option value="">No jewellers on file</option>}
+                {jewellers.length === 0 && <option value="">{t("login.noJewellers")}</option>}
                 {jewellers.map((j) => (
                   <option key={j.id} value={j.id}>
                     {j.name}
@@ -172,7 +174,7 @@ export default function Login({
               </select>
               {jewellers.length > 0 && (
                 <p className="mt-2 font-hand text-sm text-ink-soft">
-                  Logging in to{" "}
+                  {t("login.loggingInTo")}{" "}
                   <b className="text-ink">
                     {jewellers.find((j) => j.id === selectedJewellerId)?.name ?? selectedJewellerId}
                   </b>
@@ -181,14 +183,14 @@ export default function Login({
             </div>
           )}
 
-          {/* Karigar account picker */}
+          {/* Karigar picker */}
           {role === "karigar" && (
             <div className="border-[2.5px] border-ink bg-[var(--blue-fill)]/40 p-4 sketch-c">
               <label
                 htmlFor="karigar-account"
                 className="font-hand text-base font-bold text-ink"
               >
-                Karigar account
+                {t("login.karigarAccount")}
               </label>
               <select
                 id="karigar-account"
@@ -197,7 +199,7 @@ export default function Login({
                 disabled={submitting || karigars.length === 0}
                 className="mt-2 w-full border-[2.5px] border-ink bg-white px-3 py-3 font-hand text-base text-ink sketch-c outline-none sm:text-lg"
               >
-                {karigars.length === 0 && <option value="">No karigars on file</option>}
+                {karigars.length === 0 && <option value="">{t("login.noKarigars")}</option>}
                 {karigars.map((k) => (
                   <option key={k.id} value={k.id}>
                     {k.name}
@@ -206,7 +208,7 @@ export default function Login({
               </select>
               {karigars.length > 0 && (
                 <p className="mt-2 font-hand text-sm text-ink-soft">
-                  Logging in as{" "}
+                  {t("login.loggingInAs")}{" "}
                   <b className="text-ink">
                     {karigars.find((k) => k.id === selectedKarigarId)?.name ??
                       selectedKarigarId}
@@ -219,7 +221,7 @@ export default function Login({
           {/* PIN */}
           <div>
             <label htmlFor="login-pin" className="font-hand text-base font-bold text-ink">
-              4-digit PIN
+              {t("login.pin")}
             </label>
             <div className="relative mt-2">
               <Lock
@@ -248,12 +250,12 @@ export default function Login({
             }
             className="w-full py-4 font-bold text-lg sm:text-xl"
           >
-            {submitting ? "Logging in…" : "Log in"}
+            {submitting ? t("login.busy") : t("login.submit")}
           </SketchButton>
 
           {!submitting && pin.length !== 4 && (
             <p className="-mt-2 text-center font-hand text-sm text-ink-soft">
-              Enter your 4-digit PIN to continue.
+              {t("login.pinHint")}
             </p>
           )}
         </div>
@@ -266,9 +268,9 @@ export default function Login({
 
         {DEMO && (
           <div className="mt-8 border-t-2 border-dashed border-ink-soft/60 pt-4">
-            <p className="font-hand text-sm text-ink-soft">DEMO PINs:</p>
+            <p className="font-hand text-sm text-ink-soft">{t("login.demoPins")}</p>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-              <span className="font-mono text-xs font-bold text-ink">Jeweller: 1234</span>
+              <span className="font-mono text-xs font-bold text-ink">{t("login.demoJeweller")}</span>
               <span className="font-mono text-xs font-bold text-ink">Ravi: 1111</span>
               <span className="font-mono text-xs font-bold text-ink">Suresh: 2222</span>
               <span className="font-mono text-xs font-bold text-ink">Meena: 3333</span>
@@ -278,7 +280,7 @@ export default function Login({
 
         {!submitting && (
           <p className="mt-6 text-center font-hand text-sm text-ink-soft sm:text-base">
-            By logging in, you agree to the dual-signature model: both taps confirm every change.
+            {t("login.consent")}
           </p>
         )}
       </div>

@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { SketchBox, Kicker, WavyRule } from "./sketch";
+import { useTranslation } from "./language-switcher";
 
 export function DemoSmsBar() {
+  const { t } = useTranslation();
   const [notifications, setNotifications] = useState<Array<{
     id: string;
     channel: string;
@@ -43,11 +45,11 @@ export function DemoSmsBar() {
     return () => clearInterval(interval);
   }, []);
 
-  if (loading) return <p className="text-ink-soft">Loading DEMO SMS inbox...</p>;
+  if (loading) return <p className="text-ink-soft">{t("sms.loading")}</p>;
 
   return (
     <SketchBox tone="paper" variant="b" style={{ marginBottom: "1rem", padding: "0.75rem" }}>
-      <Kicker>DEMO SMS INBOX (simulated — no real SMS sent)</Kicker>
+      <Kicker>{t("sms.title")}</Kicker>
       <WavyRule />
       {notifications
         .filter((n): n is NonNullable<typeof n> => n !== null)
@@ -76,7 +78,7 @@ export function DemoSmsBar() {
           </div>
         ))}
       {notifications.length === 0 && (
-        <p className="text-ink-soft small">No OTP messages yet. Open the OTP dialog to receive one.</p>
+        <p className="text-ink-soft small">{t("sms.empty")}</p>
       )}
     </SketchBox>
   );
