@@ -546,7 +546,7 @@ function TechStack() {
       tone: "blue" as const,
       items: [
         "Phone app (PWA) that works offline and syncs later",
-        "Voice in Kannada or Hindi (Whisper, Bhashini)",
+        "Browser speech recognition (Hindi/Kannada/English); typing works offline",
         "Scale photo to weight (vision model + OCR)",
         "WhatsApp chat for karigars who prefer it",
       ],
@@ -565,7 +565,7 @@ function TechStack() {
       name: "3. RECORD",
       tone: "green" as const,
       items: [
-        "PostgreSQL, append-only entries",
+        "Hash-linked ledger with signed receipts (SQLite dev, PostgreSQL production)",
         "Entries hash-linked, so tampering shows",
         "Both parties confirm with an OTP",
         "Each karigar sees only his own account",
@@ -576,7 +576,7 @@ function TechStack() {
       tone: "salmon" as const,
       items: [
         "UPI deep links for payouts",
-        "WhatsApp Business API, SMS fallback",
+        "WhatsApp and SMS delivery are demo adapters today; the official Business API is next",
         "Due-date and wedding-date reminders",
         "Customer status link, no login",
       ],
@@ -601,10 +601,10 @@ function TechStack() {
         ))}
       </div>
       <p className="mt-6 text-center font-sketch text-base font-bold text-ink">
-        Stack: Python, FastAPI, PostgreSQL, React PWA with an offline queue, Lyzr agents
+        Stack: Next.js 16, TypeScript, Prisma, SQLite (dev) / PostgreSQL (prod), Lyzr agents.
       </p>
       <p className="mt-2 text-center font-hand text-sm text-ink-soft">
-        Prototype scope: issue, return, settle for one jeweller and three karigars — the dashboard
+        Prototype scope: issue, return, settle for multiple jewellers and karigars, all on one shared record — the dashboard
         you can open above is exactly that prototype.
       </p>
     </section>
