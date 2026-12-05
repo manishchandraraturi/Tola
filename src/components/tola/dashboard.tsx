@@ -1255,8 +1255,16 @@ const LEVEL_TONE: Record<WatcherAlert["level"], { bg: string; line: string }> = 
   info: { bg: "var(--blue-fill)", line: "var(--blue-line)" },
 };
 
+const LEVEL_LABEL: Record<WatcherAlert["level"], TranslationKey> = {
+  "wedding-soon": "messages.level.weddingSoon",
+  overdue: "messages.level.overdue",
+  urgent: "messages.level.urgent",
+  info: "messages.level.info",
+};
+
 function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () => void }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const [busy, setBusy] = React.useState(false);
   const [lastRun, setLastRun] = React.useState<string | null>(null);
 
@@ -1276,14 +1284,14 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
     try {
       const res = await fetch("/api/agents/watcher/run", { method: "POST" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not run the Watcher");
+      if (!res.ok) throw new Error(data.error ?? t("messages.runFailed"));
       setLastRun(data.summary ?? null);
-      toast({ title: "Watcher run", description: data.summary });
+      toast({ title: t("messages.runTitle"), description: data.summary });
       onRefresh();
     } catch (e) {
       toast({
-        title: "Watcher could not send",
-        description: e instanceof Error ? e.message : "Try again",
+        title: t("messages.sendFailed"),
+        description: e instanceof Error && e.message ? e.message : t("action.tryAgain"),
         variant: "destructive",
       });
     } finally {
@@ -1294,25 +1302,22 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <SectionTitle>Message log — WhatsApp first, SMS fallback</SectionTitle>
+        <SectionTitle>{t("messages.title")}</SectionTitle>
         <SketchButton tone="yellow" className="ml-auto" disabled={busy} onClick={runWatcher}>
-          {busy ? "Sending…" : "Run the Watcher now"}
+          {busy ? t("messages.sending") : t("messages.run")}
         </SketchButton>
       </div>
-      <p className="font-hand text-sm text-ink-soft">
-        One reminder per slip, per level, per day. With no WhatsApp token configured, messages land in
-        the DEMO SMS inbox instead — nothing leaves this machine.
-      </p>
+      <p className="font-hand text-sm text-ink-soft">{t("messages.intro")}</p>
       {lastRun && <p className="font-hand text-base text-[var(--green-ink)]">{lastRun}</p>}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <SketchBox tone="yellow" variant="b" className="px-4 py-4">
           <p className="font-sketch text-lg font-bold text-ink">
-            Queued reminders · wedding dates first ({ranked.length})
+            {t("messages.queued", { count: ranked.length })}
           </p>
           <div className="tola-scroll mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
             {ranked.length === 0 && (
-              <p className="font-hand text-sm text-ink-soft">All quiet — nothing due right now.</p>
+              <p className="font-hand text-sm text-ink-soft">{t("messages.emptyQueue")}</p>
             )}
             {ranked.map((a) => {
               const tone = LEVEL_TONE[a.level];
@@ -1324,7 +1329,7 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="stamp" style={{ background: tone.bg, border: `2px solid ${tone.line}`, color: "var(--ink)" }}>
-                      {a.level.toUpperCase()}
+                      {t(LEVEL_LABEL[a.level])}
                     </span>
                     <span className="font-sketch text-sm font-bold text-ink">#{a.slipNumber}</span>
                     <span className="font-hand text-xs text-ink-soft">{a.karigarName}</span>
@@ -1337,12 +1342,10 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
         </SketchBox>
 
         <SketchBox tone="white" variant="c" className="px-4 py-4">
-          <p className="font-sketch text-lg font-bold text-ink">Sent messages</p>
+          <p className="font-sketch text-lg font-bold text-ink">{t("messages.sent")}</p>
           <div className="tola-scroll mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
             {state.notifications.length === 0 && (
-              <p className="font-hand text-sm text-ink-soft">
-                No messages yet. Run the Watcher, or request a payment OTP, and it shows here.
-              </p>
+              <p className="font-hand text-sm text-ink-soft">{t("messages.emptySent")}</p>
             )}
             {state.notifications.map((n) => (
               <div key={n.id} className="border-[2px] border-ink-soft/40 bg-white px-3 py-2 sketch-c">
@@ -1357,7 +1360,9 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
                   >
                     {n.channel}
                   </span>
-                  <span className="font-hand text-xs text-ink-soft">to {actorName(n.actor)}</span>
+                  <span className="font-hand text-xs text-ink-soft">
+                    {t("messages.to", { name: actorName(n.actor) })}
+                  </span>
                   <span className="ml-auto font-hand text-xs text-ink-soft">{fmtDateTime(n.createdAt)}</span>
                 </div>
                 <p className="mt-1 font-hand text-sm leading-snug text-ink">{n.text}</p>
@@ -1367,10 +1372,7 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
         </SketchBox>
       </div>
 
-      <Takeaway>
-        The Watcher speaks once a day per slip — early enough to matter, never so often that a karigar
-        stops reading.
-      </Takeaway>
+      <Takeaway>{t("messages.takeaway")}</Takeaway>
     </div>
   );
 }

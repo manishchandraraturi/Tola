@@ -246,3 +246,79 @@ describe("P11-03b dashboard tabs translation", () => {
     expect(found, `dashboard.tsx still contains: ${found.join(" | ")}`).toEqual([]);
   });
 });
+
+// P11-03d: the public landing page is the first thing anyone reads, so its
+// hero, section headings, CTA buttons and tab-like labels speak hi/kn too. The
+// long paragraphs, the sources list and the legal footnotes stay English on
+// purpose — see the P11-03d report.
+const MESSAGES_TAB = fs
+  .readFileSync(path.join(process.cwd(), "src", "components", "tola", "dashboard.tsx"), "utf8")
+  .slice(
+    fs.readFileSync(path.join(process.cwd(), "src", "components", "tola", "dashboard.tsx"), "utf8").indexOf("function Messages("),
+    fs.readFileSync(path.join(process.cwd(), "src", "components", "tola", "dashboard.tsx"), "utf8").indexOf("/* ================= Ledger")
+  );
+
+const MESSAGES_REMOVED = [
+  "Message log — WhatsApp first, SMS fallback",
+  "One reminder per slip, per level, per day.",
+  "Queued reminders · wedding dates first",
+  "All quiet — nothing due right now.",
+  "Sent messages",
+  "No messages yet. Run the Watcher",
+  "Watcher could not send",
+  "Could not run the Watcher",
+  "The Watcher speaks once a day per slip",
+  "Sending…",
+  "Run the Watcher now",
+  "Queued reminders",
+];
+
+const LANDING = fs.readFileSync(
+  path.join(process.cwd(), "src", "components", "tola", "landing.tsx"),
+  "utf8"
+);
+
+const LANDING_REMOVED = [
+  "Back to login",
+  "Open the dashboard",
+  "Open the jeweller dashboard",
+  "See the karigar's phone",
+  "The problem: gold leaves the counter on trust",
+  "Who is in the picture",
+  "Today versus with Tola",
+  "The solution: one slip, signed by both",
+  "Four AI agents, one job: keep it fair",
+  "The six field questions, answered in the design",
+  "Tech stack: capture, think, record, pay",
+  "Why Tola is different",
+  "Impact and benefits",
+  "Business model: free for karigars",
+  "Where the facts come from",
+  "gold accounts that",
+  "both sides trust",
+  "(a tola is the traditional Indian unit of gold)",
+  "It was 3% wastage!",
+  "No. We said 4%.",
+  "No shared record means every doubt turns into a dispute.",
+  "Same trade, same trust. One record instead of two memories.",
+  "Nothing changes without both taps. That is the whole idea.",
+  "Try the flow in the live dashboard",
+  "Open the prototype dashboard",
+  "Jeweller dashboard",
+  "Ground rules: AI suggests, people approve.",
+  "Stack: Next.js 16, TypeScript, Prisma",
+  "ERPs keep the jeweller's books.",
+  "Every gram, one record, two signatures.",
+];
+
+describe("P11-03d landing page and Messages tab translation", () => {
+  it("the landing page hero, headings and CTAs render no hardcoded English", () => {
+    const found = LANDING_REMOVED.filter((text) => LANDING.includes(text));
+    expect(found, `landing.tsx still contains: ${found.join(" | ")}`).toEqual([]);
+  });
+
+  it("the Messages tab renders no hardcoded English", () => {
+    const found = MESSAGES_REMOVED.filter((text) => MESSAGES_TAB.includes(text));
+    expect(found, `dashboard.tsx Messages tab still contains: ${found.join(" | ")}`).toEqual([]);
+  });
+});

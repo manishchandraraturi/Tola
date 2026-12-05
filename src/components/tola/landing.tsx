@@ -21,6 +21,7 @@ import {
   DueChip,
   SlipCard,
 } from "./sketch";
+import { useTranslation } from "./language-switcher";
 
 type Props = {
   onOpenDashboard?: () => void;
@@ -31,13 +32,14 @@ type Props = {
 /* ------------------------------ Nav ------------------------------ */
 
 function Nav({ onOpenDashboard, onBack }: { onOpenDashboard?: () => void; onBack?: () => void }) {
+  const { t } = useTranslation();
   const links = [
-    ["Problem", "#problem"],
-    ["Who", "#who"],
-    ["The flow", "#solution"],
-    ["Agents", "#agents"],
-    ["Pricing", "#pricing"],
-    ["Sources", "#sources"],
+    [t("landing.nav_problem"), "#problem"],
+    [t("landing.nav_who"), "#who"],
+    [t("landing.nav_flow"), "#solution"],
+    [t("landing.nav_agents"), "#agents"],
+    [t("landing.nav_pricing"), "#pricing"],
+    [t("landing.nav_sources"), "#sources"],
   ] as const;
   return (
     <header className="sticky top-0 z-40 border-b-[2.5px] border-ink bg-paper/95 backdrop-blur-sm">
@@ -60,11 +62,11 @@ function Nav({ onOpenDashboard, onBack }: { onOpenDashboard?: () => void; onBack
         <div className="ml-auto flex items-center gap-2">
           {onBack && (
             <SketchButton tone="paper" onClick={onBack} className="!py-1.5 text-sm sm:text-base">
-              Back to login
+              {t("landing.back_to_login")}
             </SketchButton>
           )}
           <SketchButton tone="yellow" onClick={onOpenDashboard} className="!py-1.5 text-sm sm:text-base">
-            Open the dashboard
+            {t("landing.open_dashboard")}
           </SketchButton>
         </div>
       </div>
@@ -75,6 +77,7 @@ function Nav({ onOpenDashboard, onBack }: { onOpenDashboard?: () => void; onBack
 /* ------------------------------ Hero ------------------------------ */
 
 function Hero({ onOpenDashboard, onOpenKarigar }: Props) {
+  const { t } = useTranslation();
   return (
     <section id="top" className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-14 pt-10 lg:grid-cols-2 lg:pt-14">
       <div>
@@ -85,11 +88,11 @@ function Hero({ onOpenDashboard, onOpenKarigar }: Props) {
           <GoldBar label="1 TOLA" className="tola-float h-12 w-24 sm:h-14 sm:w-28" />
         </div>
         <WavyRule className="mt-1 w-56" />
-        <p className="mt-2 font-hand text-lg text-ink-soft">(a tola is the traditional Indian unit of gold)</p>
+        <p className="mt-2 font-hand text-lg text-ink-soft">{t("landing.hero_note")}</p>
         <p className="mt-6 font-sketch text-3xl font-bold leading-snug text-ink sm:text-4xl">
-          gold accounts that
+          {t("landing.hero_title_1")}
           <br />
-          <Highlight className="px-2">both sides trust</Highlight>
+          <Highlight className="px-2">{t("landing.hero_title_2")}</Highlight>
         </p>
         <p className="mt-5 max-w-md font-hand text-lg leading-relaxed text-ink-soft">
           Gold given to karigars for job-work, written down twice — in his notebook and in your
@@ -98,10 +101,10 @@ function Hero({ onOpenDashboard, onOpenKarigar }: Props) {
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <SketchButton tone="yellow" onClick={onOpenDashboard}>
-            Open the jeweller dashboard
+            {t("landing.cta_jeweller")}
           </SketchButton>
           <SketchButton tone="green" onClick={onOpenKarigar}>
-            See the karigar&apos;s phone
+            {t("landing.cta_karigar")}
           </SketchButton>
         </div>
         <div className="mt-6 inline-flex flex-col gap-1 sketch px-4 py-2 bg-[var(--marker-yellow-soft)]">
@@ -159,16 +162,17 @@ function SpeechBubble({
 }
 
 function Problem() {
+  const { t } = useTranslation();
   return (
     <section id="problem" className="mx-auto max-w-6xl px-4 py-14">
-      <SectionTitle>The problem: gold leaves the counter on trust</SectionTitle>
+      <SectionTitle>{t("landing.problem_title")}</SectionTitle>
       <div className="mt-8 grid items-center gap-10 lg:grid-cols-[1.05fr_1fr]">
         <div>
           <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-8">
             <div className="text-center">
-              <SpeechBubble tone="salmon" className="tola-wiggle">It was 3% wastage!</SpeechBubble>
+              <SpeechBubble tone="salmon" className="tola-wiggle">{t("landing.problem_wastage_claim")}</SpeechBubble>
               <StickJeweller className="mx-auto mt-2 h-28 w-20" mood="worry" />
-              <p className="font-sketch text-sm font-bold text-ink-soft">Jeweller</p>
+              <p className="font-sketch text-sm font-bold text-ink-soft">{t("landing.problem_jeweller")}</p>
             </div>
             <div className="relative">
               <GoldCoin label="25.4 g?" className="h-14 w-24" />
@@ -176,9 +180,9 @@ function Problem() {
               <FlowArrow className="absolute -left-8 top-4 hidden w-9 rotate-180 sm:block" />
             </div>
             <div className="text-center">
-              <SpeechBubble tone="blue" className="tola-wiggle" >No. We said 4%.</SpeechBubble>
+              <SpeechBubble tone="blue" className="tola-wiggle" >{t("landing.problem_wastage_reply")}</SpeechBubble>
               <StickKarigar className="mx-auto mt-2 h-28 w-20" mood="worry" />
-              <p className="font-sketch text-sm font-bold text-ink-soft">Karigar</p>
+              <p className="font-sketch text-sm font-bold text-ink-soft">{t("landing.problem_karigar")}</p>
             </div>
           </div>
           <div className="mx-auto mt-8 flex max-w-md items-center gap-4">
@@ -216,7 +220,7 @@ function Problem() {
       </div>
       <SketchBox tone="salmon" variant="c" className="mx-auto mt-10 max-w-2xl px-5 py-4">
         <p className="font-sketch text-center text-lg font-bold text-ink sm:text-xl">
-          No shared record means every doubt turns into <span className="underline">a dispute.</span>
+          {t("landing.problem_closing")}
         </p>
       </SketchBox>
     </section>
@@ -226,30 +230,31 @@ function Problem() {
 /* ------------------------------ Personas ------------------------------ */
 
 function Personas() {
+  const { t } = useTranslation();
   const items = [
     {
-      title: "Jeweller",
+      title: t("landing.persona_jeweller"),
       icon: <StickJeweller className="h-24 w-16" mood="worry" />,
       body: "Juggles custom orders across many karigars.",
       fear: "Fear: gold lost with no clear reason, late orders.",
       tone: "white" as const,
     },
     {
-      title: "Karigar",
+      title: t("landing.persona_karigar"),
       icon: <StickKarigar className="h-24 w-16" mood="worry" />,
       body: "Works for several jewellers, often from home.",
       fear: "Fear: wrong numbers, weeks waiting for pay. Least power.",
       tone: "white" as const,
     },
     {
-      title: "Customer",
+      title: t("landing.persona_customer"),
       icon: <DueChip day="12" month="NOV" className="my-3" />,
       body: "Has a fixed occasion date.",
       fear: "Fear: delay, and no news until the last day.",
       tone: "white" as const,
     },
     {
-      title: "Refiner",
+      title: t("landing.persona_refiner"),
       icon: <BalanceScale className="h-20 w-28" />,
       body: "Recovers gold from workshop scrap.",
       fear: "Needs: a clear record of what scrap came from where.",
@@ -258,7 +263,7 @@ function Personas() {
   ];
   return (
     <section id="who" className="mx-auto max-w-6xl px-4 py-14">
-      <SectionTitle>Who is in the picture</SectionTitle>
+      <SectionTitle>{t("landing.who_title")}</SectionTitle>
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {items.map((p, i) => (
           <SketchBox key={p.title} tone={p.tone} variant={(["a", "b", "c", "d"] as const)[i]} className="flex flex-col items-center px-4 pb-5 pt-4 text-center">
@@ -315,37 +320,38 @@ function FlowRow({
 }
 
 function TodayVsTola() {
+  const { t } = useTranslation();
   return (
     <section className="mx-auto max-w-6xl px-4 py-14">
-      <SectionTitle>Today versus with Tola</SectionTitle>
+      <SectionTitle>{t("landing.today_title")}</SectionTitle>
       <div className="mt-8 space-y-8">
         <FlowRow
-          label="TODAY"
+          label={t("landing.today_label")}
           labelColor="var(--marker-red)"
           steps={[
-            "Gold noted in a notebook or on a slip",
-            "Wastage agreed by word",
-            "Deadlines chased by phone",
-            "Accounts squared at month end",
-            "Dispute, delay, sour relationship",
+            t("landing.today_step_1"),
+            t("landing.today_step_2"),
+            t("landing.today_step_3"),
+            t("landing.today_step_4"),
+            t("landing.today_step_5"),
           ]}
           endTone="salmon"
         />
         <FlowRow
-          label="WITH TOLA"
+          label={t("landing.tola_label")}
           labelColor="var(--green-line)"
           steps={[
-            "Issue slip on both phones, weight from a photo of the scale",
-            "Live gold balance with each karigar, seen by both",
-            "Alerts before every due date, wedding dates first",
-            "Piece and scrap weighed on return, wastage worked out",
-            "Both approve, karigar paid by UPI",
+            t("landing.tola_step_1"),
+            t("landing.tola_step_2"),
+            t("landing.tola_step_3"),
+            t("landing.tola_step_4"),
+            t("landing.tola_step_5"),
           ]}
           endTone="green"
         />
       </div>
       <Takeaway className="mx-auto mt-10 max-w-3xl">
-        Same trade, same trust. One record instead of two memories.
+        {t("landing.today_takeaway")}
       </Takeaway>
     </section>
   );
@@ -354,15 +360,16 @@ function TodayVsTola() {
 /* ------------------------------ Solution ------------------------------ */
 
 function Solution({ onOpenDashboard }: { onOpenDashboard?: () => void }) {
+  const { t } = useTranslation();
   const steps = [
-    { name: "ISSUE", tone: "blue" as const, body: "Weigh, snap the scale, both confirm" },
-    { name: "WORK", tone: "green" as const, body: "Gold balance with the karigar visible to both" },
-    { name: "RETURN", tone: "orange" as const, body: "Piece and scrap weighed, wastage worked out" },
-    { name: "SETTLE", tone: "salmon" as const, body: "Both approve, UPI payout on a clock" },
+    { name: t("landing.step_issue"), tone: "blue" as const, body: "Weigh, snap the scale, both confirm" },
+    { name: t("landing.step_work"), tone: "green" as const, body: "Gold balance with the karigar visible to both" },
+    { name: t("landing.step_return"), tone: "orange" as const, body: "Piece and scrap weighed, wastage worked out" },
+    { name: t("landing.step_settle"), tone: "salmon" as const, body: "Both approve, UPI payout on a clock" },
   ];
   return (
     <section id="solution" className="mx-auto max-w-6xl px-4 py-14">
-      <SectionTitle>The solution: one slip, signed by both</SectionTitle>
+      <SectionTitle>{t("landing.solution_title")}</SectionTitle>
 
       <div className="mt-10 grid items-center gap-6 lg:grid-cols-[auto_1fr_auto]">
         <div className="mx-auto text-center">
@@ -404,11 +411,11 @@ function Solution({ onOpenDashboard }: { onOpenDashboard?: () => void }) {
       </div>
 
       <Takeaway className="mx-auto mt-10 max-w-3xl">
-        Nothing changes without both taps. That is the whole idea.
+        {t("landing.solution_takeaway")}
       </Takeaway>
       <div className="mt-8 text-center">
         <SketchButton tone="yellow" onClick={onOpenDashboard}>
-          Try the flow in the live dashboard
+          {t("landing.cta_flow")}
         </SketchButton>
       </div>
     </section>
@@ -418,6 +425,7 @@ function Solution({ onOpenDashboard }: { onOpenDashboard?: () => void }) {
 /* ------------------------------ Agents ------------------------------ */
 
 function Agents() {
+  const { t } = useTranslation();
   const agents = [
     {
       name: "Scribe",
@@ -462,7 +470,7 @@ function Agents() {
   ];
   return (
     <section id="agents" className="mx-auto max-w-6xl px-4 py-14">
-      <SectionTitle>Four AI agents, one job: keep it fair</SectionTitle>
+      <SectionTitle>{t("landing.agents_title")}</SectionTitle>
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {agents.map((a, i) => (
           <SketchBox key={a.name} tone={a.tone} variant={(["a", "b", "c", "d"] as const)[i]} className="flex flex-col px-4 pb-4 pt-4">
@@ -483,13 +491,13 @@ function Agents() {
 
       <div className="mt-8 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <SketchBox tone="yellow" variant="c" className="px-5 py-4">
-          <p className="font-sketch text-lg font-bold text-ink">Ground rules: AI suggests, people approve.</p>
+          <p className="font-sketch text-lg font-bold text-ink">{t("landing.agents_rules_title")}</p>
           <p className="mt-1 font-hand text-base leading-relaxed text-ink">
-            The karigar sees his full account. No settlement without both taps.
+            {t("landing.agents_rules_body")}
           </p>
         </SketchBox>
         <SketchBox tone="white" variant="b" className="px-5 py-4">
-          <p className="font-sketch font-bold text-ink">Why fairness is built in:</p>
+          <p className="font-sketch font-bold text-ink">{t("landing.agents_fair_label")}</p>
           <p className="mt-1 font-hand text-sm leading-relaxed text-ink-soft">
             a West Bengal GST advance ruling records wastage allowances of 40 g and 30 g at two
             levels of one job chain, naming bargaining power as a factor. Tola makes the number
@@ -504,6 +512,7 @@ function Agents() {
 /* ------------------------------ Six questions ------------------------------ */
 
 function SixQuestions() {
+  const { t } = useTranslation();
   const rows: Array<[string, string]> = [
     ["How is gold issued and recorded today?", "Digital issue slip, photo of the scale, both confirm."],
     ["How is wastage agreed, and how often disputed?", "Agreed % is saved on the slip. Actual vs agreed shows at return."],
@@ -514,11 +523,11 @@ function SixQuestions() {
   ];
   return (
     <section className="mx-auto max-w-6xl px-4 py-14">
-      <SectionTitle>The six field questions, answered in the design</SectionTitle>
+      <SectionTitle>{t("landing.questions_title")}</SectionTitle>
       <div className="mt-8 overflow-hidden">
         <div className="grid grid-cols-[1fr_1.2fr] gap-x-4 border-b-[2.5px] border-ink pb-2">
-          <p className="font-sketch font-bold text-ink">Questions in the problem brief</p>
-          <p className="font-sketch font-bold text-ink">What Tola does</p>
+          <p className="font-sketch font-bold text-ink">{t("landing.questions_ask")}</p>
+          <p className="font-sketch font-bold text-ink">{t("landing.questions_does")}</p>
         </div>
         {rows.map(([q, a], i) => (
           <div key={i} className="grid grid-cols-[1fr_1.2fr] items-center gap-x-4 border-b border-dashed border-ink-soft/50 py-3">
@@ -540,9 +549,10 @@ function SixQuestions() {
 /* ------------------------------ Tech stack ------------------------------ */
 
 function TechStack() {
+  const { t } = useTranslation();
   const cols = [
     {
-      name: "1. CAPTURE",
+      name: t("landing.stack_capture"),
       tone: "blue" as const,
       items: [
         "Phone app (PWA) that works offline and syncs later",
@@ -552,7 +562,7 @@ function TechStack() {
       ],
     },
     {
-      name: "2. THINK",
+      name: t("landing.stack_think"),
       tone: "yellow" as const,
       items: [
         "Lyzr agents: Scribe, Watcher, Fair-wastage, Settler",
@@ -562,7 +572,7 @@ function TechStack() {
       ],
     },
     {
-      name: "3. RECORD",
+      name: t("landing.stack_record"),
       tone: "green" as const,
       items: [
         "Hash-linked ledger with signed receipts (SQLite dev, PostgreSQL production)",
@@ -572,7 +582,7 @@ function TechStack() {
       ],
     },
     {
-      name: "4. PAY + ALERT",
+      name: t("landing.stack_pay"),
       tone: "salmon" as const,
       items: [
         "UPI deep links for payouts",
@@ -584,7 +594,7 @@ function TechStack() {
   ];
   return (
     <section className="mx-auto max-w-6xl px-4 py-14">
-      <SectionTitle>Tech stack: capture, think, record, pay</SectionTitle>
+      <SectionTitle>{t("landing.stack_title")}</SectionTitle>
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {cols.map((c, i) => (
           <SketchBox key={c.name} tone={c.tone} variant={(["b", "c", "d", "a"] as const)[i]} className="px-4 py-4">
@@ -601,7 +611,7 @@ function TechStack() {
         ))}
       </div>
       <p className="mt-6 text-center font-sketch text-base font-bold text-ink">
-        Stack: Next.js 16, TypeScript, Prisma, SQLite (dev) / PostgreSQL (prod), Lyzr agents.
+        {t("landing.stack_line")}
       </p>
       <p className="mt-2 text-center font-hand text-sm text-ink-soft">
         Prototype scope: issue, return, settle for multiple jewellers and karigars, all on one shared record — the dashboard
@@ -614,6 +624,7 @@ function TechStack() {
 /* ------------------------------ Why different ------------------------------ */
 
 function Different() {
+  const { t } = useTranslation();
   const rows: Array<[string, string, string]> = [
     ["Who sees it", "Jeweller only", "Jeweller and karigar, one shared record"],
     ["Data entry", "Typed on a desktop, in English", "Voice and scale photo on a phone, Kannada or Hindi"],
@@ -623,11 +634,11 @@ function Different() {
   ];
   return (
     <section className="mx-auto max-w-5xl px-4 py-14">
-      <SectionTitle>Why Tola is different</SectionTitle>
+      <SectionTitle>{t("landing.different_title")}</SectionTitle>
       <div className="mt-8 grid grid-cols-[0.9fr_1.1fr_1.1fr] border-[2.5px] border-ink bg-white sketch-b paper-shadow">
         <div className="col-span-3 grid grid-cols-[0.9fr_1.1fr_1.1fr] border-b-[2.5px] border-ink bg-[var(--gray-fill)]">
           <div className="px-3 py-2 font-sketch font-bold text-ink text-sm sm:text-base"></div>
-          <div className="border-l-2 border-ink px-3 py-2 font-sketch font-bold text-ink-soft text-sm sm:text-base">Jeweller software today</div>
+          <div className="border-l-2 border-ink px-3 py-2 font-sketch font-bold text-ink-soft text-sm sm:text-base">{t("landing.different_today")}</div>
           <div className="border-l-2 border-ink px-3 py-2 font-sketch font-bold text-marker-red text-sm sm:text-base">Tola</div>
         </div>
         {rows.map(([k, a, b], i) => (
@@ -641,7 +652,7 @@ function Different() {
         ))}
       </div>
       <Takeaway className="mx-auto mt-8 max-w-3xl">
-        ERPs keep the jeweller&apos;s books. Tola keeps the record both can sign.
+        {t("landing.different_takeaway")}
       </Takeaway>
     </section>
   );
@@ -650,32 +661,33 @@ function Different() {
 /* ------------------------------ Impact ------------------------------ */
 
 function Impact() {
+  const { t } = useTranslation();
   const groups = [
     {
-      title: "Karigars",
+      title: t("landing.impact_karigars"),
       tone: "green" as const,
       items: ["His own account, on his own phone", "Paid on a clock, not on mood", "A verified record that travels with him"],
     },
     {
-      title: "Jewellers",
+      title: t("landing.impact_jewellers"),
       tone: "blue" as const,
       items: ["Every gram has a trail", "Orders on time, fewer disputes", "Wastage records that answer audit questions"],
     },
     {
-      title: "Customer",
+      title: t("landing.impact_customer"),
       tone: "yellow" as const,
       items: ["Wedding piece status in one link", "Early warning, not last-day shock"],
       chip: <DueChip day="12" month="NOV" className="scale-90" />,
     },
     {
-      title: "Refiners & the trade",
+      title: t("landing.impact_trade"),
       tone: "gray" as const,
       items: ["Scrap and recovery logged", "A formal trail for an informal trade"],
     },
   ];
   return (
     <section className="mx-auto max-w-6xl px-4 py-14">
-      <SectionTitle>Impact and benefits</SectionTitle>
+      <SectionTitle>{t("landing.impact_title")}</SectionTitle>
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {groups.map((g, i) => (
           <SketchBox key={g.title} tone={g.tone} variant={(["a", "b", "c", "d"] as const)[i]} className="px-4 py-4">
@@ -715,21 +727,22 @@ function Impact() {
 /* ------------------------------ Pricing ------------------------------ */
 
 function Pricing({ onOpenDashboard }: { onOpenDashboard?: () => void }) {
+  const { t } = useTranslation();
   const roadmap = [
-    { when: "NOW", body: "Issue, return, settle with voice and photo", tone: "green" as const },
-    { when: "NEXT", body: "Refiner link and customer status link", tone: "yellow" as const },
-    { when: "THEN", body: "Karigar Passport and partner credit", tone: "blue" as const },
+    { when: t("landing.roadmap_now"), body: "Issue, return, settle with voice and photo", tone: "green" as const },
+    { when: t("landing.roadmap_next"), body: "Refiner link and customer status link", tone: "yellow" as const },
+    { when: t("landing.roadmap_then"), body: "Karigar Passport and partner credit", tone: "blue" as const },
   ];
   return (
     <section id="pricing" className="mx-auto max-w-6xl px-4 py-14">
-      <SectionTitle>Business model: free for karigars</SectionTitle>
+      <SectionTitle>{t("landing.pricing_title")}</SectionTitle>
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <SketchBox tone="green" variant="a" className="px-6 py-6">
           <div className="flex items-center justify-between">
-            <p className="font-sketch text-2xl font-bold text-ink">Karigars</p>
-            <p className="font-sketch text-3xl font-bold text-[var(--green-ink)]">FREE</p>
+            <p className="font-sketch text-2xl font-bold text-ink">{t("landing.pricing_karigar")}</p>
+            <p className="font-sketch text-3xl font-bold text-[var(--green-ink)]">{t("landing.pricing_free")}</p>
           </div>
-          <p className="mt-1 font-sketch font-bold text-[var(--green-ink)]">free, always</p>
+          <p className="mt-1 font-sketch font-bold text-[var(--green-ink)]">{t("landing.pricing_free_always")}</p>
           <p className="mt-3 font-hand text-base leading-relaxed text-ink">
             Why free: a karigar works for several jewellers, so each one brings new jewellers.
           </p>
@@ -740,12 +753,12 @@ function Pricing({ onOpenDashboard }: { onOpenDashboard?: () => void }) {
         </SketchBox>
         <SketchBox tone="white" variant="b" className="px-6 py-6">
           <div className="flex items-center justify-between">
-            <p className="font-sketch text-2xl font-bold text-ink">Jewellers</p>
+            <p className="font-sketch text-2xl font-bold text-ink">{t("landing.pricing_jeweller")}</p>
             <p className="font-sketch text-3xl font-bold text-ink">
               ₹499<span className="text-lg"> /month</span>
             </p>
           </div>
-          <p className="mt-1 font-sketch font-bold text-ink-soft">proposed · up to 10 karigars</p>
+          <p className="mt-1 font-sketch font-bold text-ink-soft">{t("landing.pricing_jeweller_plan")}</p>
           <p className="mt-3 font-hand text-base leading-relaxed text-ink">
             Later: small UPI payout fee, partner credit for verified karigars.
           </p>
@@ -767,10 +780,10 @@ function Pricing({ onOpenDashboard }: { onOpenDashboard?: () => void }) {
         ))}
       </div>
 
-      <Takeaway className="mx-auto mt-10 max-w-3xl">Every gram, one record, two signatures.</Takeaway>
+      <Takeaway className="mx-auto mt-10 max-w-3xl">{t("landing.pricing_takeaway")}</Takeaway>
       <div className="mt-8 text-center">
         <SketchButton tone="yellow" onClick={onOpenDashboard}>
-          Open the prototype dashboard
+          {t("landing.cta_prototype")}
         </SketchButton>
       </div>
     </section>
@@ -780,6 +793,7 @@ function Pricing({ onOpenDashboard }: { onOpenDashboard?: () => void }) {
 /* ------------------------------ Sources ------------------------------ */
 
 function Sources() {
+  const { t } = useTranslation();
   const items = [
     ["World Gold Council — Jewellery market structure: India (gold.org)", "karigars hand-make about 55% of manufactured jewellery; only 15 to 20% of units are organised."],
     ["ITAT, Sanghi Jewellers (Hyderabad)", "tax officer questioned wastage claimed on estimate, with no day-to-day loss accounts."],
@@ -790,7 +804,7 @@ function Sources() {
   ];
   return (
     <section id="sources" className="mx-auto max-w-4xl px-4 py-14">
-      <SectionTitle>Where the facts come from</SectionTitle>
+      <SectionTitle>{t("landing.sources_title")}</SectionTitle>
       <ul className="mt-8 space-y-3">
         {items.map(([src, note], i) => (
           <li key={i} className="flex items-start gap-3">
@@ -812,6 +826,7 @@ function Sources() {
 /* ------------------------------ Footer ------------------------------ */
 
 function Footer({ onOpenDashboard, onOpenKarigar }: Props) {
+  const { t } = useTranslation();
   return (
     <footer className="mt-auto border-t-[2.5px] border-ink bg-[var(--paper-deep)]">
       <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 py-8 text-center">
@@ -820,14 +835,14 @@ function Footer({ onOpenDashboard, onOpenKarigar }: Props) {
           <p className="font-sketch text-2xl font-bold text-ink">Tola</p>
         </div>
         <p className="font-hand text-lg text-ink">
-          Every gram, one record, <Highlight>two signatures</Highlight>.
+          {t("landing.footer_tagline")} <Highlight>{t("landing.footer_tagline_hi")}</Highlight>.
         </p>
         <div className="flex flex-wrap justify-center gap-3">
           <SketchButton tone="yellow" onClick={onOpenDashboard}>
-            Jeweller dashboard
+            {t("landing.cta_footer_jeweller")}
           </SketchButton>
           <SketchButton tone="green" onClick={onOpenKarigar}>
-            Karigar&apos;s phone
+            {t("landing.cta_footer_karigar")}
           </SketchButton>
         </div>
         <Kicker className="mt-2">Tech4Bharat 2026 | Problem 2.2: Jeweltech</Kicker>
