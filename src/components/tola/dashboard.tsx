@@ -890,6 +890,7 @@ function ScribeConsole({
   const [pick, setPick] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const { toast } = useToast();
+  const { t } = useTranslation();
 
   async function run() {
     setBusy(true);
@@ -908,7 +909,7 @@ function ScribeConsole({
       // dropdown starts empty and the user picks who this slip is for.
       setPick(data.karigarId ?? "");
     } catch (e) {
-      toast({ title: "Scribe could not listen", description: e instanceof Error ? e.message : "", variant: "destructive" });
+      toast({ title: t("agents.scribeFailed"), description: e instanceof Error ? e.message : "", variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -916,17 +917,14 @@ function ScribeConsole({
 
   return (
     <SketchBox tone="blue" variant="a" className="flex flex-col px-4 py-4">
-      <p className="font-sketch text-lg font-bold text-ink">Scribe · voice and scale photos become slips</p>
-      <p className="mt-1 font-hand text-sm text-ink-soft">
-        Speak in Kannada, Hindi or English, or snap the scale. Check the confirmation card,
-        then send it to the issue form.
-      </p>
+      <p className="font-sketch text-lg font-bold text-ink">{t("agents.scribeTitle")}</p>
+      <p className="mt-1 font-hand text-sm text-ink-soft">{t("agents.scribeDesc")}</p>
       <div className="mt-3 space-y-3">
         <ScalePhotoCard onUse={(draft) => onPrefill(draft)} />
         <VoiceScribeCard karigars={karigars} onUse={(draft) => onPrefill(draft)} />
       </div>
       <p className="mt-3 font-sketch text-xs font-bold uppercase tracking-wide text-ink-soft">
-        Quick typed demo
+        {t("agents.quickDemo")}
       </p>
       <textarea
         value={text}
@@ -936,13 +934,13 @@ function ScribeConsole({
       />
       <div className="mt-2 flex flex-wrap gap-2">
         <SketchButton tone="blue" onClick={run} disabled={busy}>
-          {busy ? "Listening…" : "Let Scribe listen"}
+          {busy ? t("agents.listening") : t("agents.letListen")}
         </SketchButton>
         <button
           onClick={() => setText("14 grams 18K ring set, wastage 3, in 5 days")}
           className="font-hand text-sm text-ink-soft underline hover:text-ink"
         >
-          try another sentence
+          {t("agents.tryAnother")}
         </button>
       </div>
       {out && (
@@ -950,13 +948,13 @@ function ScribeConsole({
           <p className="font-hand text-sm text-ink">{out.heard}</p>
           <p className="mt-1 font-hand text-sm text-ink-soft">{out.note}</p>
           <label className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="font-sketch text-sm font-bold text-ink">This slip is for</span>
+            <span className="font-sketch text-sm font-bold text-ink">{t("agents.thisSlipFor")}</span>
             <select
               value={pick}
               onChange={(e) => setPick(e.target.value)}
               className="border-[2.5px] border-ink bg-white px-2 py-1 font-hand text-base text-ink sketch-c outline-none"
             >
-              {!pick && <option value="">— pick who this is for —</option>}
+              {!pick && <option value="">{t("agents.pickFor")}</option>}
               {karigars.map((k) => (
                 <option key={k.id} value={k.id}>
                   {k.name}
@@ -964,9 +962,9 @@ function ScribeConsole({
               ))}
             </select>
             {out.karigarId && pick === out.karigarId ? (
-              <span className="font-hand text-xs text-ink-soft">name matched from what was said</span>
+              <span className="font-hand text-xs text-ink-soft">{t("agents.nameMatched")}</span>
             ) : (
-              <span className="font-hand text-xs text-marker-red">no name in the note — picked by hand</span>
+              <span className="font-hand text-xs text-marker-red">{t("agents.noName")}</span>
             )}
           </label>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -986,11 +984,11 @@ function ScribeConsole({
                 })
               }
             >
-              Send to the issue form →
+              {t("agents.sendToIssue")}
             </SketchButton>
             {!pick && (
               <span className="font-hand text-xs text-ink-soft">
-                Scribe will not guess the karigar — pick one above first.
+                {t("agents.noGuess")}
               </span>
             )}
           </div>
@@ -1012,12 +1010,11 @@ function WatcherConsole({
   const [ran, setRan] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const { toast } = useToast();
+  const { t } = useTranslation();
   return (
     <SketchBox tone="yellow" variant="b" className="flex flex-col px-4 py-4">
-      <p className="font-sketch text-lg font-bold text-ink">Watcher · due dates, wedding dates first</p>
-      <p className="mt-1 font-hand text-sm text-ink-soft">
-        Watches every slip, warns early. Reminders queue for WhatsApp and SMS.
-      </p>
+      <p className="font-sketch text-lg font-bold text-ink">{t("agents.watcherTitle")}</p>
+      <p className="mt-1 font-hand text-sm text-ink-soft">{t("agents.watcherDesc")}</p>
       <div className="mt-2">
         <SketchButton
           tone="yellow"
@@ -1027,18 +1024,18 @@ function WatcherConsole({
             try {
               const res = await fetch("/api/agents/watcher/run", { method: "POST" });
               const data = await res.json();
-              if (!res.ok) throw new Error(data.error ?? "Could not run the Watcher");
+              if (!res.ok) throw new Error(data.error ?? t("agents.watcherRunFailed"));
               setRan(true);
-              toast({ title: "Watcher run", description: data.summary });
+              toast({ title: t("agents.watcherRun"), description: data.summary });
               onRefresh();
             } catch (e) {
-              toast({ title: "Watcher could not send", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
+              toast({ title: t("agents.watcherSendFailed"), description: e instanceof Error && e.message ? e.message : t("action.tryAgain"), variant: "destructive" });
             } finally {
               setBusy(false);
             }
           }}
         >
-          {busy ? "Sending…" : "Run the Watcher now"}
+          {busy ? t("agents.sending") : t("agents.runWatcher")}
         </SketchButton>
       </div>
       <div className="tola-scroll mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
@@ -1051,7 +1048,7 @@ function WatcherConsole({
             <b className="font-sketch">#{a.slipNumber}</b> · {a.message}
           </button>
         ))}
-        {alerts.length === 0 && <p className="font-hand text-sm text-ink-soft">All quiet right now.</p>}
+        {alerts.length === 0 && <p className="font-hand text-sm text-ink-soft">{t("agents.allQuiet")}</p>}
       </div>
     </SketchBox>
   );
@@ -1072,12 +1069,11 @@ function FairConsole() {
     }>;
   }>(null);
   const [busy, setBusy] = React.useState(false);
+  const { t } = useTranslation();
   return (
     <SketchBox tone="green" variant="c" className="flex flex-col px-4 py-4">
-      <p className="font-sketch text-lg font-bold text-ink">Fair-wastage · plain words, never accuses</p>
-      <p className="mt-1 font-hand text-sm text-ink-soft">
-        Compares each job with that pair&apos;s history and the usual range.
-      </p>
+      <p className="font-sketch text-lg font-bold text-ink">{t("agents.fairTitle")}</p>
+      <p className="mt-1 font-hand text-sm text-ink-soft">{t("agents.fairDesc")}</p>
       <div className="mt-2">
         <SketchButton
           tone="green"
@@ -1089,7 +1085,7 @@ function FairConsole() {
             setBusy(false);
           }}
         >
-          {busy ? "Checking…" : "Check every pair"}
+          {busy ? t("agents.checking") : t("agents.checkEveryPair")}
         </SketchButton>
       </div>
       {out && (
@@ -1099,13 +1095,13 @@ function FairConsole() {
           {/* trade-wide ranges — demo assumption, editable */}
           <div className="border-[2px] border-dashed border-ink-soft/60 bg-white px-3 py-2 sketch-c">
             <p className="font-sketch text-xs font-bold uppercase tracking-wide text-ink-soft">
-              Trade-wide ranges · demo assumption, editable
+              {t("agents.tradeRanges")}
             </p>
             <div className="mt-1 flex flex-wrap gap-2 font-hand text-sm text-ink">
-              {out.trade.map((t) => (
-                <span key={t.keyword} className="border-[2px] border-ink-soft/50 px-2 py-0.5 sketch-c">
-                  {t.keyword} {t.minPct}%–{t.maxPct}%{" "}
-                  <span className="text-ink-soft">(avg {t.avgPct}%)</span>
+              {out.trade.map((row) => (
+                <span key={row.keyword} className="border-[2px] border-ink-soft/50 px-2 py-0.5 sketch-c">
+                  {row.keyword} {row.minPct}%–{row.maxPct}%{" "}
+                  <span className="text-ink-soft">{t("agents.avg", { pct: row.avgPct })}</span>
                 </span>
               ))}
             </div>
@@ -1116,15 +1112,20 @@ function FairConsole() {
               <p className="font-sketch text-sm font-bold text-ink">
                 {b.name}{" "}
                 <span className="font-hand font-normal text-ink-soft">
-                  · {b.jobs} settled job{b.jobs === 1 ? "" : "s"}
+                  {t(b.jobs === 1 ? "agents.settledJobOne" : "agents.settledJobs", { count: b.jobs })}
                 </span>
               </p>
               <p className="mt-0.5 font-hand text-xs text-ink-soft">
                 {b.pairBand
-                  ? `his usual ${b.pairBand.q1}%–${b.pairBand.q3}% (median ${b.pairBand.median}%, n=${b.pairBand.n})`
-                  : "not enough history yet — trade benchmark used"}
+                  ? t("agents.hisUsual", {
+                      q1: b.pairBand.q1,
+                      q3: b.pairBand.q3,
+                      median: b.pairBand.median,
+                      count: b.pairBand.n,
+                    })
+                  : t("agents.notEnoughHistory")}
                 {b.agreedAvg !== null && b.actualAvg !== null
-                  ? ` · agreed avg ${b.agreedAvg}% vs actual avg ${b.actualAvg}%`
+                  ? t("agents.agreedVsActual", { agreed: b.agreedAvg, actual: b.actualAvg })
                   : ""}
               </p>
               {b.flags.map((f) => (
@@ -1164,6 +1165,7 @@ function SettlerConsole({
   const [out, setOut] = React.useState<null | { lines: string[]; upiLink: string | null; clockStartedAt: string; waitingFor: string[] }>(null);
   const [busy, setBusy] = React.useState(false);
   const { toast } = useToast();
+  const { t } = useTranslation();
 
   React.useEffect(() => {
     if (!slips.find((s) => s.id === slipId)) {
@@ -1177,14 +1179,10 @@ function SettlerConsole({
 
   return (
     <SketchBox tone="salmon" variant="d" className="flex flex-col px-4 py-4">
-      <p className="font-sketch text-lg font-bold text-ink">Settler · statements, clock, UPI</p>
-      <p className="mt-1 font-hand text-sm text-ink-soft">
-        Builds both statements, starts the payment clock, waits for both approvals.
-      </p>
+      <p className="font-sketch text-lg font-bold text-ink">{t("agents.settlerTitle")}</p>
+      <p className="mt-1 font-hand text-sm text-ink-soft">{t("agents.settlerDesc")}</p>
       {slips.length === 0 ? (
-        <p className="mt-3 font-hand text-base text-ink-soft">
-          No returned slips waiting right now. Record a return on a slip first.
-        </p>
+        <p className="mt-3 font-hand text-base text-ink-soft">{t("agents.noReturned")}</p>
       ) : (
         <>
           <select
@@ -1197,7 +1195,7 @@ function SettlerConsole({
           >
             {slips.map((s) => (
               <option key={s.id} value={s.id}>
-                Slip #{s.number} · {s.job} · {s.karigarName}
+                {t("agents.slipOption", { number: s.number, job: s.job, name: s.karigarName })}
               </option>
             ))}
           </select>
@@ -1218,13 +1216,13 @@ function SettlerConsole({
                   setOut(data.statement);
                   onRefresh();
                 } catch (e) {
-                  toast({ title: "Settler cannot start", description: e instanceof Error ? e.message : "", variant: "destructive" });
+                  toast({ title: t("agents.settlerFailed"), description: e instanceof Error ? e.message : "", variant: "destructive" });
                 } finally {
                   setBusy(false);
                 }
               }}
             >
-              {busy ? "Building…" : "Build statements + start the clock"}
+              {busy ? t("agents.building") : t("agents.buildStatements")}
             </SketchButton>
           </div>
           {out && (
@@ -1235,8 +1233,10 @@ function SettlerConsole({
                 ))}
               </ul>
               <p className="mt-2 font-hand text-xs text-ink-soft">
-                Clock started {fmtDateTime(out.clockStartedAt)} · waiting for{" "}
-                {out.waitingFor.length ? out.waitingFor.join(" + ") : "nobody"}
+                {t("agents.clockStarted", {
+                  at: fmtDateTime(out.clockStartedAt),
+                  who: out.waitingFor.length ? out.waitingFor.join(" + ") : t("agents.nobody"),
+                })}
               </p>
             </div>
           )}
@@ -1449,15 +1449,15 @@ function Ledger({ state }: { state: StateResponse }) {
     try {
       const res = await fetch("/api/ledger/verify", { cache: "no-store" });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((body as { error?: string }).error ?? "Could not verify the chain");
+      if (!res.ok) throw new Error((body as { error?: string }).error ?? "");
       setResult(body as VerifyResult);
     } catch (e) {
       setResult(null);
-      setError(e instanceof Error ? e.message : "Could not verify the chain");
+      setError(e instanceof Error && e.message ? e.message : t("ledger.verifyFailed"));
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [t]);
 
   function openDemo(action: "tamper" | "repair") {
     setDemoWord("");
@@ -1477,7 +1477,7 @@ function Ledger({ state }: { state: StateResponse }) {
       if (!res.ok) {
         toast({
           title: t(demoAction === "tamper" ? "ledger.tamper" : "ledger.repair"),
-          description: data.error ?? "Could not run the demo step",
+          description: data.error ?? t("ledger.demoFailed"),
           variant: "destructive",
         });
         return;
@@ -1493,7 +1493,7 @@ function Ledger({ state }: { state: StateResponse }) {
 
   return (
     <div className="space-y-5">
-      <SectionTitle>The shared ledger</SectionTitle>
+      <SectionTitle>{t("ledger.title")}</SectionTitle>
       <VerifyChain result={result} busy={busy} error={error} onVerify={() => void verify()} />
       {demo && (
         <SketchBox tone="white" variant="c" className="px-4 py-3">
@@ -1560,13 +1560,9 @@ function Ledger({ state }: { state: StateResponse }) {
         </div>
       )}
       <SketchBox tone="paper" variant="a" className="px-4 py-3">
-        <p className="font-hand text-sm text-ink-soft sm:text-base">
-          Append-only entries, each one hash-linked to the one before it. Both sides confirm with an
-          OTP on their own phone. If anyone edits yesterday&apos;s entry, the chain shows it — that
-          is the whole point of a record both sides trust.
-        </p>
+        <p className="font-hand text-sm text-ink-soft sm:text-base">{t("ledger.intro")}</p>
       </SketchBox>
-      <p className="font-hand text-xs text-[var(--red-ink)] mt-1">Demo only. In production, the head hash is anchored outside the server.</p>
+      <p className="font-hand text-xs text-[var(--red-ink)] mt-1">{t("ledger.demoNote")}</p>
       <div className="tola-scroll max-h-[65vh] space-y-2 overflow-y-auto pr-1">
         {state.ledger.map((e, i) => {
           const tone = KIND_TONE[e.kind] ?? KIND_TONE.ISSUE;
@@ -1579,7 +1575,9 @@ function Ledger({ state }: { state: StateResponse }) {
                     {e.kind}
                   </span>
                   {e.slip?.number && (
-                    <span className="font-sketch text-sm font-bold text-ink">slip #{e.slip.number}</span>
+                    <span className="font-sketch text-sm font-bold text-ink">
+                      {t("ledger.slipRef", { number: e.slip.number })}
+                    </span>
                   )}
                   <span className="font-hand text-xs text-ink-soft">{fmtDateTime(e.createdAt)}</span>
                   <span className="ml-auto font-mono text-[10px] text-ink-soft" title={e.hash}>

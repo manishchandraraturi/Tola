@@ -113,7 +113,7 @@ export function useOtpAction(onDone: () => void) {
     } catch (e) {
       toast({
         title: t("otp.sendFailed"),
-        description: e instanceof Error ? e.message : "Try again",
+        description: e instanceof Error && e.message ? e.message : t("action.tryAgain"),
         variant: "destructive",
       });
     } finally {
@@ -128,7 +128,7 @@ export function useOtpAction(onDone: () => void) {
       await task.run(auth);
       toast({
         title: task.success,
-        description: "The ledger got a new entry. Both sides see it.",
+        description: t("common.ledgerEntry"),
       });
       setTask(null);
       setChallengeId(null);
@@ -136,7 +136,7 @@ export function useOtpAction(onDone: () => void) {
       setError(null);
       onDone();
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Try again";
+      const message = e instanceof Error && e.message ? e.message : t("action.tryAgain");
       setError(message);
       // Keep the same challenge open so the code can simply be re-entered.
       setAttempt((n) => n + 1);
@@ -209,14 +209,19 @@ export function CustomerShareButtons({
     navigator.clipboard
       .writeText(url)
       .then(() =>
-        toast({ title: "Customer link copied", description: "Paste it into any chat or SMS." })
+        toast({ title: t("customer.linkCopied"), description: t("customer.linkCopiedHint") })
       )
-      .catch(() => toast({ title: "Could not copy", description: url, variant: "destructive" }));
+      .catch(() => toast({ title: t("customer.copiedFailed"), description: url, variant: "destructive" }));
   }
 
   function sendOnWhatsApp() {
-    const greeting = customerName ? `Hello ${customerName} — ` : "Hello — ";
-    const text = `${greeting}you can follow order #${slipNumber} here: ${absoluteCustomerStatusUrl(token)}`;
+    const greeting = customerName
+      ? t("customer.waGreetingName", { name: customerName })
+      : t("customer.waGreeting");
+    const text = `${greeting}${t("customer.waText", {
+      number: slipNumber,
+      url: absoluteCustomerStatusUrl(token),
+    })}`;
     const digits = (customerPhone ?? "").replace(/\D/g, "");
     window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, "_blank", "noreferrer");
   }
@@ -246,6 +251,7 @@ export function CustomerShareButtons({
 /** Customer name/phone live on the slip; the link itself can be copied here. */
 export function CustomerLinkBox({ slip, onRefresh }: { slip: SlipRow; onRefresh: () => void }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const [name, setName] = React.useState(slip.customerName ?? "");
   const [phone, setPhone] = React.useState(slip.customerPhone ?? "");
   const [busy, setBusy] = React.useState(false);
@@ -254,14 +260,14 @@ export function CustomerLinkBox({ slip, onRefresh }: { slip: SlipRow; onRefresh:
   // can be sent to the refiner without handing over the customer's page.
   function copyRefinerLink() {
     if (!slip.refinerToken) {
-      toast({ title: "No refiner token (old slip)" });
+      toast({ title: t("customer.refinerNone") });
       return;
     }
     const url = `${window.location.origin}/refiner/${slip.refinerToken}`;
     navigator.clipboard
       .writeText(url)
-      .then(() => toast({ title: "Refiner link copied!" }))
-      .catch(() => toast({ title: "Could not copy", description: url, variant: "destructive" }));
+      .then(() => toast({ title: t("customer.refinerCopied") }))
+      .catch(() => toast({ title: t("customer.copiedFailed"), description: url, variant: "destructive" }));
   }
 
   async function save() {
@@ -269,14 +275,14 @@ export function CustomerLinkBox({ slip, onRefresh }: { slip: SlipRow; onRefresh:
     try {
       await patch(`/api/slips/${slip.id}`, { customerName: name, customerPhone: phone });
       toast({
-        title: "Customer details saved",
-        description: "The status link shows progress only — never weights or money.",
+        title: t("customer.saved"),
+        description: t("customer.savedHint"),
       });
       onRefresh();
     } catch (e) {
       toast({
-        title: "Could not save",
-        description: e instanceof Error ? e.message : "Try again",
+        title: t("customer.saveFailed"),
+        description: e instanceof Error && e.message ? e.message : t("action.tryAgain"),
         variant: "destructive",
       });
     } finally {
@@ -287,21 +293,18 @@ export function CustomerLinkBox({ slip, onRefresh }: { slip: SlipRow; onRefresh:
   return (
     <SketchBox tone="yellow" variant="d" className="px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="font-sketch font-bold text-ink">Customer status link · no login</p>
+        <p className="font-sketch font-bold text-ink">{t("customer.title")}</p>
         <span
           className="stamp ml-auto"
           style={{ background: "#fff", border: "2px solid var(--ink)", color: "var(--ink)" }}
         >
-          CUSTOMER VIEW
+          {t("customer.badge")}
         </span>
       </div>
-      <p className="mt-1 font-hand text-sm text-ink">
-        A private link for the customer: progress, due date and the last updates only. No gold
-        weights, wastage, making charges, payments or karigar details.
-      </p>
+      <p className="mt-1 font-hand text-sm text-ink">{t("customer.intro")}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="font-sketch text-sm font-bold text-ink">
-          Customer name
+          {t("customer.name")}
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -310,7 +313,7 @@ export function CustomerLinkBox({ slip, onRefresh }: { slip: SlipRow; onRefresh:
           />
         </label>
         <label className="font-sketch text-sm font-bold text-ink">
-          Customer phone
+          {t("customer.phone")}
           <input
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
@@ -322,7 +325,7 @@ export function CustomerLinkBox({ slip, onRefresh }: { slip: SlipRow; onRefresh:
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <SketchButton tone="green" className="px-3 py-1.5" disabled={busy} onClick={save}>
-          Save customer
+          {t("customer.save")}
         </SketchButton>
         {slip.publicToken ? (
           <CustomerShareButtons
@@ -332,12 +335,10 @@ export function CustomerLinkBox({ slip, onRefresh }: { slip: SlipRow; onRefresh:
             customerPhone={slip.customerPhone}
           />
         ) : (
-          <span className="font-hand text-sm text-ink-soft">
-            Link not generated yet — reload the dashboard.
-          </span>
+          <span className="font-hand text-sm text-ink-soft">{t("customer.noLink")}</span>
         )}
         <SketchButton tone="paper" className="px-3 py-1.5 text-sm" onClick={copyRefinerLink}>
-          Copy Refiner Link
+          {t("customer.copyRefiner")}
         </SketchButton>
       </div>
       {slip.publicToken && (
@@ -466,7 +467,7 @@ export function SlipsPanel({
 
 /* ================= Dispute (both sides) ================= */
 
-// "Flag a dispute" lives on RETURNED slips for both sides. An open dispute
+// The flag-dispute box lives on RETURNED slips for both sides. An open dispute
 // writes a DISPUTE ledger entry and blocks settlement until it is resolved.
 export function DisputeBox({
   slip,
@@ -481,6 +482,7 @@ export function DisputeBox({
 }) {
   const [note, setNote] = React.useState("");
   const { request, dialog, busy } = useOtpAction(onRefresh);
+  const { t } = useTranslation();
 
   const iOpened = slip.disputeOpenedBy === side;
 
@@ -490,16 +492,16 @@ export function DisputeBox({
       targetId: slip.id,
       title:
         action === "resolve"
-          ? `Sign the resolution for slip #${slip.number}`
-          : `Sign the dispute step for slip #${slip.number}`,
+          ? t("dispute.signResolve", { number: slip.number })
+          : t("dispute.signStep", { number: slip.number }),
       success:
         action === "withdraw"
-          ? "Dispute withdrawn — settlement can go ahead"
+          ? t("dispute.withdrawn")
           : action === "resolve"
-            ? "You agreed — dispute resolved"
+            ? t("dispute.resolved")
             : action === "note"
-              ? "Your side joined the dispute record"
-              : "Dispute flagged — settlement is blocked",
+              ? t("dispute.joined")
+              : t("dispute.flagged"),
       run: async ({ challengeId, otp }) => {
         await post(`/api/slips/${slip.id}/dispute`, {
           side,
@@ -521,17 +523,16 @@ export function DisputeBox({
     return (
       <div className={`border-[2.5px] border-dashed border-ink-soft/60 bg-white ${compact ? "px-2.5 py-2" : "px-4 py-3"} sketch-c`}>
         <p className={`font-hand text-ink-soft ${compact ? "text-sm" : "text-base"}`}>
-          Weights or charges not matching? <b className="text-ink">Flag a dispute</b> — the record
-          keeps both sides honest until it is talked out.
+          {t("dispute.flagIntro")}
         </p>
         <input
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Optional note — what does not match?"
+          placeholder={t("dispute.notePlaceholder")}
           className={inputCls}
         />
         <SketchButton tone="salmon" className="mt-2 !py-1 text-sm" disabled={busy} onClick={() => act("open")}>
-          Flag a dispute
+          {t("dispute.flag")}
         </SketchButton>
         {dialog}
       </div>
@@ -541,7 +542,7 @@ export function DisputeBox({
   return (
     <SketchBox tone="salmon" variant={compact ? "c" : "b"} className={compact ? "px-2.5 py-2" : "px-4 py-3"}>
       <p className={`font-sketch font-bold ${compact ? "text-sm" : "text-base"} text-ink`}>
-        Open dispute — settlement is blocked
+        {t("dispute.open")}
       </p>
       {slip.disputeNote && (
         <div className={`mt-1 whitespace-pre-line border-l-4 border-[var(--marker-red)] bg-white/70 px-2 py-1 font-hand text-ink ${compact ? "text-sm" : "text-base"}`}>
@@ -551,27 +552,25 @@ export function DisputeBox({
       <input
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="Add your side (optional)…"
+        placeholder={t("dispute.addNotePlaceholder")}
         className={inputCls}
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <SketchButton tone="salmon" className="!py-1 text-sm" disabled={busy || !note.trim()} onClick={() => act("note")}>
-          Add my side
+          {t("dispute.addSide")}
         </SketchButton>
         {iOpened ? (
           <SketchButton tone="green" className="!py-1 text-sm" disabled={busy} onClick={() => act("withdraw")}>
-            Withdraw my dispute
+            {t("dispute.withdraw")}
           </SketchButton>
         ) : (
           <SketchButton tone="green" className="!py-1 text-sm" disabled={busy} onClick={() => act("resolve")}>
-            Agree — resolve it
+            {t("dispute.resolve")}
           </SketchButton>
         )}
       </div>
       <p className={`mt-1.5 font-hand text-ink-soft ${compact ? "text-xs" : "text-sm"}`}>
-        {iOpened
-          ? "You opened this dispute. Only the other side can agree to close it, or you can withdraw it."
-          : "The other side opened this dispute. Your agreement (or their withdrawal) is needed to close it."}
+        {iOpened ? t("dispute.openedByMe") : t("dispute.openedByOther")}
       </p>
       {dialog}
     </SketchBox>
@@ -597,6 +596,7 @@ export function WastageProposalBox({
   const [pct, setPct] = React.useState("");
   const [note, setNote] = React.useState("");
   const { request, dialog, busy } = useOtpAction(onRefresh);
+  const { t } = useTranslation();
   const pending = slip.wastageProposalStatus === "PENDING";
 
   const inputCls = compact
@@ -607,7 +607,7 @@ export function WastageProposalBox({
     await request({
       purpose: "approve",
       targetId: slip.id,
-      title: `Sign the wastage step for slip #${slip.number}`,
+      title: t("wastage.sign", { number: slip.number }),
       success: done,
       run: async ({ challengeId, otp }) => {
         await post(`/api/slips/${slip.id}/wastage-proposal`, {
@@ -626,8 +626,7 @@ export function WastageProposalBox({
       return (
         <div className="mt-2 border-[2px] border-[var(--blue-line)] bg-[var(--blue-fill)] px-2.5 py-1.5 sketch-c">
           <p className="font-hand text-xs text-ink">
-            You proposed <b>{slip.wastageProposedPct}%</b> wastage. Waiting for the jeweller to accept
-            or decline — your confirm tap stays locked until then.
+            {t("wastage.pendingKarigar", { pct: slip.wastageProposedPct ?? "" })}
           </p>
           {slip.wastageProposalNote && (
             <p className="mt-0.5 font-hand text-xs text-ink-soft">“{slip.wastageProposalNote}”</p>
@@ -638,35 +637,35 @@ export function WastageProposalBox({
     return (
       <div className="mt-2 border-[2.5px] border-dashed border-ink-soft/60 bg-white px-2.5 py-2 sketch-c">
         <p className="font-hand text-sm text-ink-soft">
-          Wastage looks different from the agreed {slip.wastageAgreedPct}%?{" "}
-          <b className="text-ink">Propose another %</b> — the jeweller accepts or declines.
+          {t("wastage.offer", { pct: slip.wastageAgreedPct })}{" "}
+          {t("wastage.offerCta")}
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <input
             value={pct}
             onChange={(e) => setPct(e.target.value)}
             inputMode="decimal"
-            placeholder="e.g. 4"
+            placeholder={t("wastage.pctPlaceholder")}
             className={`w-20 ${inputCls}`}
           />
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Short note (optional)"
+            placeholder={t("wastage.notePlaceholder")}
             className={`min-w-0 flex-1 ${inputCls}`}
           />
           <SketchButton
             tone="blue"
             className="!py-1 text-sm"
             disabled={busy || !pct.trim()}
-            onClick={() => run({ action: "propose", pct: parseFloat(pct), note }, "Proposal sent — the jeweller will accept or decline")}
+            onClick={() => run({ action: "propose", pct: parseFloat(pct), note }, t("wastage.sent"))}
           >
-            Propose
+            {t("wastage.propose")}
           </SketchButton>
         </div>
         {slip.wastageProposalStatus && slip.wastageProposalStatus !== "PENDING" && (
           <p className="mt-1 font-hand text-xs text-ink-soft">
-            Last proposal {slip.wastageProposalStatus.toLowerCase()}.
+            {t("wastage.last", { status: slip.wastageProposalStatus.toLowerCase() })}
           </p>
         )}
         {dialog}
@@ -677,10 +676,7 @@ export function WastageProposalBox({
   if (!pending) {
     return (
       <div className="border-[2px] border-dashed border-ink-soft/60 bg-white px-3 py-2 sketch-c">
-        <p className="font-hand text-sm text-ink-soft">
-          No wastage counter-proposal waiting. The karigar may propose a different % on an ISSUED
-          slip.
-        </p>
+        <p className="font-hand text-sm text-ink-soft">{t("wastage.none")}</p>
       </div>
     );
   }
@@ -688,17 +684,20 @@ export function WastageProposalBox({
   return (
     <SketchBox tone="blue" variant="b" className="px-3 py-2">
       <p className="font-sketch text-sm font-bold text-ink">
-        Wastage counter-proposal — {slip.wastageProposedPct}% (agreed {slip.wastageAgreedPct}%)
+        {t("wastage.title", {
+          pct: slip.wastageProposedPct ?? "",
+          agreed: slip.wastageAgreedPct,
+        })}
       </p>
       {slip.wastageProposalNote && (
         <p className="mt-0.5 font-hand text-sm text-ink">“{slip.wastageProposalNote}”</p>
       )}
       <div className="mt-2 flex flex-wrap gap-2">
-        <SketchButton tone="green" className="!py-1 text-sm" disabled={busy} onClick={() => run({ action: "accept", side: "jeweller" }, "Accepted — the agreed wastage is updated")}>
-          Accept
+        <SketchButton tone="green" className="!py-1 text-sm" disabled={busy} onClick={() => run({ action: "accept", side: "jeweller" }, t("wastage.accepted"))}>
+          {t("wastage.accept")}
         </SketchButton>
-        <SketchButton tone="salmon" className="!py-1 text-sm" disabled={busy} onClick={() => run({ action: "decline", side: "jeweller" }, "Declined — the agreed wastage stands")}>
-          Decline
+        <SketchButton tone="salmon" className="!py-1 text-sm" disabled={busy} onClick={() => run({ action: "decline", side: "jeweller" }, t("wastage.declined"))}>
+          {t("wastage.decline")}
         </SketchButton>
       </div>
       {dialog}
@@ -710,10 +709,11 @@ export function WastageProposalBox({
 
 // A ticking chip that turns red once the 24h payment clock is past due.
 export function PaymentClockChip({ slip, className = "" }: { slip: SlipRow; className?: string }) {
+  const { t } = useTranslation();
   const [now, setNow] = React.useState(() => Date.now());
   React.useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
   }, []);
 
   if (slip.status !== "SETTLED" || !slip.payDueAt) return null;
@@ -724,7 +724,7 @@ export function PaymentClockChip({ slip, className = "" }: { slip: SlipRow; clas
         className={`stamp ${className}`}
         style={{ background: "var(--green-fill)", border: "2px solid var(--green-line)", color: "var(--green-ink)" }}
       >
-        PAID
+        {t("payment.paid")}
       </span>
     );
   }
@@ -738,14 +738,18 @@ export function PaymentClockChip({ slip, className = "" }: { slip: SlipRow; clas
   return (
     <span
       className={`stamp ${className}`}
-      title={overdue ? `Payment clock: ${d} overdue` : `Payment clock: ${d} left`}
+      title={
+        overdue
+          ? t("payment.clockOverdue", { time: d })
+          : t("payment.clockLeft", { time: d })
+      }
       style={{
         background: overdue ? "var(--salmon-fill)" : "var(--marker-yellow-soft)",
         border: `2px solid ${overdue ? "var(--marker-red)" : "#B99420"}`,
         color: "var(--ink)",
       }}
     >
-      {overdue ? `PAY ${d} OVERDUE` : `${d} TO PAY`}
+      {overdue ? t("payment.overdue", { time: d }) : t("payment.toPay", { time: d })}
     </span>
   );
 }
@@ -802,9 +806,7 @@ export function PaymentPanel({
 
   if (!payment) {
     return (
-      <p className="font-hand text-sm text-ink-soft">
-        No payment record on this slip yet.
-      </p>
+      <p className="font-hand text-sm text-ink-soft">{t("payment.none")}</p>
     );
   }
 
@@ -815,11 +817,11 @@ export function PaymentPanel({
     setBusy(true);
     try {
       await post(`/api/payments/${pay.id}/pay`, { upiRef });
-      toast({ title: "UPI reference saved", description: "Waiting for the karigar to confirm receipt." });
+      toast({ title: t("payment.receivedBy"), description: t("payment.refSaved", { ref: upiRef, name: slip.karigarName }) });
       setUpiRef("");
       onRefresh();
     } catch (e) {
-      toast({ title: "Could not save the reference", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
+      toast({ title: t("payment.saveRefFailed"), description: e instanceof Error && e.message ? e.message : t("action.tryAgain"), variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -833,7 +835,7 @@ export function PaymentPanel({
       setDemoCode(r.demoCode ?? null);
       toast({ title: t("otp.sent"), description: t("otp.sentHint") });
     } catch (e) {
-      toast({ title: "Could not send the OTP", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
+      toast({ title: t("payment.otpSendFailed"), description: e instanceof Error && e.message ? e.message : t("action.tryAgain"), variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -843,13 +845,13 @@ export function PaymentPanel({
     setBusy(true);
     try {
       await post(`/api/payments/${pay.id}/confirm`, { challengeId, code });
-      toast({ title: "Payment received", description: "Marked paid and written to the ledger." });
+      toast({ title: t("payment.received"), description: t("payment.receivedHint") });
       setCode("");
       setChallengeId(null);
       setDemoCode(null);
       onRefresh();
     } catch (e) {
-      toast({ title: "Could not confirm receipt", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
+      toast({ title: t("payment.confirmFailed"), description: e instanceof Error && e.message ? e.message : t("action.tryAgain"), variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -869,15 +871,18 @@ export function PaymentPanel({
           rel="noreferrer"
           className="font-hand text-sm text-[var(--blue-ink)] underline"
         >
-          Printable statement →
+          {t("payment.statementLink")}
         </a>
       </div>
 
       {paid ? (
         <div className="border-[2px] border-[var(--green-line)] bg-[var(--green-fill)] px-2.5 py-1.5 sketch-c">
           <p className="font-hand text-sm text-ink">
-            Received by UPI{payment.upiRef ? ` — ref ${payment.upiRef}` : ""}
-            {payment.paidConfirmedAt ? ` · confirmed ${fmtDateTime(payment.paidConfirmedAt)}` : ""}
+            {t("payment.receivedBy")}
+            {payment.upiRef ? t("payment.receivedRef", { ref: payment.upiRef }) : ""}
+            {payment.paidConfirmedAt
+              ? t("payment.confirmedAt", { at: fmtDateTime(payment.paidConfirmedAt) })
+              : ""}
           </p>
         </div>
       ) : side === "jeweller" ? (
@@ -888,7 +893,7 @@ export function PaymentPanel({
                 href={upiLink}
                 className="border-[2.5px] border-ink bg-[var(--marker-yellow)] px-3 py-1.5 font-sketch text-sm font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
               >
-                Open UPI app to pay {fmtRupees(payment.amount)}
+                {t("payment.openUpi", { amount: fmtRupees(payment.amount) })}
               </a>
             ) : (
               // P10-04b: no id means no link — say what is missing instead.
@@ -897,7 +902,7 @@ export function PaymentPanel({
               </p>
             )}
             {qr && (
-              <img src={qr} alt="UPI QR code" className="h-[90px] w-[90px] border-[2px] border-ink bg-white p-1 sketch-c" />
+              <img src={qr} alt={t("payment.qrAlt")} className="h-[90px] w-[90px] border-[2px] border-ink bg-white p-1 sketch-c" />
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -905,7 +910,7 @@ export function PaymentPanel({
               value={upiRef}
               onChange={(e) => setUpiRef(e.target.value.replace(/\D/g, "").slice(0, 12))}
               inputMode="numeric"
-              placeholder="12-digit UPI ref"
+              placeholder={t("payment.refPlaceholder")}
               className={`w-40 ${inputCls}`}
             />
             <SketchButton
@@ -922,7 +927,7 @@ export function PaymentPanel({
           )}
           {payment.upiRef && (
             <p className="font-hand text-xs text-ink-soft">
-              Ref {payment.upiRef} saved — waiting for {slip.karigarName} to confirm receipt.
+              {t("payment.refSaved", { ref: payment.upiRef, name: slip.karigarName })}
             </p>
           )}
         </div>
@@ -930,13 +935,10 @@ export function PaymentPanel({
         <div className="space-y-2">
           {payment.upiRef ? (
             <p className="font-hand text-sm text-ink">
-              Jeweller recorded UPI ref <b>{payment.upiRef}</b>. If the money has landed, confirm
-              receipt.
+              {t("payment.jewellerRef", { ref: payment.upiRef })}
             </p>
           ) : (
-            <p className="font-hand text-sm text-ink-soft">
-              Waiting for the jeweller to pay and record the UPI reference.
-            </p>
+            <p className="font-hand text-sm text-ink-soft">{t("payment.waitingJeweller")}</p>
           )}
           {challengeId ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -956,7 +958,7 @@ export function PaymentPanel({
                 {t("otp.confirmReceipt")}
               </SketchButton>
               {demoCode && (
-                <span className="font-hand text-xs text-ink-soft">Demo OTP: {demoCode}</span>
+                <span className="font-hand text-xs text-ink-soft">{t("otp.demoCode")} {demoCode}</span>
               )}
             </div>
           ) : (
@@ -999,7 +1001,7 @@ function SignedReceiptBox({ slip }: { slip: SlipRow }) {
       const res = await fetch(`/api/slips/${slip.id}/receipt`, { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error((data as { error?: string }).error ?? "Could not fetch the receipt");
+        throw new Error((data as { error?: string }).error ?? "");
       }
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -1012,8 +1014,8 @@ function SignedReceiptBox({ slip }: { slip: SlipRow }) {
       setInfo({ headSeq: head.receipt?.headSeq ?? null, verified: Boolean(head.verified) });
     } catch (e) {
       toast({
-        title: "Could not fetch the receipt",
-        description: e instanceof Error ? e.message : "Try again",
+        title: t("receipt.fetchFailed"),
+        description: e instanceof Error && e.message ? e.message : t("action.tryAgain"),
         variant: "destructive",
       });
     } finally {
@@ -1086,10 +1088,10 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
     setBusy(true);
     try {
       await fn();
-      toast({ title: done, description: "The ledger got a new entry. Both sides see it." });
+      toast({ title: done, description: t("common.ledgerEntry") });
       onRefresh();
     } catch (e) {
-      toast({ title: "Could not do that", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
+      toast({ title: t("slip.actionFailed"), description: e instanceof Error && e.message ? e.message : t("action.tryAgain"), variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -1151,7 +1153,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
             {t("detail.step1Body", { name: slip.karigarName })}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <TapChip label="Jeweller" checked who="jeweller" />
+            <TapChip label={t("common.jeweller")} checked who="jeweller" />
             <TapChip label={slip.karigarName} checked={false} disabled who="karigar" />
             <SketchButton
               tone="green"
@@ -1159,7 +1161,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
               onClick={() =>
                 run(async () => {
                   await post(`/api/slips/${slip.id}/confirm`);
-                }, "Both taps done — gold is now in his account")
+                }, t("slip.bothTaps"))
               }
             >
               {t("detail.step1Button")}
@@ -1226,7 +1228,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                 });
                 setPiece("");
                 setScrap("");
-              }, "Return recorded — wastage worked out")
+              }, t("slip.returnRecorded"))
             }
           >
             {t("detail.recordReturn")}
@@ -1276,7 +1278,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
             )}
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <TapChip
-                label="Jeweller"
+                label={t("common.jeweller")}
                 checked={slip.jewellerApproved}
                 who="jeweller"
                 disabled={slip.disputed || otpBusy || !online}
@@ -1284,14 +1286,14 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                   requestOtp({
                     purpose: "approve",
                     targetId: slip.id,
-                    title: `Sign the jeweller's approval for slip #${slip.number}`,
-                    success: "Jeweller approved",
+                    title: t("slip.signJeweller", { number: slip.number }),
+                    success: t("slip.jewellerApproved"),
                     run: async ({ challengeId, otp }) => {
                       const r = await post(`/api/slips/${slip.id}/approve`, {
                         challengeId,
                         code: otp,
                       });
-                      if (r.settled) toast({ title: "Both approved — payment clock started." });
+                      if (r.settled) toast({ title: t("slip.bothApproved") });
                     },
                   })
                 }
@@ -1305,14 +1307,14 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                   requestOtp({
                     purpose: "approve",
                     targetId: slip.id,
-                    title: `Sign the karigar's approval for slip #${slip.number}`,
-                    success: `${slip.karigarName} approved`,
+                    title: t("slip.signKarigar", { number: slip.number }),
+                    success: t("slip.karigarApproved", { name: slip.karigarName }),
                     run: async ({ challengeId, otp }) => {
                       const r = await post(`/api/slips/${slip.id}/approve`, {
                         challengeId,
                         code: otp,
                       });
-                      if (r.settled) toast({ title: "Both approved — payment clock started." });
+                      if (r.settled) toast({ title: t("slip.bothApproved") });
                     },
                   })
                 }
@@ -1405,7 +1407,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                         summary: r.summary,
                         summarySource: r.source,
                       });
-                    }, "Settler built the statements and started the clock")
+                    }, t("slip.settlerBuilt"))
                   }
                 >
                   {t("detail.runSettler")}

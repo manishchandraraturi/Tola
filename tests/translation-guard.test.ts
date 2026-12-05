@@ -153,6 +153,88 @@ const KARIGARS_TAB_REMOVED = [
   "He now has his own Tola account.",
 ];
 
+// P11-03c: the AI agents tab, the ledger tab and the slip body.
+const AGENTS_AND_LEDGER_REMOVED = [
+  "voice and scale photos become slips",
+  "Quick typed demo",
+  "Let Scribe listen",
+  "try another sentence",
+  "This slip is for",
+  "pick who this is for",
+  "name matched from what was said",
+  "no name in the note",
+  "Send to the issue form",
+  "Scribe will not guess the karigar",
+  "due dates, wedding dates first",
+  "All quiet right now.",
+  "plain words, never accuses",
+  "Check every pair",
+  "Trade-wide ranges",
+  "not enough history yet",
+  "agreed avg",
+  "statements, clock, UPI",
+  "No returned slips waiting right now",
+  "Build statements + start the clock",
+  "Clock started",
+  "The shared ledger",
+  "Append-only entries, each one hash-linked",
+  "head hash is anchored outside the server",
+];
+
+const SLIP_BODY_REMOVED = [
+  "Customer link copied",
+  "Paste it into any chat or SMS.",
+  "Could not copy",
+  "Refiner link copied!",
+  "No refiner token (old slip)",
+  "Customer status link · no login",
+  "CUSTOMER VIEW",
+  "A private link for the customer",
+  "Save customer",
+  "Link not generated yet",
+  "Copy Refiner Link",
+  "Flag a dispute",
+  "Open dispute — settlement is blocked",
+  "Add my side",
+  "Withdraw my dispute",
+  "Agree — resolve it",
+  "You opened this dispute.",
+  "The other side opened this dispute.",
+  "Wastage looks different from the agreed",
+  "Propose another %",
+  "Short note (optional)",
+  "No wastage counter-proposal waiting",
+  "Wastage counter-proposal —",
+  "Payment clock:",
+  "OVERDUE",
+  " TO PAY",
+  "No payment record on this slip yet.",
+  "Printable statement",
+  "Received by UPI",
+  "Open UPI app to pay",
+  "UPI QR code",
+  "12-digit UPI ref",
+  "Waiting for the jeweller to pay",
+  "Could not fetch the receipt",
+  "The ledger got a new entry",
+  "Could not do that",
+  "Both taps done",
+  "Sign the jeweller's approval",
+  "Both approved — payment clock started.",
+];
+
+describe("P11-03c agents, ledger and slip body translation", () => {
+  it("the AI agents and ledger tabs render no hardcoded English", () => {
+    const found = AGENTS_AND_LEDGER_REMOVED.filter((text) => KARIGARS_TAB.includes(text));
+    expect(found, `dashboard.tsx still contains: ${found.join(" | ")}`).toEqual([]);
+  });
+
+  it("the slip body renders no hardcoded English", () => {
+    const found = SLIP_BODY_REMOVED.filter((text) => ISSUE_TAB.includes(text));
+    expect(found, `slips.tsx still contains: ${found.join(" | ")}`).toEqual([]);
+  });
+});
+
 describe("P11-03b dashboard tabs translation", () => {
   it("the Issue tab renders no hardcoded English", () => {
     const found = ISSUE_TAB_REMOVED.filter((text) => ISSUE_TAB.includes(text));
