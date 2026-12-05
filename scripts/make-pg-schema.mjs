@@ -14,7 +14,8 @@ const target = path.join(root, "prisma", "schema.postgres.prisma");
 
 const PG_DATASOURCE = `datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  url = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }`;
 
 const DATASOURCE_RE = /datasource\s+db\s*\{[^}]*\}/;
