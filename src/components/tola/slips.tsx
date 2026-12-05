@@ -1485,6 +1485,7 @@ export function IssuePanel({
   prefill?: ScribeDraft | null;
 }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const [karigarId, setKarigarId] = React.useState(karigars[0]?.id ?? "");
   const [weight, setWeight] = React.useState("");
   const [purity, setPurity] = React.useState("22K");
@@ -1544,8 +1545,8 @@ export function IssuePanel({
     if (draft.dueDate) setDue(draft.dueDate.slice(0, 10));
     setSource(draft.source ?? "voice");
     toast({
-      title: "Confirmation card accepted",
-      description: "The fields are filled below — check each one, then tap to issue.",
+      title: t("issue.voiceAccepted"),
+      description: t("issue.voiceAcceptedHint"),
     });
   }
 
@@ -1559,9 +1560,8 @@ export function IssuePanel({
     });
     setSource("photo");
     toast({
-      title: "Scale photo accepted",
-      description:
-        "The weight is filled below. The photo's SHA-256 is saved with the slip when you issue it.",
+      title: t("issue.photoAccepted"),
+      description: t("issue.photoAcceptedHint"),
     });
   }
 
@@ -1593,14 +1593,13 @@ export function IssuePanel({
       const result = await submitOrQueue({
         url: "/api/slips",
         body: payload,
-        label: `Issue gold — ${job}`,
+        label: t("issue.queueLabel", { job }),
       });
 
       if (result.queued) {
         toast({
-          title: "Saved offline",
-          description:
-            "It will sync when signal returns. Nothing changes without both taps.",
+          title: t("issue.offlineTitle"),
+          description: t("issue.offlineHint"),
         });
         setWeight("");
         setJob("");
@@ -1612,14 +1611,14 @@ export function IssuePanel({
 
       if (result.status >= 400) {
         const message =
-          (result.body as { error?: string } | null)?.error ?? "Check the fields";
+          (result.body as { error?: string } | null)?.error ?? t("issue.fieldError");
         throw new Error(message);
       }
 
       const r = result.body as { slip: SlipRow & { publicToken?: string | null } };
       toast({
-        title: `Slip #${r.slip.number} issued`,
-        description: "Jeweller tapped. Now the karigar must tap on his phone.",
+        title: t("issue.issued", { number: r.slip.number }),
+        description: t("issue.issuedHint"),
       });
       setIssuedLink({
         token: String(r.slip.publicToken ?? ""),
@@ -1635,8 +1634,8 @@ export function IssuePanel({
       onCreated(r.slip as SlipRow);
     } catch (e) {
       toast({
-        title: "Could not issue the slip",
-        description: e instanceof Error ? e.message : "Check the fields",
+        title: t("issue.failed"),
+        description: e instanceof Error && e.message ? e.message : t("issue.fieldError"),
         variant: "destructive",
       });
     } finally {
@@ -1650,11 +1649,8 @@ export function IssuePanel({
   return (
     <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
       <SketchBox tone="paper" variant="b" className="px-5 py-5">
-        <p className="font-sketch text-xl font-bold text-ink">Weigh, snap the scale, fill the slip</p>
-        <p className="mt-1 font-hand text-base text-ink-soft">
-          The weight can come from a photo of the scale, or from speech in English, Hindi or
-          Kannada. Check the confirmation card before it fills the slip.
-        </p>
+        <p className="font-sketch text-xl font-bold text-ink">{t("issue.title")}</p>
+        <p className="mt-1 font-hand text-base text-ink-soft">{t("issue.subtitle")}</p>
 
         <div className="mt-3 space-y-3">
           <ScalePhotoCard onUse={applyPhoto} />
@@ -1663,7 +1659,7 @@ export function IssuePanel({
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="font-sketch text-sm font-bold text-ink">
-            Karigar
+            {t("issue.karigar")}
             <select
               value={karigarId}
               onChange={(e) => setKarigarId(e.target.value)}
@@ -1677,7 +1673,7 @@ export function IssuePanel({
             </select>
           </label>
           <label className="font-sketch text-sm font-bold text-ink">
-            Purity
+            {t("issue.purity")}
             <select
               value={purity}
               onChange={(e) => setPurity(e.target.value)}
@@ -1691,7 +1687,7 @@ export function IssuePanel({
             </select>
           </label>
           <label className="font-sketch text-sm font-bold text-ink">
-            Gold issued (g)
+            {t("issue.weight")}
             <input
               value={weight}
               onChange={(e) => setWeight(e.target.value)}
@@ -1701,7 +1697,7 @@ export function IssuePanel({
             />
           </label>
           <label className="font-sketch text-sm font-bold text-ink">
-            Agreed wastage (%)
+            {t("issue.wastage")}
             <input
               value={wastage}
               onChange={(e) => setWastage(e.target.value)}
@@ -1711,7 +1707,7 @@ export function IssuePanel({
             />
           </label>
           <label className="font-sketch text-sm font-bold text-ink">
-            Labour Rate (₹/gram) — agreed by both sides
+            {t("issue.labourRate")}
             <input
               value={labourRate}
               onChange={(e) => setLabourRate(e.target.value)}
@@ -1721,16 +1717,16 @@ export function IssuePanel({
             />
           </label>
           <label className="font-sketch text-sm font-bold text-ink sm:col-span-2">
-            Job
+            {t("issue.job")}
             <input
               value={job}
               onChange={(e) => setJob(e.target.value)}
-              placeholder="Necklace set"
+              placeholder={t("issue.jobPlaceholder")}
               className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
             />
           </label>
           <label className="font-sketch text-sm font-bold text-ink">
-            Customer name (optional)
+            {t("issue.customerName")}
             <input
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
@@ -1739,7 +1735,7 @@ export function IssuePanel({
             />
           </label>
           <label className="font-sketch text-sm font-bold text-ink">
-            Customer phone (optional)
+            {t("issue.customerPhone")}
             <input
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
@@ -1749,7 +1745,7 @@ export function IssuePanel({
             />
           </label>
           <label className="font-sketch text-sm font-bold text-ink">
-            Due date
+            {t("common.dueDate")}
             <input
               type="date"
               value={due}
@@ -1765,18 +1761,18 @@ export function IssuePanel({
               className="h-5 w-5 accent-[var(--marker-red)]"
             />
             <span className="font-sketch text-sm font-bold text-ink">
-              Wedding order — dates come first
+              {t("issue.wedding")}
             </span>
           </label>
         </div>
 
         <div className="mt-5 flex flex-wrap items-center gap-4">
           <SketchButton tone="yellow" disabled={busy || !canSubmit} onClick={submit}>
-            Tap to issue — slip goes to both phones
+            {t("issue.submit")}
           </SketchButton>
           {makingCharges !== null && (
             <span className="font-hand text-base text-ink-soft">
-              Making charges at settle: ~{fmtRupees(makingCharges)} (at ₹{labourRate}/g)
+              {t("issue.making", { amount: fmtRupees(makingCharges), rate: labourRate })}
             </span>
           )}
         </div>
@@ -1784,12 +1780,9 @@ export function IssuePanel({
         {issuedLink && (
           <div className="mt-4 border-t-2 border-dashed border-ink-soft/40 pt-3">
             <p className="font-sketch font-bold text-ink">
-              Customer status link for #{issuedLink.number}
+              {t("issue.linkTitle", { number: issuedLink.number })}
             </p>
-            <p className="font-hand text-sm text-ink">
-              No login needed. Progress only — weights, charges and karigar details stay off the
-              page.
-            </p>
+            <p className="font-hand text-sm text-ink">{t("issue.linkNote")}</p>
             <code className="mt-1 block truncate font-mono text-xs text-ink-soft">
               {customerStatusPath(issuedLink.token)}
             </code>
@@ -1808,26 +1801,26 @@ export function IssuePanel({
       </SketchBox>
 
       <div className="space-y-4">
-        <Takeaway>Nothing changes without both taps.</Takeaway>
+        <Takeaway>{t("issue.takeaway")}</Takeaway>
         <SketchBox tone="white" variant="c" className="px-5 py-4">
-          <p className="font-sketch font-bold text-ink">What happens next</p>
+          <p className="font-sketch font-bold text-ink">{t("issue.next")}</p>
           <div className="mt-3 space-y-2">
             {[
-              "You tap — the slip reaches his phone.",
-              "He taps — the gold shows in his account, seen by both.",
-              "He works. The balance stays visible to both sides.",
-              "On return: piece and scrap weighed, wastage worked out.",
-              "Both approve. UPI pays out on the clock.",
-            ].map((t, i, arr) => (
+              t("issue.step1"),
+              t("issue.step2"),
+              t("issue.step3"),
+              t("issue.step4"),
+              t("issue.step5"),
+            ].map((step, i, arr) => (
               <div key={i} className="flex items-center gap-2">
                 <span className="num-dot !h-6 !w-6 text-xs">{i + 1}</span>
-                <p className="font-hand text-sm text-ink sm:text-base">{t}</p>
+                <p className="font-hand text-sm text-ink sm:text-base">{step}</p>
                 {i < arr.length - 1 && <FlowArrow className="ml-auto hidden h-5 w-7 sm:block" />}
               </div>
             ))}
           </div>
         </SketchBox>
-        <Kicker>Prototype scope: one jeweller · three karigars</Kicker>
+        <Kicker>{t("issue.scope")}</Kicker>
       </div>
     </div>
   );

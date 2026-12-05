@@ -630,6 +630,7 @@ function AlertRow({ alert, onClick }: { alert: WatcherAlert; onClick: () => void
 
 function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () => void }) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [phone, setPhone] = React.useState("");
@@ -649,8 +650,8 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
         body: JSON.stringify({ name, phone, speciality, city }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error ?? "Could not add the karigar");
-      toast({ title: `${name} added`, description: "He now has his own Tola account." });
+      if (!res.ok) throw new Error(data.error ?? t("karigars.addFailed"));
+      toast({ title: t("karigars.added", { name }), description: t("karigars.addedHint") });
       setName("");
       setPhone("");
       setSpeciality("");
@@ -658,7 +659,7 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
       setOpen(false);
       onRefresh();
     } catch (e) {
-      toast({ title: "Could not add the karigar", description: e instanceof Error ? e.message : "", variant: "destructive" });
+      toast({ title: t("karigars.addFailed"), description: e instanceof Error ? e.message : "", variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -670,55 +671,54 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <SectionTitle>Every karigar, his balance, his history</SectionTitle>
+        <SectionTitle>{t("karigars.title")}</SectionTitle>
         <span
           className="stamp ml-auto"
           style={{ background: "var(--marker-yellow)", border: "2px solid #B99420", color: "var(--ink)" }}
         >
-          Karigar {count} of {cap} · Proposed ₹{state.plan.proposedRupees}/mo plan
+          {t("karigars.cap", { count, cap, rupees: state.plan.proposedRupees })}
         </span>
       </div>
 
       <SketchBox tone="white" variant="b" className="px-4 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-sketch text-lg font-bold text-ink">Add a karigar to the workshop</p>
+          <p className="font-sketch text-lg font-bold text-ink">{t("karigars.addTitle")}</p>
           <button
             onClick={() => setOpen((v) => !v)}
             className="ml-auto font-hand text-sm text-ink-soft underline hover:text-ink"
           >
-            {open ? "close" : "add a karigar"}
+            {open ? t("karigars.close") : t("karigars.open")}
           </button>
         </div>
         <p className="mt-1 font-hand text-sm text-ink-soft">
-          The cap of {cap} and ₹{state.plan.proposedRupees}/month are the <b>proposed</b> plan from the
-          deck — clearly a proposal, not a limit on the prototype.
+          {t("karigars.capNote", { cap, rupees: state.plan.proposedRupees })}
         </p>
         {atCap && (
           <p className="mt-2 font-hand text-sm text-marker-red">
-            This prototype is already at the proposed {cap}-karigar cap.
+            {t("karigars.atCap", { cap })}
           </p>
         )}
         {open && !atCap && (
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="font-sketch text-sm font-bold text-ink">
-              Name
+              {t("karigars.name")}
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Lakshmi Devi" className={inputCls} />
             </label>
             <label className="font-sketch text-sm font-bold text-ink">
-              Phone
+              {t("karigars.phone")}
               <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98450 00000" className={inputCls} />
             </label>
             <label className="font-sketch text-sm font-bold text-ink">
-              Speciality
-              <input value={speciality} onChange={(e) => setSpeciality(e.target.value)} placeholder="Necklace sets" className={inputCls} />
+              {t("karigars.speciality")}
+              <input value={speciality} onChange={(e) => setSpeciality(e.target.value)} placeholder={t("issue.jobPlaceholder")} className={inputCls} />
             </label>
             <label className="font-sketch text-sm font-bold text-ink">
-              City
+              {t("karigars.city")}
               <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Bengaluru" className={inputCls} />
             </label>
             <div className="sm:col-span-2">
               <SketchButton tone="yellow" disabled={busy} onClick={add}>
-                {busy ? "Adding…" : "Add karigar — he gets his own account"}
+                {busy ? t("karigars.adding") : t("karigars.add")}
               </SketchButton>
             </div>
           </div>
@@ -732,14 +732,14 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
           const vals = settled.map((s) => s.wastageActualPct as number);
           const band = vals.length
             ? `${Math.min(...vals).toFixed(1)}% – ${Math.max(...vals).toFixed(1)}%`
-            : "no history yet";
+            : t("karigars.noHistory");
           const paid = his.reduce((a, s) => a + (s.payment?.amount ?? 0), 0);
           return (
             <SketchBox key={k.id} tone="paper" variant={(["a", "b", "c"] as const)[i % 3]} className="px-4 py-4">
               <div className="flex items-center justify-between">
                 <p className="font-sketch text-xl font-bold text-ink">{k.name}</p>
                 <span className="stamp" style={{ background: "var(--green-fill)", border: "2px solid var(--green-line)", color: "var(--green-ink)" }}>
-                  FREE, ALWAYS
+                  {t("karigars.free")}
                 </span>
               </div>
               <p className="font-hand text-sm text-ink-soft">
@@ -748,26 +748,26 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
               <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                 <div className="border-2 border-ink-soft/50 bg-white px-1 py-2 sketch-c">
                   <p className="font-sketch text-lg font-bold text-ink">{k.goldBalance.toFixed(2)} g</p>
-                  <p className="font-hand text-[11px] text-ink-soft">gold with him</p>
+                  <p className="font-hand text-[11px] text-ink-soft">{t("karigars.goldWithHim")}</p>
                 </div>
                 <div className="border-2 border-ink-soft/50 bg-white px-1 py-2 sketch-c">
                   <p className="font-sketch text-lg font-bold text-ink">{k.openSlips}</p>
-                  <p className="font-hand text-[11px] text-ink-soft">open slips</p>
+                  <p className="font-hand text-[11px] text-ink-soft">{t("karigars.openSlips")}</p>
                 </div>
                 <div className="border-2 border-ink-soft/50 bg-white px-1 py-2 sketch-c">
                   <p className="font-sketch text-lg font-bold text-ink">{settled.length}</p>
-                  <p className="font-hand text-[11px] text-ink-soft">settled</p>
+                  <p className="font-hand text-[11px] text-ink-soft">{t("karigars.settled")}</p>
                 </div>
               </div>
               <div className="mt-3 space-y-1 font-hand text-sm text-ink">
-                <p>Wastage band from settled jobs: <b>{band}</b></p>
-                <p>Paid to date by UPI: <b>{fmtRupees(paid)}</b></p>
+                <p>{t("karigars.band", { band })}</p>
+                <p>{t("karigars.paid", { amount: fmtRupees(paid) })}</p>
               </div>
             </SketchBox>
           );
         })}
       </div>
-      <Takeaway>The karigar sees his full account. That is what makes the numbers trusted.</Takeaway>
+      <Takeaway>{t("karigars.takeaway")}</Takeaway>
     </div>
   );
 }

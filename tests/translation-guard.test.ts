@@ -102,3 +102,65 @@ describe("P11-03a translation guard", () => {
     }
   });
 });
+
+// P11-03b: the other two screens are large and still hold English on tabs that
+// have not been translated yet, so this guard names the Issue and Karigars copy
+// that was moved into the dictionary instead of banning English file-wide.
+const ISSUE_TAB = fs.readFileSync(
+  path.join(process.cwd(), "src", "components", "tola", "slips.tsx"),
+  "utf8"
+);
+const KARIGARS_TAB = fs.readFileSync(
+  path.join(process.cwd(), "src", "components", "tola", "dashboard.tsx"),
+  "utf8"
+);
+
+const ISSUE_TAB_REMOVED = [
+  "Weigh, snap the scale, fill the slip",
+  "The weight can come from a photo",
+  "Gold issued (g)",
+  "Agreed wastage (%)",
+  "Labour Rate (₹/gram)",
+  "Customer name (optional)",
+  "Customer phone (optional)",
+  "Wedding order — dates come first",
+  "Tap to issue — slip goes to both phones",
+  "Making charges at settle",
+  "Customer status link for",
+  "No login needed. Progress only",
+  "What happens next",
+  "You tap — the slip reaches his phone.",
+  "Prototype scope: one jeweller",
+  "Confirmation card accepted",
+  "Scale photo accepted",
+  "Saved offline",
+  "Could not issue the slip",
+  "Check the fields",
+];
+
+const KARIGARS_TAB_REMOVED = [
+  "Every karigar, his balance, his history",
+  "Add a karigar to the workshop",
+  "clearly a proposal, not a limit",
+  "This prototype is already at the proposed",
+  "Add karigar — he gets his own account",
+  "gold with him",
+  "Wastage band from settled jobs",
+  "Paid to date by UPI",
+  "The karigar sees his full account",
+  "FREE, ALWAYS",
+  "Could not add the karigar",
+  "He now has his own Tola account.",
+];
+
+describe("P11-03b dashboard tabs translation", () => {
+  it("the Issue tab renders no hardcoded English", () => {
+    const found = ISSUE_TAB_REMOVED.filter((text) => ISSUE_TAB.includes(text));
+    expect(found, `slips.tsx still contains: ${found.join(" | ")}`).toEqual([]);
+  });
+
+  it("the Karigars tab renders no hardcoded English", () => {
+    const found = KARIGARS_TAB_REMOVED.filter((text) => KARIGARS_TAB.includes(text));
+    expect(found, `dashboard.tsx still contains: ${found.join(" | ")}`).toEqual([]);
+  });
+});
