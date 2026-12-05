@@ -90,22 +90,6 @@ function expectOk(result, what) {
   throw new Error(`${what} → HTTP ${result.status}${reason ? `: ${reason}` : ""}`);
 }
 
-/**
- * A closed passport must never render the passport page. In this build Next
- * renders the app's 404 boundary but leaves the status at 200, so the honest
- * check is the body, with the status reported either way.
- */
-function expectPassportHidden(result, karigarName, what) {
-  if (result.status === 404) return "404";
-  if (result.status === 200) {
-    const renders404 = result.text.includes("404 — Page not found");
-    const leaks = result.text.includes("Karigar Passport") || result.text.includes(karigarName);
-    if (renders404 && !leaks) return "200 with the 404 page (status not negotiated)";
-    throw new Error(`${what} → HTTP 200 and rendered passport data (consent is not enforced)`);
-  }
-  throw new Error(`${what} → HTTP ${result.status} (expected 404)`);
-}
-
 function expectStatus(result, allowed, what) {
   if (allowed.includes(result.status)) return result.json ?? {};
   const reason = result.json?.error ?? (result.text ?? "").slice(0, 120);
@@ -342,12 +326,20 @@ async function lifecycle() {
   console.log(`✅ signed receipt verifies — head seq ${receipt.receipt?.headSeq ?? "GENESIS"}`);
 
   // -- 4. passport: the raw id is never a lookup key
-  const byId = expectPassportHidden(
-    await api(`/passport/${karigar.id}`),
-    karigar.name,
-    "GET /passport/<karigarId>"
-  );
-  pass(`passport closed — GET /passport/<karigarId> → ${byId} (the id is not a lookup key)`);
+  const byId = await api(`/passport/${karigar.id}`);
+  // Next.js 16 serves the not-found boundary with HTTP 200 on this dynamic
+  // route (see P11-04b report); the id is still never a lookup key, so the
+  // body must be the 404 page and must not leak passport data.
+  const byIdClosed =
+    byId.status === 404 ||
+    (byId.status === 200 &&
+      byId.text.includes("404 — Page not found") &&
+      !byId.text.includes("Karigar Passport") &&
+      !byId.text.includes(karigar.name));
+  if (!byIdClosed) {
+    throw new Error(`GET /passport/<karigarId> → HTTP ${byId.status} (expected the 404 page)`);
+  }
+  pass(`passport closed — GET /passport/<karigarId> → ${byId.status} (the id is not a lookup key)`);
 
   // The toggle is a switch, so a failed earlier run can leave it on. Normalise
   // first, or the "enable" step would silently revoke instead.
@@ -382,12 +374,17 @@ async function lifecycle() {
   );
   if (revoked.passportEnabled !== false) throw new Error("passport toggle did not revoke the passport");
 
-  const afterRevoke = expectPassportHidden(
-    await api(`/passport/${enabled.passportToken}`),
-    karigar.name,
-    "GET /passport/<token> after revoke"
-  );
-  pass(`karigar revoked the passport — the same link is now ${afterRevoke}`);
+  const afterRevoke = await api(`/passport/${enabled.passportToken}`);
+  const revokedClosed =
+    afterRevoke.status === 404 ||
+    (afterRevoke.status === 200 &&
+      afterRevoke.text.includes("404 — Page not found") &&
+      !afterRevoke.text.includes("Karigar Passport") &&
+      !afterRevoke.text.includes(karigar.name));
+  if (!revokedClosed) {
+    throw new Error(`GET /passport/<token> after revoke → HTTP ${afterRevoke.status} (expected the 404 page)`);
+  }
+  pass(`karigar revoked the passport — the same link is now ${afterRevoke.status} (404 page)`);
 
   // -- 4b. refiner: the customer token must not work as a refiner link
   const customerTokenAttempt = await api("/api/refiner", {

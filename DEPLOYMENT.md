@@ -66,6 +66,7 @@ Set these in **Vercel → Project → Settings → Environment Variables**
 | `CRON_SECRET` | yes | Vercel sends `Authorization: Bearer <CRON_SECRET>` to the daily Watcher cron. GET `/api/agents/watcher/run` returns 401 without it. |
 | `NEXT_PUBLIC_DEMO` | recommended | `"1"` shows the demo OTP on the card (no SMS is sent). **Use `"0"` for a public deployment.** |
 | `DEMO_RESET_ENABLED` | optional | The second key to the destructive routes (`/api/seed`, `/api/seed/scale`, `/api/ledger/demo-tamper`) and the dashboard RESET button. They also need `NEXT_PUBLIC_DEMO=1`, a jeweller session and a body of `{ "confirm": "RESET" }`, and are limited to three per shop per hour (`src/lib/demo-gate.ts`). **Leave unset for a public deployment.** |
+| `DEMO_RATE_LIMIT_BYPASS` | optional | `"1"` skips the per-IP login rate limit (`src/lib/rate-limit.ts`) so repeated smoke runs and live demos cannot lock themselves out. The per-account lockout in `src/lib/auth.ts` still applies. **Leave unset (or `"0"`) for a public deployment.** |
 | `LYZR_API_KEY` | optional | Enables the Lyzr-hosted agents. Unset ⇒ OpenAI seam, then the rule. Shared by all four agents. |
 | `LYZR_AGENT_ID` | optional | Lyzr agent id for **Fair-Wastage** (`GET /api/agents/fairwastage`). |
 | `LYZR_AGENT_ID_SCRIBE` | optional | Lyzr agent id for **Scribe** (`POST /api/agents/scribe`). Unset ⇒ OpenAI, then the regex parser. |
