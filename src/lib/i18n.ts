@@ -241,6 +241,13 @@ const en = {
   "detail.askUpi": "Ask the karigar to add their UPI ID",
   "detail.clockStarted": "Payment clock started {at} · waiting for: {who}",
   "detail.nobodyBoth": "nobody — both tapped",
+
+  "ledger.verify": "Verify Chain",
+  "ledger.ok": "Chain OK: {count} entries",
+  "ledger.broken": "Chain BROKEN at #{seq}",
+  "receipt.title": "Signed receipt",
+  "receipt.download": "Download signed receipt",
+  "receipt.verify": "Signature verified",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -465,6 +472,13 @@ const hi: Record<TranslationKey, string> = {
   "detail.askUpi": "कारीगर से कहें कि अपनी UPI आईडी जोड़े",
   "detail.clockStarted": "भुगतान घड़ी {at} पर शुरू · इंतज़ार: {who}",
   "detail.nobodyBoth": "कोई नहीं — दोनों ने टैप किया",
+
+  "ledger.verify": "श्रृंखला सत्यापित करें",
+  "ledger.ok": "श्रृंखला ठीक: {count} प्रविष्टियाँ",
+  "ledger.broken": "श्रृंखला #{seq} पर टूटी",
+  "receipt.title": "हस्ताक्षरित रसीद",
+  "receipt.download": "हस्ताक्षरित रसीद डाउनलोड करें",
+  "receipt.verify": "हस्ताक्षर सत्यापित",
 };
 
 const kn: Record<TranslationKey, string> = {
@@ -687,6 +701,13 @@ const kn: Record<TranslationKey, string> = {
   "detail.askUpi": "ಕಾರಿಗರ್‌ಗೆ ತಮ್ಮ UPI ಐಡಿ ಸೇರಿಸಲು ಹೇಳಿ",
   "detail.clockStarted": "ಪಾವತಿ ಗಡಿಯಾರ {at} ಪ್ರಾರಂಭ · ಕಾಯುತ್ತಿದೆ: {who}",
   "detail.nobodyBoth": "ಯಾರೂ ಇಲ್ಲ — ಇಬ್ಬರೂ ಟ್ಯಾಪ್ ಮಾಡಿದರು",
+
+  "ledger.verify": "ಸರಪಳಿ ಪರಿಶೀಲಿಸಿ",
+  "ledger.ok": "ಸರಪಳಿ ಸರಿ: {count} ನಮೂದುಗಳು",
+  "ledger.broken": "ಸರಪಳಿ #{seq} ನಲ್ಲಿ ಮುರಿದಿದೆ",
+  "receipt.title": "ಸಹಿ ಮಾಡಿದ ರಸೀದಿ",
+  "receipt.download": "ಸಹಿ ಮಾಡಿದ ರಸೀದಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ",
+  "receipt.verify": "ಸಹಿ ಪರಿಶೀಲಿಸಲಾಗಿದೆ",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = { en, hi, kn };

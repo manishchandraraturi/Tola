@@ -50,6 +50,73 @@ const PHONE_FOOTER_NOTE = OFFLINE_AND_VOICE_LIVE
   ? "works offline, syncs later · voice in Kannada or Hindi"
   : "offline mode and voice: coming in this build";
 
+// P11-01a: the karigar can ask the server to recompute the ledger hash chain
+// from the start and see the same answer the jeweller sees.
+function VerifyChain() {
+  const { t } = useTranslation();
+  const [result, setResult] = React.useState<null | {
+    ok: boolean;
+    checked: number;
+    brokenAtSeq?: number;
+  }>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  async function verify() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/ledger/verify", { cache: "no-store" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((body as { error?: string }).error ?? "Could not verify the chain");
+      setResult(body as { ok: boolean; checked: number; brokenAtSeq?: number });
+    } catch (e) {
+      setResult(null);
+      setError(e instanceof Error ? e.message : "Could not verify the chain");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <SketchButton
+        tone="paper"
+        onClick={verify}
+        disabled={busy}
+        className="!px-3 !py-1.5 text-sm min-h-12"
+      >
+        {t("ledger.verify")}
+      </SketchButton>
+      {result &&
+        (result.ok ? (
+          <span
+            className="stamp"
+            style={{
+              background: "var(--green-fill)",
+              border: "2px solid var(--green-line)",
+              color: "var(--green-ink)",
+            }}
+          >
+            {t("ledger.ok", { count: result.checked })}
+          </span>
+        ) : (
+          <span
+            className="stamp"
+            style={{
+              background: "var(--salmon-fill)",
+              border: "2px solid var(--marker-red)",
+              color: "var(--ink)",
+            }}
+          >
+            {t("ledger.broken", { seq: result.brokenAtSeq ?? "?" })}
+          </span>
+        ))}
+      {error && <span className="font-hand text-sm text-[var(--red-ink)]">{error}</span>}
+    </div>
+  );
+}
+
 /**
  * P10-04 (N5b): the karigar's own payout address. Nothing else in the app may
  * guess one from a phone number, so this is the only place it gets set.
@@ -255,6 +322,7 @@ export default function KarigarView({
             >
               {t("passport.downloadRecord")}
             </SketchButton>
+            <VerifyChain />
             <SketchButton
               tone="paper"
               onClick={onLogout}

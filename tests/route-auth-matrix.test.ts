@@ -38,6 +38,7 @@ vi.mock("@/lib/db", async () => {
 import { db } from "@/lib/db";
 import { reseed } from "@/lib/tola";
 import { signSession } from "@/lib/auth";
+import { dictionaries, LANGUAGES } from "@/lib/i18n";
 import { POST as createSlip } from "@/app/api/slips/route";
 import { PATCH as patchSlip } from "@/app/api/slips/[id]/route";
 import { POST as confirmSlip } from "@/app/api/slips/[id]/confirm/route";
@@ -45,6 +46,7 @@ import { POST as approveSlip } from "@/app/api/slips/[id]/approve/route";
 import { POST as returnSlip } from "@/app/api/slips/[id]/return/route";
 import { POST as disputeSlip } from "@/app/api/slips/[id]/dispute/route";
 import { GET as readStatement } from "@/app/api/slips/[id]/statement/route";
+import { GET as readReceipt } from "@/app/api/slips/[id]/receipt/route";
 import { POST as wastageProposal } from "@/app/api/slips/[id]/wastage-proposal/route";
 import { POST as acknowledgeScrap } from "@/app/api/slips/[id]/acknowledge-scrap/route";
 import { POST as recordPayment } from "@/app/api/payments/[id]/pay/route";
@@ -193,6 +195,7 @@ const ROUTE_CLASSIFICATION: Array<{
   { method: "POST", path: "/api/slips/[id]/dispute", access: "session", note: "either side, own shop" },
   { method: "POST", path: "/api/slips/[id]/return", access: "jeweller", note: "owning shop only" },
   { method: "GET", path: "/api/slips/[id]/statement", access: "session", note: "own slip or own shop" },
+  { method: "GET", path: "/api/slips/[id]/receipt", access: "session", note: "signed receipt; own slip or own shop" },
   { method: "POST", path: "/api/slips/[id]/wastage-proposal", access: "session", note: "karigar proposes, jeweller answers" },
   { method: "GET", path: "/api/state", access: "session", note: "scoped to the session's shop or karigar" },
   { method: "GET", path: "/api/status/[token]", access: "public", note: "customer status link" },
@@ -287,6 +290,10 @@ const anonymousProbes: Array<{ route: string; call: () => Promise<Response>; err
   {
     route: "GET /api/slips/[id]/statement",
     call: () => readStatement(request("GET", "/api/slips/unknown/statement"), routeParams("unknown")),
+  },
+  {
+    route: "GET /api/slips/[id]/receipt",
+    call: () => readReceipt(request("GET", "/api/slips/unknown/receipt"), routeParams("unknown")),
   },
   {
     route: "POST /api/slips/[id]/wastage-proposal",
@@ -655,5 +662,91 @@ describe("P10-06e GET /api/ledger/verify projects every field the hash needs", (
     } finally {
       hoisted.sessionJar.value = "";
     }
+  });
+});
+
+// P11-01a: the signed receipt is the proof either side can keep. It must be
+// scoped exactly like the statement: the owning shop's jeweller or the karigar
+// the slip belongs to, never another shop's session.
+describe("P11-01a GET /api/slips/[id]/receipt", () => {
+  it("refuses a jeweller from another shop (403)", async () => {
+    const ownShop = await db.jeweller.findFirstOrThrow({ orderBy: { name: "asc" } });
+    const otherShop = await db.jeweller.findFirstOrThrow({ where: { id: { not: ownShop.id } } });
+    const slip = await db.slip.findFirstOrThrow({ where: { jewellerId: ownShop.id } });
+    const cookie = `tola_session=${signSession({
+      role: "jeweller",
+      jewellerId: otherShop.id,
+    })}`;
+
+    const res = await readReceipt(
+      request("GET", `/api/slips/${slip.id}/receipt`, cookie),
+      routeParams(slip.id)
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()) as { error?: string }).toMatchObject({ error: "Forbidden" });
+  });
+
+  it("returns a signed receipt to the owning jeweller (200)", async () => {
+    const shop = await db.jeweller.findFirstOrThrow({ orderBy: { name: "asc" } });
+    const slip = await db.slip.findFirstOrThrow({ where: { jewellerId: shop.id } });
+    const cookie = `tola_session=${signSession({ role: "jeweller", jewellerId: shop.id })}`;
+
+    const res = await readReceipt(
+      request("GET", `/api/slips/${slip.id}/receipt`, cookie),
+      routeParams(slip.id)
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      slipNumber: number;
+      signature: string;
+      verified: boolean;
+      receipt: { slipNumber: number; headSeq: number | null; headHash: string };
+    };
+    expect(body.slipNumber).toBe(slip.number);
+    expect(body.receipt.slipNumber).toBe(slip.number);
+    expect(body.receipt.headHash).toMatch(/^[0-9a-f]{64}$|^GENESIS$/);
+    expect(body.signature).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.verified).toBe(true);
+  });
+
+  it("returns a signed receipt to the owning karigar (200)", async () => {
+    // Read the owner from the slip itself: earlier tests reseed, so the karigar
+    // id captured in beforeAll may belong to a row that no longer exists.
+    const slip = await db.slip.findFirstOrThrow({ orderBy: { number: "asc" } });
+
+    const res = await readReceipt(
+      request("GET", `/api/slips/${slip.id}/receipt`, karigarCookie(slip.karigarId)),
+      routeParams(slip.id)
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { slipNumber: number; verified: boolean };
+    expect(body.slipNumber).toBe(slip.number);
+    expect(body.verified).toBe(true);
+  });
+});
+
+// P11-01a: the Verify Chain and receipt copy must exist in all three languages,
+// otherwise the parity of the dictionaries would be silently broken by a UI key.
+describe("P11-01a ledger and receipt copy", () => {
+  const KEYS = [
+    "ledger.verify",
+    "ledger.ok",
+    "ledger.broken",
+    "receipt.title",
+    "receipt.download",
+    "receipt.verify",
+  ] as const;
+
+  it("defines every new key in en, hi and kn", () => {
+    for (const key of KEYS) {
+      for (const language of LANGUAGES) {
+        expect(dictionaries[language][key], `${language} · ${key}`).toBeTruthy();
+      }
+    }
+  });
+
+  it("translates the verify action instead of copying the English label", () => {
+    expect(dictionaries.hi["ledger.verify"]).not.toBe(dictionaries.en["ledger.verify"]);
+    expect(dictionaries.kn["ledger.verify"]).not.toBe(dictionaries.en["ledger.verify"]);
   });
 });

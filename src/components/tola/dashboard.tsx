@@ -1377,10 +1377,73 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
 
 /* ================= Ledger ================= */
 
+// P11-01a: recompute the whole hash chain on the server and say, in one badge,
+// whether it is intact. Green is a verified chain; red names the first break.
+function VerifyChain() {
+  const { t } = useTranslation();
+  const [result, setResult] = React.useState<null | {
+    ok: boolean;
+    checked: number;
+    brokenAtSeq?: number;
+  }>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  async function verify() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/ledger/verify", { cache: "no-store" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((body as { error?: string }).error ?? "Could not verify the chain");
+      setResult(body as { ok: boolean; checked: number; brokenAtSeq?: number });
+    } catch (e) {
+      setResult(null);
+      setError(e instanceof Error ? e.message : "Could not verify the chain");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <SketchButton tone="green" className="!py-1.5 text-sm" disabled={busy} onClick={verify}>
+        {t("ledger.verify")}
+      </SketchButton>
+      {result &&
+        (result.ok ? (
+          <span
+            className="stamp"
+            style={{
+              background: "var(--green-fill)",
+              border: "2px solid var(--green-line)",
+              color: "var(--green-ink)",
+            }}
+          >
+            {t("ledger.ok", { count: result.checked })}
+          </span>
+        ) : (
+          <span
+            className="stamp"
+            style={{
+              background: "var(--salmon-fill)",
+              border: "2px solid var(--marker-red)",
+              color: "var(--ink)",
+            }}
+          >
+            {t("ledger.broken", { seq: result.brokenAtSeq ?? "?" })}
+          </span>
+        ))}
+      {error && <span className="font-hand text-sm text-[var(--red-ink)]">{error}</span>}
+    </div>
+  );
+}
+
 function Ledger({ state }: { state: StateResponse }) {
   return (
     <div className="space-y-5">
       <SectionTitle>The shared ledger</SectionTitle>
+      <VerifyChain />
       <SketchBox tone="paper" variant="a" className="px-4 py-3">
         <p className="font-hand text-sm text-ink-soft sm:text-base">
           Append-only entries, each one hash-linked to the one before it. Both sides confirm with an

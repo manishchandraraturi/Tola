@@ -980,6 +980,72 @@ export function PaymentPanel({
 
 /* ================= Slip detail with the whole flow ================= */
 
+// P11-01a: a settled slip carries a signed receipt. The signature seals the
+// current ledger head, so the JSON the user downloads can be checked later
+// against the same secret — and it is fetched from the server, not rebuilt in
+// the browser.
+function SignedReceiptBox({ slip }: { slip: SlipRow }) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const [busy, setBusy] = React.useState(false);
+  const [info, setInfo] = React.useState<null | {
+    headSeq: number | null;
+    verified: boolean;
+  }>(null);
+
+  async function download() {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/slips/${slip.id}/receipt`, { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error((data as { error?: string }).error ?? "Could not fetch the receipt");
+      }
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `slip-${slip.number}-receipt.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      const head = data as { receipt?: { headSeq?: number | null }; verified?: boolean };
+      setInfo({ headSeq: head.receipt?.headSeq ?? null, verified: Boolean(head.verified) });
+    } catch (e) {
+      toast({
+        title: "Could not fetch the receipt",
+        description: e instanceof Error ? e.message : "Try again",
+        variant: "destructive",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SketchBox tone="green" variant="a" className="px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-sketch text-lg font-bold text-[var(--green-ink)]">
+          {t("receipt.title")}
+        </p>
+        <SketchButton
+          tone="green"
+          className="ml-auto !py-1.5 text-sm"
+          disabled={busy}
+          onClick={download}
+        >
+          {t("receipt.download")}
+        </SketchButton>
+      </div>
+      {info && (
+        <p className="mt-1 font-hand text-sm text-ink">
+          {info.verified ? t("receipt.verify") : null}
+          {info.headSeq !== null ? ` · #${info.headSeq}` : null}
+        </p>
+      )}
+    </SketchBox>
+  );
+}
+
 export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () => void }) {
   const { toast } = useToast();
   const { t } = useTranslation();
@@ -1378,6 +1444,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
             </div>
           </SketchBox>
           <PaymentPanel slip={slip} side="jeweller" onRefresh={onRefresh} />
+          <SignedReceiptBox slip={slip} />
         </>
       )}
 
