@@ -13,9 +13,16 @@ export async function checkLoginRateLimit(
 ): Promise<{ allowed: boolean; retryAfterSeconds?: number }> {
   // Demo-only escape hatch: skips the per-IP counter so repeated smoke runs and
   // live demos cannot lock themselves out. The per-account lockout in auth.ts
-  // still applies, so a real brute-force attempt is still blocked. Never set
-  // this in a production deployment.
-  if (process.env.DEMO_RATE_LIMIT_BYPASS === "1") return { allowed: true };
+  // still applies, so a real brute-force attempt is still blocked.
+  // P12-01: strictly gated — it only applies with demo mode explicitly on AND
+  // outside production, so a stray DEMO_RATE_LIMIT_BYPASS=1 on Vercel cannot
+  // disable IP rate limiting.
+  if (
+    process.env.DEMO_RATE_LIMIT_BYPASS === "1" &&
+    process.env.NEXT_PUBLIC_DEMO === "1" &&
+    process.env.NODE_ENV !== "production"
+  )
+    return { allowed: true };
   const fiveMinutesAgo = new Date(Date.now() - LOGIN_RATE_LIMIT_WINDOW_MS);
   const count = await db.loginAttempt.count({
     where: { ip, createdAt: { gte: fiveMinutesAgo } },

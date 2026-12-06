@@ -60,3 +60,5 @@ db/custom.db-shm
 
 # local dev server pid
 .zscripts/dev.pid
+# Freebuff project marker (not application code)
+.freebuff/
