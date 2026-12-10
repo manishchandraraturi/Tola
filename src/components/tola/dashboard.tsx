@@ -12,7 +12,28 @@ import {
   RotateCcw,
   Smartphone,
   MessageSquare,
+  Menu,
+  ChevronRight,
 } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
 import {
   SketchBox,
   SketchButton,
@@ -48,14 +69,21 @@ import type { TranslationKey } from "@/lib/i18n";
 
 type Tab = "overview" | "slips" | "issue" | "karigars" | "agents" | "messages" | "ledger";
 
-const TABS: Array<{ id: Tab; labelKey: TranslationKey; icon: React.ReactNode }> = [
-  { id: "overview", labelKey: "nav.overview", icon: <LayoutDashboard className="h-4 w-4" /> },
-  { id: "slips", labelKey: "nav.slips", icon: <ScrollText className="h-4 w-4" /> },
-  { id: "issue", labelKey: "nav.issue", icon: <PenLine className="h-4 w-4" /> },
-  { id: "karigars", labelKey: "nav.karigars", icon: <Users className="h-4 w-4" /> },
-  { id: "agents", labelKey: "nav.agents", icon: <Bot className="h-4 w-4" /> },
-  { id: "messages", labelKey: "nav.messages", icon: <MessageSquare className="h-4 w-4" /> },
-  { id: "ledger", labelKey: "nav.ledger", icon: <BookLock className="h-4 w-4" /> },
+type TabItem = { id: Tab; labelKey: TranslationKey; icon: React.ReactNode };
+
+/** Always visible in the top bar. */
+const PRIMARY_TABS: TabItem[] = [
+  { id: "overview", labelKey: "nav.overview", icon: <LayoutDashboard className="h-5 w-5" /> },
+  { id: "slips", labelKey: "nav.slips", icon: <ScrollText className="h-5 w-5" /> },
+  { id: "issue", labelKey: "nav.issue", icon: <PenLine className="h-5 w-5" /> },
+  { id: "karigars", labelKey: "nav.karigars", icon: <Users className="h-5 w-5" /> },
+];
+
+/** Secondary screens live in the "More options" drawer (P12-03). */
+const MORE_TABS: TabItem[] = [
+  { id: "agents", labelKey: "nav.agents", icon: <Bot className="h-5 w-5" /> },
+  { id: "messages", labelKey: "nav.messages", icon: <MessageSquare className="h-5 w-5" /> },
+  { id: "ledger", labelKey: "nav.ledger", icon: <BookLock className="h-5 w-5" /> },
 ];
 
 const KIND_TONE: Record<string, { bg: string; line: string }> = {
@@ -106,6 +134,7 @@ export default function Dashboard({
   const [resetOpen, setResetOpen] = React.useState(false);
   const [resetWord, setResetWord] = React.useState("");
   const [resetBusy, setResetBusy] = React.useState(false);
+  const [moreOpen, setMoreOpen] = React.useState(false);
 
   const refresh = React.useCallback(async () => {
     try {
@@ -229,14 +258,14 @@ export default function Dashboard({
             </button>
           </div>
         </div>
-        {/* tabs */}
+        {/* tabs: four primary sections; the rest live in the drawer */}
         <nav aria-label={t("shell.sections")} className="border-t-2 border-dashed border-ink-soft/40">
-          <div className="tola-scroll mx-auto flex max-w-7xl gap-1 overflow-x-auto px-3 py-1.5">
-            {TABS.map((tabItem) => (
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-3">
+            {PRIMARY_TABS.map((tabItem) => (
               <button
                 key={tabItem.id}
                 onClick={() => setTab(tabItem.id)}
-                className={`flex min-h-12 shrink-0 items-center gap-1.5 border-[2.5px] px-3 py-1.5 font-sketch text-sm font-bold transition-all sketch-c ${
+                className={`flex min-h-12 shrink-0 items-center gap-2 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
                   tab === tabItem.id
                     ? "border-ink bg-[var(--marker-yellow)] text-ink"
                     : "border-ink-soft/60 bg-white text-ink-soft hover:border-ink hover:text-ink"
@@ -246,9 +275,110 @@ export default function Dashboard({
                 {t(tabItem.labelKey)}
               </button>
             ))}
+            <button
+              onClick={() => setMoreOpen(true)}
+              aria-haspopup="dialog"
+              title="More options"
+              className={`ml-auto flex min-h-12 shrink-0 items-center gap-2 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
+                MORE_TABS.some((item) => item.id === tab)
+                  ? "border-ink bg-[var(--marker-yellow)] text-ink"
+                  : "border-ink bg-white text-ink hover:bg-[var(--marker-yellow-soft)]"
+              }`}
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+              More options
+            </button>
           </div>
         </nav>
       </header>
+
+      {/* P12-03: secondary screens and customer links live in a left drawer. */}
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent
+          side="left"
+          className="w-full max-w-md overflow-y-auto border-r-[3px] border-ink bg-paper p-0 font-hand"
+        >
+          <SheetHeader className="border-b-2 border-dashed border-ink-soft/50 px-6 pb-5 pt-14">
+            <SheetTitle className="font-sketch text-2xl font-bold text-ink">
+              More options
+            </SheetTitle>
+            <p className="font-hand text-base text-ink-soft">
+              {state.jeweller.name} · {t("shell.sections")}
+            </p>
+          </SheetHeader>
+
+          <div className="flex flex-col gap-3 px-6 py-6">
+            {MORE_TABS.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setTab(item.id);
+                  setMoreOpen(false);
+                }}
+                className={`flex min-h-14 w-full items-center gap-3 border-[2.5px] px-4 py-3 text-left font-sketch text-lg font-bold transition-all sketch-c ${
+                  tab === item.id
+                    ? "border-ink bg-[var(--marker-yellow)] text-ink"
+                    : "border-ink-soft/60 bg-white text-ink hover:border-ink"
+                }`}
+              >
+                {item.icon}
+                {t(item.labelKey)}
+                <ChevronRight className="ml-auto h-5 w-5 opacity-60" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+
+          {/* Customer status links moved out of Overview (P12-03). */}
+          <div className="border-t-2 border-dashed border-ink-soft/50 px-6 py-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-sketch text-xl font-bold text-ink">{t("customers.title")}</p>
+              <span
+                className="stamp ml-auto"
+                style={{ background: "#fff", border: "2px solid var(--ink)", color: "var(--ink)" }}
+              >
+                {t("customers.badge")}
+              </span>
+            </div>
+            <p className="mt-2 font-hand text-base leading-snug text-ink-soft">
+              {t("customers.body")}
+            </p>
+            <div className="mt-4 grid gap-3">
+              {state.slips
+                .filter((s) => s.publicToken)
+                .slice(0, 6)
+                .map((s) => (
+                  <div
+                    key={s.id}
+                    className="border-[2px] border-dashed border-ink-soft/50 bg-white px-4 py-3 sketch-c"
+                  >
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="font-sketch font-bold text-ink">#{s.number}</span>
+                      <span className="font-hand text-base text-ink">
+                        {s.customerName ?? t("customers.none")}
+                      </span>
+                      <a
+                        href={customerStatusPath(s.publicToken as string)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ml-auto font-hand text-base text-[var(--blue-ink)] underline"
+                      >
+                        {t("customers.open")}
+                      </a>
+                    </div>
+                    <div className="mt-2">
+                      <CustomerShareButtons
+                        token={s.publicToken as string}
+                        slipNumber={s.number}
+                        customerName={s.customerName}
+                        customerPhone={s.customerPhone}
+                      />
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* P10-07: destructive, shop-scoped, and it asks for the word RESET. */}
       {resetOpen && (
@@ -299,7 +429,7 @@ export default function Dashboard({
 
       <OfflineBanner />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6">
         {tab === "overview" && <Overview state={state} onSelectSlip={(id) => { setSelectedSlipId(id); setTab("slips"); }} onIssue={() => setTab("issue")} />}
         {tab === "slips" && (
           <SlipsPanel
@@ -354,15 +484,17 @@ function Overview({
     { labelKey: "dash.openSlips" as const, value: String(stats.openSlips), sub: t("overview.kpiSettled", { count: stats.settledCount }), tone: "blue" as const },
     { labelKey: "dash.dueSoon" as const, value: String(stats.dueSoon), sub: t("overview.kpiWeddingFirst"), tone: "salmon" as const },
     { labelKey: "dash.daysToPay" as const, value: `${stats.avgPayDays}`, sub: t("overview.kpiPaidByUpi", { amount: fmtRupees(stats.paidTotal) }), tone: "green" as const },
-    {
-      labelKey: "dash.openDisputes" as const,
-      value: String(stats.disputes),
-      sub: t("overview.kpiDisputesSub", { opened: stats.disputesThisMonth, days: stats.avgDisputeDays }),
-      tone: "gray" as const,
-    },
   ];
+  // P12-03: the month-by-month dispute trend is a real chart now.
+  const trendData = stats.disputeTrend.map((m) => ({
+    month: monthShort(m.month),
+    opened: m.opened,
+  }));
+  const trendConfig = {
+    opened: { label: t("impact.opened"), color: "var(--gold-deep)" },
+  } satisfies ChartConfig;
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <div className="flex flex-wrap items-center gap-3">
         <SectionTitle>{t("dash.title")}</SectionTitle>
         <SketchButton tone="yellow" className="ml-auto min-h-12" onClick={onIssue}>
@@ -370,21 +502,21 @@ function Overview({
         </SketchButton>
       </div>
 
-      {/* KPI row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {/* KPI row — four wide, readable cards */}
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((k, i) => (
-          <SketchBox key={k.labelKey} tone={k.tone} variant={(["a", "b", "c", "d", "a"] as const)[i]} className="px-4 py-4">
-            <p className="font-sketch text-sm font-bold tracking-wide opacity-80">{t(k.labelKey)}</p>
-            <p className="mt-1 font-sketch text-3xl font-bold">{k.value}</p>
-            <p className="mt-1 font-hand text-sm opacity-80">{k.sub}</p>
+          <SketchBox key={k.labelKey} tone={k.tone} variant={(["a", "b", "c", "d"] as const)[i]} className="p-6 sm:p-8">
+            <p className="font-sketch text-lg font-bold tracking-wide opacity-80">{t(k.labelKey)}</p>
+            <p className="mt-2 font-sketch text-5xl font-bold leading-none">{k.value}</p>
+            <p className="mt-3 font-hand text-base opacity-80">{k.sub}</p>
           </SketchBox>
         ))}
       </div>
 
       {/* P13: impact metrics + audit links */}
-      <SketchBox tone="white" variant="b" className="px-4 py-4">
+      <SketchBox tone="white" variant="b" className="p-6 sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-sketch text-lg font-bold text-ink">{t("impact.title")}</p>
+          <p className="font-sketch text-2xl font-bold text-ink">{t("impact.title")}</p>
           <span
             className="stamp ml-auto"
             style={{ background: "var(--blue-fill)", border: "2px solid var(--blue-line)", color: "var(--ink)" }}
@@ -392,8 +524,8 @@ function Overview({
             {t("impact.badge")}
           </span>
         </div>
-        <p className="mt-1 font-hand text-sm text-ink-soft">{t("impact.subtitle")}</p>
-        <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <p className="mt-2 font-hand text-base text-ink-soft">{t("impact.subtitle")}</p>
+        <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
           {[
             {
               label: t("impact.disputes"),
@@ -423,25 +555,50 @@ function Overview({
           ].map((metric) => (
             <div
               key={metric.label}
-              className="border-[2px] border-ink-soft/50 bg-white px-3 py-2 sketch-c"
+              className="border-[2px] border-ink-soft/50 bg-white px-4 py-4 sketch-c"
             >
-              <p className="font-hand text-xs text-ink-soft">{metric.label}</p>
-              <p className="font-sketch text-2xl font-bold text-ink">{metric.value}</p>
-              <p className="font-hand text-xs text-ink-soft">{metric.sub}</p>
+              <p className="font-hand text-sm text-ink-soft">{metric.label}</p>
+              <p className="font-sketch text-4xl font-bold leading-tight text-ink">{metric.value}</p>
+              <p className="font-hand text-sm text-ink-soft">{metric.sub}</p>
             </div>
           ))}
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {stats.disputeTrend.map((m) => (
-            <div
-              key={m.month}
-              className="min-w-16 flex-1 border-[2px] border-ink-soft/50 bg-white px-2 py-1 text-center sketch-c"
-            >
-              <p className="font-hand text-[11px] text-ink-soft">{monthShort(m.month)}</p>
-              <p className="font-sketch text-lg font-bold text-ink">{m.opened}</p>
-              <p className="font-hand text-[10px] text-ink-soft">{t("impact.opened")}</p>
-            </div>
-          ))}
+        {/* Month-by-month disputes as a real, interactive bar chart (P12-03). */}
+        <div className="relative mt-6 border-[2px] border-ink-soft/50 bg-white p-4 sketch-c sm:p-6">
+          {trendData.every((d) => d.opened === 0) && (
+            <p className="pointer-events-none absolute inset-x-0 top-1/2 z-10 -translate-y-1/2 text-center font-hand text-lg text-ink-soft">
+              No disputes recorded in the last 6 months.
+            </p>
+          )}
+          <ChartContainer config={trendConfig} className="aspect-auto h-72 w-full">
+            <BarChart data={trendData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+              <CartesianGrid
+                vertical={false}
+                strokeDasharray="4 4"
+                stroke="rgba(33, 64, 107, 0.18)"
+              />
+              <XAxis
+                dataKey="month"
+                tickLine={false}
+                axisLine={false}
+                tick={{ fontSize: 15, fill: "#21406B" }}
+              />
+              <YAxis
+                allowDecimals={false}
+                tickLine={false}
+                axisLine={false}
+                width={36}
+                tick={{ fontSize: 15, fill: "#21406B" }}
+              />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Bar
+                dataKey="opened"
+                fill="var(--color-opened)"
+                radius={[8, 8, 0, 0]}
+                maxBarSize={64}
+              />
+            </BarChart>
+          </ChartContainer>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-ink-soft/40 pt-3">
           <span className="font-sketch text-sm font-bold text-ink">{t("impact.audit")}</span>
@@ -474,64 +631,16 @@ function Overview({
         </div>
       </SketchBox>
 
-      {/* P8: customer links — no login, progress only */}
-      <SketchBox tone="paper" variant="c" className="px-4 py-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="font-sketch text-lg font-bold text-ink">{t("customers.title")}</p>
-          <span
-            className="stamp ml-auto"
-            style={{ background: "#fff", border: "2px solid var(--ink)", color: "var(--ink)" }}
-          >
-            {t("customers.badge")}
-          </span>
-        </div>
-        <p className="mt-1 font-hand text-sm text-ink-soft">{t("customers.body")}</p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {state.slips
-            .filter((s) => s.publicToken)
-            .slice(0, 4)
-            .map((s) => (
-              <div
-                key={s.id}
-                className="border-[2px] border-dashed border-ink-soft/50 bg-white px-3 py-2 sketch-c"
-              >
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className="font-sketch font-bold text-ink">#{s.number}</span>
-                  <span className="font-hand text-sm text-ink">
-                    {s.customerName ?? t("customers.none")}
-                  </span>
-                  <a
-                    href={customerStatusPath(s.publicToken as string)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="ml-auto font-hand text-sm text-[var(--blue-ink)] underline"
-                  >
-                    {t("customers.open")}
-                  </a>
-                </div>
-                <div className="mt-1">
-                  <CustomerShareButtons
-                    token={s.publicToken as string}
-                    slipNumber={s.number}
-                    customerName={s.customerName}
-                    customerPhone={s.customerPhone}
-                  />
-                </div>
-              </div>
-            ))}
-        </div>
-      </SketchBox>
-
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+      <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
         {/* Watcher alerts */}
-        <SketchBox tone="white" variant="b" className="px-4 py-4">
+        <SketchBox tone="white" variant="b" className="p-6 sm:p-8">
           <div className="flex items-center justify-between">
-            <p className="font-sketch text-lg font-bold text-ink">{t("dash.watcher")}</p>
+            <p className="font-sketch text-xl font-bold text-ink">{t("dash.watcher")}</p>
             <span className="stamp" style={{ background: "var(--marker-yellow)", border: "2px solid #B99420", color: "var(--ink)" }}>
               {t("watcher.badge")}
             </span>
           </div>
-          <div className="tola-scroll mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
+          <div className="tola-scroll mt-5 max-h-96 space-y-3 overflow-y-auto pr-1">
             {state.alerts.length === 0 && (
               <p className="font-hand text-base text-ink-soft">{t("watcher.quiet")}</p>
             )}
@@ -542,13 +651,13 @@ function Overview({
         </SketchBox>
 
         {/* Karigar balances */}
-        <div className="space-y-3">
-          <p className="font-sketch text-lg font-bold text-ink">{t("dash.balances")}</p>
+        <div className="space-y-4">
+          <p className="font-sketch text-xl font-bold text-ink">{t("dash.balances")}</p>
           {state.karigars.map((k, i) => (
-            <SketchBox key={k.id} tone={k.goldBalance > 0 ? "yellow" : "gray"} variant={(["b", "c", "d"] as const)[i % 3]} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+            <SketchBox key={k.id} tone={k.goldBalance > 0 ? "yellow" : "gray"} variant={(["b", "c", "d"] as const)[i % 3]} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-6">
               <div>
-                <p className="font-sketch text-base font-bold text-ink">{k.name}</p>
-                <p className="font-hand text-sm text-ink-soft">
+                <p className="font-sketch text-lg font-bold text-ink">{k.name}</p>
+                <p className="font-hand text-base text-ink-soft">
                   {t(k.openSlips === 1 ? "balances.openSlipOne" : "balances.openSlips", {
                     speciality: k.speciality,
                     count: k.openSlips,
@@ -556,8 +665,8 @@ function Overview({
                 </p>
               </div>
               <div className="ml-auto text-right">
-                <p className="font-sketch text-2xl font-bold text-ink">{k.goldBalance.toFixed(2)} g</p>
-                <p className="font-hand text-xs text-ink-soft">{t("balances.goldInHands")}</p>
+                <p className="font-sketch text-3xl font-bold text-ink">{k.goldBalance.toFixed(2)} g</p>
+                <p className="font-hand text-sm text-ink-soft">{t("balances.goldInHands")}</p>
                 <a
                   href={`/statement/karigar/${k.id}`}
                   target="_blank"
@@ -574,14 +683,14 @@ function Overview({
       </div>
 
       {/* Latest ledger */}
-      <SketchBox tone="paper" variant="a" className="px-4 py-4">
+      <SketchBox tone="paper" variant="a" className="p-6 sm:p-8">
         <div className="flex items-center justify-between">
-          <p className="font-sketch text-lg font-bold text-ink">{t("dash.latestLedger")}</p>
-          <span className="font-hand text-sm text-ink-soft">{t("ledger.badge")}</span>
+          <p className="font-sketch text-xl font-bold text-ink">{t("dash.latestLedger")}</p>
+          <span className="font-hand text-base text-ink-soft">{t("ledger.badge")}</span>
         </div>
-        <div className="mt-2 divide-y divide-dashed divide-ink-soft/40">
+        <div className="mt-4 divide-y divide-dashed divide-ink-soft/40">
           {state.ledger.slice(0, 5).map((e) => (
-            <div key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <div key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
               <span
                 className="stamp"
                 style={{
@@ -592,7 +701,7 @@ function Overview({
               >
                 {e.kind}
               </span>
-              <p className="min-w-0 flex-1 font-hand text-sm text-ink sm:text-base">{e.text}</p>
+              <p className="min-w-0 flex-1 font-hand text-base text-ink sm:text-lg">{e.text}</p>
               <span className="font-mono text-[10px] text-ink-soft">{e.hash.slice(0, 8)}…</span>
             </div>
           ))}
@@ -620,7 +729,7 @@ function AlertRow({ alert, onClick }: { alert: WatcherAlert; onClick: () => void
           month={new Date(alert.dueDate).toLocaleDateString("en-IN", { month: "short" }).toUpperCase()}
           className="mt-0.5 scale-90"
         />
-        <p className="flex-1 font-hand text-sm leading-snug text-ink sm:text-base">{alert.message}</p>
+        <p className="flex-1 font-hand text-base leading-snug text-ink sm:text-lg">{alert.message}</p>
       </div>
     </button>
   );
