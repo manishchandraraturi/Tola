@@ -14,6 +14,11 @@ import {
   MessageSquare,
   Menu,
   ChevronRight,
+  ChevronDown,
+  Mic,
+  Bell,
+  Scale,
+  Receipt,
 } from "lucide-react";
 import {
   Bar,
@@ -53,6 +58,7 @@ import {
 import { VoiceScribeCard } from "./voice-scribe";
 import { ScalePhotoCard } from "./scale-photo";
 import { OfflineBanner } from "./offline-banner";
+import { GoldieAvatar, GoldieWidget, type GoldieAction } from "./goldie";
 import { OFFLINE_SYNCED_EVENT } from "@/lib/config";
 import {
   fmtDate,
@@ -135,6 +141,8 @@ export default function Dashboard({
   const [resetWord, setResetWord] = React.useState("");
   const [resetBusy, setResetBusy] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
+  // P12-04: Goldie jumps straight to the agent she was asked about.
+  const [goldieAction, setGoldieAction] = React.useState<GoldieAction | null>(null);
 
   const refresh = React.useCallback(async () => {
     try {
@@ -451,10 +459,28 @@ export default function Dashboard({
           />
         )}
         {tab === "karigars" && <Karigars state={state} onRefresh={refresh} />}
-        {tab === "agents" && <Agents state={state} onPrefill={(d) => { setPrefill({ ...(d ?? {}) }); setTab("issue"); }} onSelectSlipByNumber={(n) => { const id = state.slips.find((s) => s.number === n)?.id; if (id) { setSelectedSlipId(id); setTab("slips"); } }} onRefresh={refresh} />}
+        {tab === "agents" && (
+          <Agents
+            key={goldieAction ?? "agents"}
+            state={state}
+            initialOpen={goldieAction === "reminder" ? "watcher" : goldieAction === "wastage" ? "fair" : null}
+            initialLogsOpen={goldieAction === "logs"}
+            onPrefill={(d) => { setPrefill({ ...(d ?? {}) }); setTab("issue"); }}
+            onSelectSlipByNumber={(n) => { const id = state.slips.find((s) => s.number === n)?.id; if (id) { setSelectedSlipId(id); setTab("slips"); } }}
+            onRefresh={refresh}
+          />
+        )}
         {tab === "messages" && <Messages state={state} onRefresh={refresh} />}
         {tab === "ledger" && <Ledger state={state} />}
       </main>
+
+      {/* P12-04: Goldie floats over every dashboard screen. */}
+      <GoldieWidget
+        onAction={(action) => {
+          setGoldieAction(action);
+          setTab("agents");
+        }}
+      />
 
       <footer className="mt-auto border-t-[2.5px] border-ink bg-[var(--paper-deep)]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -883,33 +909,145 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
 
 /* ================= Agents ================= */
 
+type AgentId = "scribe" | "watcher" | "fair" | "settler";
+
 function Agents({
   state,
+  initialOpen,
+  initialLogsOpen,
   onPrefill,
   onSelectSlipByNumber,
   onRefresh,
 }: {
   state: StateResponse;
+  initialOpen?: AgentId | null;
+  initialLogsOpen?: boolean;
   onPrefill: (draft: ScribeDraft | null) => void;
   onSelectSlipByNumber: (slipNumber: number) => void;
   onRefresh: () => void;
 }) {
+  const { t } = useTranslation();
   const returnable = state.slips.filter((s) => s.status === "RETURNED");
+  // P12-04: one agent open at a time, so the tab stays calm.
+  const [open, setOpen] = React.useState<AgentId | null>(initialOpen ?? null);
+  const [logs, setLogs] = React.useState(initialLogsOpen ?? false);
+  const toggle = (id: AgentId) => setOpen((cur) => (cur === id ? null : id));
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <SectionTitle>Four agents, one job: keep it fair</SectionTitle>
-        <span className="stamp ml-auto" style={{ background: "var(--marker-yellow)", border: "2px solid #B99420", color: "var(--ink)" }}>
-          AI SUGGESTS · PEOPLE APPROVE
+    <div className="space-y-8">
+      {/* Welcome header — Goldie introduces the team. */}
+      <div className="flex flex-col items-start gap-5 border-[2.5px] border-ink bg-[var(--marker-yellow)] px-6 py-8 sketch-c sm:flex-row sm:items-center">
+        <GoldieAvatar size="lg" />
+        <div className="min-w-0">
+          <h2 className="font-sketch text-2xl font-bold leading-tight text-ink sm:text-3xl">
+            {t("goldie.agentsIntro")}
+          </h2>
+          <p className="mt-2 font-hand text-base leading-snug text-ink sm:text-lg">
+            {t("goldie.agentsHint")}
+          </p>
+          <span className="stamp mt-3 inline-block" style={{ background: "#fff", border: "2px solid var(--ink)", color: "var(--ink)" }}>
+            AI SUGGESTS · PEOPLE APPROVE
+          </span>
+        </div>
+      </div>
+
+      {/* Compact agent rows; tap one to open its controls. */}
+      <div className="grid gap-4">
+        <AgentRow
+          title="Scribe"
+          desc={t("agents.scribeDesc")}
+          icon={<Mic className="h-5 w-5" />}
+          open={open === "scribe"}
+          onToggle={() => toggle("scribe")}
+        >
+          <ScribeConsole karigars={state.karigars} onPrefill={onPrefill} />
+        </AgentRow>
+        <AgentRow
+          title="Watcher"
+          desc={t("agents.watcherDesc")}
+          icon={<Bell className="h-5 w-5" />}
+          open={open === "watcher"}
+          onToggle={() => toggle("watcher")}
+        >
+          <WatcherConsole alerts={state.alerts} onSelectSlipByNumber={onSelectSlipByNumber} onRefresh={onRefresh} />
+        </AgentRow>
+        <AgentRow
+          title="Fair-Wastage"
+          desc={t("agents.fairDesc")}
+          icon={<Scale className="h-5 w-5" />}
+          open={open === "fair"}
+          onToggle={() => toggle("fair")}
+        >
+          <FairConsole />
+        </AgentRow>
+        <AgentRow
+          title="Settler"
+          desc={t("agents.settlerDesc")}
+          icon={<Receipt className="h-5 w-5" />}
+          open={open === "settler"}
+          onToggle={() => toggle("settler")}
+        >
+          <SettlerConsole slips={returnable} onRefresh={onRefresh} />
+        </AgentRow>
+      </div>
+
+      {/* Developer logs stay out of the way until someone asks for them. */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-3 border-t-2 border-dashed border-ink-soft/40 pt-5">
+          <p className="font-hand text-base text-ink-soft">{t("trace.subtitle")}</p>
+          <button
+            type="button"
+            onClick={() => setLogs((v) => !v)}
+            aria-expanded={logs}
+            className="ml-auto flex min-h-12 items-center gap-2 border-[2.5px] border-ink bg-white px-4 py-2 font-sketch text-sm font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
+          >
+            {logs ? t("goldie.hideLogs") : t("goldie.showLogs")}
+            <ChevronDown className={`h-4 w-4 transition-transform ${logs ? "rotate-180" : ""}`} aria-hidden="true" />
+          </button>
+        </div>
+        {logs && <AgentTrace runs={state.agentRuns ?? []} />}
+      </div>
+    </div>
+  );
+}
+
+/** One compact row in the Goldie agent list. */
+function AgentRow({
+  title,
+  desc,
+  icon,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  desc: string;
+  icon: React.ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="border-[2.5px] border-ink-soft/60 bg-white sketch-c">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--marker-yellow-soft)]/40"
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-[2px] border-ink-soft/50 bg-[var(--marker-yellow-soft)] text-ink">
+          {icon}
         </span>
-      </div>
-      <div className="grid gap-5 lg:grid-cols-2">
-        <ScribeConsole karigars={state.karigars} onPrefill={onPrefill} />
-        <WatcherConsole alerts={state.alerts} onSelectSlipByNumber={onSelectSlipByNumber} onRefresh={onRefresh} />
-        <FairConsole />
-        <SettlerConsole slips={returnable} onRefresh={onRefresh} />
-      </div>
-      <AgentTrace runs={state.agentRuns ?? []} />
+        <span className="min-w-0 flex-1">
+          <span className="block font-sketch text-lg font-bold text-ink">{title}</span>
+          <span className="block font-hand text-sm leading-snug text-ink-soft">{desc}</span>
+        </span>
+        <ChevronDown
+          className={`h-5 w-5 shrink-0 text-ink-soft transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
+      </button>
+      {open && <div className="border-t-2 border-dashed border-ink-soft/40 px-4 py-4">{children}</div>}
     </div>
   );
 }

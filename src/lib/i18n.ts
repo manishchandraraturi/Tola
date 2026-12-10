@@ -681,6 +681,21 @@ const en = {
   "messages.level.overdue": "OVERDUE",
   "messages.level.urgent": "URGENT",
   "messages.level.info": "INFO",
+
+  // P12-04 — Goldie, the AI persona.
+  "goldie.name": "Goldie",
+  "goldie.open": "Open Goldie",
+  "goldie.hi": "Hi, I'm Goldie!",
+  "goldie.intro": "I help keep your gold accounts fair. What would you like to do?",
+  "goldie.notice": "I only suggest. You approve every change.",
+  "goldie.draftReminder": "Draft a reminder",
+  "goldie.checkWastage": "Check wastage",
+  "goldie.devLogs": "See developer logs",
+  "goldie.agentsIntro": "Hi, I'm Goldie. I manage your four AI agents.",
+  "goldie.agentsHint":
+    "Tap an agent to open its controls. Nothing runs until you press the button.",
+  "goldie.showLogs": "Show developer logs",
+  "goldie.hideLogs": "Hide developer logs",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -1335,6 +1350,21 @@ const hi: Record<TranslationKey, string> = {
   "messages.level.overdue": "गडुआ पार",
   "messages.level.urgent": "ज़रूरी",
   "messages.level.info": "सूचना",
+
+  // P12-04 — Goldie, the AI persona.
+  "goldie.name": "Goldie",
+  "goldie.open": "Goldie खोलें",
+  "goldie.hi": "नमस्ते, मैं Goldie हूँ!",
+  "goldie.intro": "मैं आपका सोने का हिसाब निष्पक्ष रखने में मदद करती हूँ। आप क्या करना चाहेंगे?",
+  "goldie.notice": "मैं सिर्फ़ सुझाव देती हूँ। हर बदलाव आप मंज़ूर करते हैं।",
+  "goldie.draftReminder": "रिमाइंडर का मसौदा बनाएँ",
+  "goldie.checkWastage": "वेस्टेज जाँचें",
+  "goldie.devLogs": "डेवलपर लॉग देखें",
+  "goldie.agentsIntro": "नमस्ते, मैं Goldie हूँ। मैं आपके चार एआई एजेंट संभालती हूँ।",
+  "goldie.agentsHint":
+    "किसी एजेंट पर टैप करें और उसके कंट्रोल खोलें। बटन दबाए बिना कुछ नहीं चलता।",
+  "goldie.showLogs": "डेवलपर लॉग दिखाएँ",
+  "goldie.hideLogs": "डेवलपर लॉग छिपाएँ",
 };
 
 const kn: Record<TranslationKey, string> = {
@@ -1987,6 +2017,21 @@ const kn: Record<TranslationKey, string> = {
   "messages.level.overdue": "ಗಡುವು ಮೀರಿದೆ",
   "messages.level.urgent": "ತುರ್ತು",
   "messages.level.info": "ಮಾಹಿತಿ",
+
+  // P12-04 — Goldie, the AI persona.
+  "goldie.name": "Goldie",
+  "goldie.open": "Goldie ತೆರೆಯಿರಿ",
+  "goldie.hi": "ನಮಸ್ಕಾರ, ನಾನು Goldie!",
+  "goldie.intro": "ನಿಮ್ಮ ಚಿನ್ನದ ಲೆಕ್ಕ ನ್ಯಾಯವಾಗಿ ಇರಿಸಲು ನಾನು ಸಹಾಯ ಮಾಡುತ್ತೇನೆ. ನೀವು ಏನು ಮಾಡಬೇಕು?",
+  "goldie.notice": "ನಾನು ಸೂಚನೆ ಮಾತ್ರ ಕೊಡುತ್ತೇನೆ. ಪ್ರತಿ ಬದಲಾವಣೆಯನ್ನೂ ನೀವು ಒಪ್ಪುತ್ತೀರಿ.",
+  "goldie.draftReminder": "ಜ್ಞಾಪನೆ ಕರಡು ಮಾಡಿ",
+  "goldie.checkWastage": "ವೇಸ್ಟೇಜ್ ಪರಿಶೀಲಿಸಿ",
+  "goldie.devLogs": "ಡೆವಲಪರ್ ಲಾಗ್ ನೋಡಿ",
+  "goldie.agentsIntro": "ನಮಸ್ಕಾರ, ನಾನು Goldie. ನಿಮ್ಮ ನಾಲ್ಕು ಎಐ ಏಜೆಂಟ್‌ಗಳನ್ನು ನಾನು ನೋಡಿಕೊಳ್ಳುತ್ತೇನೆ.",
+  "goldie.agentsHint":
+    "ಏಜೆಂಟ್ ಮೇಲೆ ಟ್ಯಾಪ್ ಮಾಡಿ ಅದರ ನಿಯಂತ್ರಣ ತೆರೆಯಿರಿ. ಬಟನ್ ಒತ್ತದೆ ಏನೂ ನಡೆಯುವುದಿಲ್ಲ.",
+  "goldie.showLogs": "ಡೆವಲಪರ್ ಲಾಗ್ ತೋರಿಸಿ",
+  "goldie.hideLogs": "ಡೆವಲಪರ್ ಲಾಗ್ ಮರೆಮಾಡಿ",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = { en, hi, kn };
