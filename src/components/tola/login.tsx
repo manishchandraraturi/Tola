@@ -120,7 +120,9 @@ export default function Login({
           </button>
         )}
 
-        <div className="mt-8 space-y-6">
+        {/* P12-02: explicit vertical flex keeps labels above their inputs even
+            when a translated label wraps; gap-6 matches the old space-y-6. */}
+        <div className="mt-8 flex flex-col gap-6">
           {/* Role selection */}
           <div>
             <p className="font-hand text-base font-bold text-ink">{t("login.signInAs")}</p>
