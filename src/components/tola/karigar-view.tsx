@@ -1,26 +1,48 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, ChevronDown, Smartphone, BadgeCheck } from "lucide-react";
-import { SketchButton, GoldCoin, DueChip, Stamp, TapChip } from "./sketch";
+import {
+  ArrowLeft,
+  BadgeCheck,
+  ChevronDown,
+  Coins,
+  Download,
+  Home,
+  LogOut,
+  ScrollText,
+  User,
+  Volume2,
+} from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { DueChip, SketchBox, SketchButton } from "./sketch";
+import { SlipStepper } from "./slip-stepper";
+import {
+  DisputeBox,
+  PaymentClockChip,
+  PaymentPanel,
+  WastageProposalBox,
+  useOtpAction,
+} from "./slips";
 import {
   fmtDate,
   fmtDateTime,
   fmtRupees,
-  type StateResponse,
   type SlipRow,
+  type StateResponse,
 } from "./types";
-import {
-  DisputeBox,
-  WastageProposalBox,
-  PaymentPanel,
-  PaymentClockChip,
-  useOtpAction,
-} from "./slips";
 import { useToast } from "@/hooks/use-toast";
 import { OfflineBanner } from "./offline-banner";
 import { useOnlineStatus } from "@/lib/offline";
-import { LanguageSwitcher, useTranslation } from "./language-switcher";
+import {
+  LanguageSwitcher,
+  setLanguage,
+  useTranslation,
+} from "./language-switcher";
 
 async function post(url: string, body?: unknown) {
   const res = await fetch(url, {
@@ -33,8 +55,6 @@ async function post(url: string, body?: unknown) {
   return data;
 }
 
-// P11-01a: the karigar can ask the server to recompute the ledger hash chain
-// from the start and see the same answer the jeweller sees.
 function VerifyChain() {
   const { t } = useTranslation();
   const [result, setResult] = React.useState<null | {
@@ -67,7 +87,7 @@ function VerifyChain() {
         tone="paper"
         onClick={verify}
         disabled={busy}
-        className="!px-3 !py-1.5 text-base min-h-12"
+        className="min-h-12 !px-3 !py-2 text-base"
       >
         {t("ledger.verify")}
       </SketchButton>
@@ -100,14 +120,9 @@ function VerifyChain() {
   );
 }
 
-/**
- * P10-04 (N5b): the karigar's own payout address. Nothing else in the app may
- * guess one from a phone number, so this is the only place it gets set.
- */
 function UpiIdForm({ current, onSaved }: { current: string | null; onSaved: () => void }) {
   const { toast } = useToast();
   const { t } = useTranslation();
-  // Remounted through `key` when the saved value changes, so no sync effect.
   const [value, setValue] = React.useState(current ?? "");
   const [saving, setSaving] = React.useState(false);
 
@@ -129,7 +144,7 @@ function UpiIdForm({ current, onSaved }: { current: string | null; onSaved: () =
   }
 
   return (
-    <div className="mt-2 border-[2px] border-ink bg-white px-2.5 py-2 sketch-c">
+    <div className="border-[2px] border-ink bg-white px-3 py-3 sketch-c">
       <label htmlFor="karigar-upi" className="font-hand text-base text-ink-soft">
         {t("karigar.upiWhere")}
       </label>
@@ -140,19 +155,21 @@ function UpiIdForm({ current, onSaved }: { current: string | null; onSaved: () =
         placeholder="name@bank"
         autoComplete="off"
         spellCheck={false}
-        className="mt-1 w-full border-[2px] border-ink bg-paper px-2 py-1.5 font-mono text-base text-ink sketch-c outline-none"
+        className="mt-1 min-h-12 w-full border-[2px] border-ink bg-paper px-3 py-2 font-mono text-base text-ink sketch-c outline-none"
       />
-      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <SketchButton
           tone="green"
           onClick={save}
           disabled={saving || !value.trim()}
-          className="min-h-10 !px-3 !py-1 text-base"
+          className="min-h-12 !px-4 !py-2 text-base"
         >
           {saving ? t("common.saving") : t("karigar.upiSave")}
         </SketchButton>
         {current ? (
-          <span className="font-hand text-base text-ink-soft">{t("karigar.payingTo", { id: current })}</span>
+          <span className="font-hand text-base text-ink-soft">
+            {t("karigar.payingTo", { id: current })}
+          </span>
         ) : (
           <span className="font-hand text-base text-marker-red">{t("karigar.noUpi")}</span>
         )}
@@ -160,6 +177,10 @@ function UpiIdForm({ current, onSaved }: { current: string | null; onSaved: () =
     </div>
   );
 }
+
+const subscribeNoop = () => () => {};
+
+type KarigarTab = "home" | "jobs" | "money" | "me";
 
 export default function KarigarView({
   state,
@@ -173,19 +194,72 @@ export default function KarigarView({
   onLogout: () => void;
 }) {
   const { toast } = useToast();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const online = useOnlineStatus();
+  const { request: requestOtp, dialog: otpDialog, busy: otpBusy } = useOtpAction(onRefresh);
+
+  const [tab, setTab] = React.useState<KarigarTab>("home");
   const [karigarId, setKarigarId] = React.useState(state.karigars[0]?.id ?? "");
   const [passportLink, setPassportLink] = React.useState<string | null>(null);
-  // P12-07: history and payout details are secondary. They open on request.
+  const [showDoneJobs, setShowDoneJobs] = React.useState(false);
+  const [showAllPayments, setShowAllPayments] = React.useState(false);
   const [showWastage, setShowWastage] = React.useState(false);
-  const [showUpi, setShowUpi] = React.useState(false);
-  const me = state.karigars.find((k) => k.id === karigarId) ?? state.karigars[0];
-  const mySlips = state.slips.filter((s) => s.karigarId === karigarId);
-  const paidTotal = mySlips.reduce((a, s) => a + (s.payment?.amount ?? 0), 0);
-  const settledWithWastage = mySlips.filter((s) => s.status === "SETTLED" && s.wastageActualPct !== null);
+  const [langDismissed, setLangDismissed] = React.useState(false);
+  const [issueSheetSlip, setIssueSheetSlip] = React.useState<SlipRow | null>(null);
+  const [issueSheetMode, setIssueSheetMode] = React.useState<"menu" | "wastage" | "dispute">("menu");
+  const [activePaymentSlipId, setActivePaymentSlipId] = React.useState<string | null>(null);
 
-  // P5-06: the karigar's own record, as a spreadsheet. Built from mySlips only,
-  // so a signed-in karigar can never export anyone else's work.
+  const hasStoredLang = React.useSyncExternalStore(
+    subscribeNoop,
+    () => {
+      try {
+        return Boolean(window.localStorage.getItem("tola.language"));
+      } catch {
+        return true;
+      }
+    },
+    () => true
+  );
+  const showLangPicker = !hasStoredLang && !langDismissed;
+
+  const hasSpeech = React.useSyncExternalStore(
+    subscribeNoop,
+    () => typeof window !== "undefined" && "speechSynthesis" in window,
+    () => false
+  );
+
+  const me = state.karigars.find((k) => k.id === karigarId) ?? state.karigars[0];
+  const mySlips = state.slips.filter((s) => s.karigarId === (me?.id ?? karigarId));
+
+  const isWaitingForMe = (s: SlipRow) =>
+    s.status === "ISSUED" ||
+    (s.status === "RETURNED" && !s.karigarApproved) ||
+    (s.status === "SETTLED" && s.payment !== null && s.payment.status !== "PAID");
+
+  const isDone = (s: SlipRow) =>
+    s.status === "SETTLED" && (s.payment === null || s.payment.status === "PAID");
+
+  const waitingSlips = mySlips.filter(isWaitingForMe);
+  const activeJobs = mySlips.filter((s) => !isDone(s));
+  const doneJobs = mySlips.filter(isDone);
+  const paymentSlips = mySlips.filter((s) => s.payment);
+  const paidTotal = paymentSlips.reduce((a, s) => a + (s.payment?.amount ?? 0), 0);
+  const settledWithWastage = mySlips.filter(
+    (s) => s.status === "SETTLED" && s.wastageActualPct !== null
+  );
+
+  function speakCard(text: string) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = language === "hi" ? "hi-IN" : language === "kn" ? "kn-IN" : "en-IN";
+      window.speechSynthesis.speak(utter);
+    } catch {
+      /* ignore */
+    }
+  }
+
   function downloadRecord() {
     const header = [
       "Slip Number",
@@ -215,7 +289,6 @@ export default function KarigarView({
         .map(cell)
         .join(",")
     );
-    // The BOM keeps the rupee sign readable in Excel.
     const csv = `\uFEFF${[header.map(cell).join(","), ...rows].join("\r\n")}`;
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -235,20 +308,18 @@ export default function KarigarView({
     });
   }
 
-  // P14 / P1-05: the public passport is opt-in. The button asks the server to
-  // flip this karigar's consent; the token comes back from the server, so the
-  // link is never built from the (enumerable) karigar id. Only delivered-job
-  // proof travels — no phone number, jeweller name or money is on that page.
-  async function sharePassport() {
+  async function togglePassport() {
     try {
       const data = await post("/api/karigar/passport/toggle");
       if (!data.passportEnabled || !data.passportToken) {
         setPassportLink(null);
         toast({ title: t("passport.off"), description: t("passport.offHint") });
+        onRefresh();
         return;
       }
       const url = `${window.location.origin}/passport/${data.passportToken}`;
       setPassportLink(url);
+      onRefresh();
       try {
         await navigator.clipboard.writeText(url);
         toast({ title: t("passport.copied"), description: t("passport.copiedHint") });
@@ -264,328 +335,615 @@ export default function KarigarView({
     }
   }
 
-  return (
-    <div className="paper-bg flex min-h-screen flex-col font-hand">
-      <header className="sticky top-0 z-40 border-b-[2.5px] border-ink bg-paper/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
-          <SketchButton tone="paper" onClick={onBack} className="!px-3 !py-1.5 text-base min-h-12">
-            <span className="inline-flex items-center gap-1.5">
-              <ArrowLeft className="h-4 w-4" /> {t("karigar.back")}
-            </span>
-          </SketchButton>
-          <p className="font-sketch text-xl font-bold text-ink">
-            {me?.name ? `${me.name}'s Tola` : t("karigar.title")}
-          </p>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <span className="font-hand text-base text-ink-soft">{t("karigar.viewingAs")}</span>
-            <select
-              value={karigarId}
-              onChange={(e) => setKarigarId(e.target.value)}
-              className="border-[2.5px] border-ink bg-white px-2 py-1.5 font-hand text-base text-ink sketch-c outline-none"
-            >
-              {state.karigars.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.name}
-                </option>
-              ))}
-            </select>
-            <SketchButton
-              tone="green"
-              onClick={sharePassport}
-              className="!px-3 !py-1.5 text-base min-h-12"
-            >
-              {passportLink ? t("passport.turnOff") : t("passport.share")}
-            </SketchButton>
-            <SketchButton
-              tone="paper"
-              onClick={downloadRecord}
-              disabled={mySlips.length === 0}
-              className="!px-3 !py-1.5 text-base min-h-12"
-            >
-              {t("passport.downloadRecord")}
-            </SketchButton>
-            <VerifyChain />
-            <SketchButton
-              tone="paper"
-              onClick={onLogout}
-              className="!px-3 !py-1.5 text-base min-h-12"
-            >
-              {t("action.logout")}
-            </SketchButton>
-            <LanguageSwitcher />
+  if (showLangPicker) {
+    return (
+      <div className="paper-bg flex min-h-screen flex-col items-center justify-center px-6 py-10 font-hand">
+        <div className="w-full max-w-sm space-y-6 text-center">
+          <img
+            src="/doodles/karigar_big.png"
+            alt=""
+            className="mx-auto h-28 w-28 object-contain"
+          />
+          <h1 className="font-sketch text-3xl font-bold text-ink">{t("kv.chooseLang")}</h1>
+          <div className="space-y-3">
+            {(
+              [
+                { id: "kn", label: "ಕನ್ನಡ" },
+                { id: "hi", label: "हिन्दी" },
+                { id: "en", label: "English" },
+              ] as const
+            ).map((opt) => (
+              <SketchButton
+                key={opt.id}
+                tone="gold"
+                className="min-h-16 w-full text-2xl"
+                onClick={() => {
+                  setLanguage(opt.id);
+                  setLangDismissed(true);
+                }}
+              >
+                {opt.label}
+              </SketchButton>
+            ))}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="paper-bg flex min-h-screen flex-col pb-24 font-hand">
+      {/* Compact top bar */}
+      <header className="sticky top-0 z-40 border-b-[2.5px] border-ink bg-paper/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-lg items-center gap-3 px-4 py-2.5">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t("karigar.back")}
+            className="flex min-h-12 min-w-12 items-center justify-center border-[2px] border-ink bg-white sketch-c"
+          >
+            <ArrowLeft className="h-5 w-5 text-ink" />
+          </button>
+          <p className="truncate font-sketch text-xl font-bold text-ink">
+            {t("kv.hello", { name: me?.name ?? "" })}
+          </p>
         </div>
       </header>
 
       <OfflineBanner />
 
-      {passportLink && (
-        <div className="mx-auto w-full max-w-6xl px-4 pt-3">
-          <div className="flex flex-wrap items-center gap-2 border-[2px] border-[var(--green-line)] bg-[var(--green-fill)] px-3 py-2 sketch-c">
-            <BadgeCheck className="h-4 w-4 text-[var(--green-ink)]" />
-            <p className="font-hand text-base text-ink">{t("passport.public")}</p>
-            <code className="break-all font-mono text-base text-ink">{passportLink}</code>
-            <p className="ml-auto font-hand text-base text-ink-soft">{t("passport.privacy")}</p>
-          </div>
-        </div>
-      )}
-
-      <main className="mx-auto w-full max-w-lg flex-1 px-4 py-6">
-        <div className="phone-frame px-4 pb-6 pt-4">
-          <div className="flex items-center gap-2 border-b-2 border-dashed border-ink-soft/40 pb-3">
-            <Smartphone className="h-6 w-6 text-ink" />
-            <p className="font-sketch text-lg font-bold text-ink">{me?.name}&apos;s Tola</p>
-            <GoldCoin label="22K" className="ml-auto h-6 w-10" />
-          </div>
-
-          {/* balance — the one number that matters */}
-          <div className="mt-4 border-[2.5px] border-ink bg-[var(--marker-yellow-soft)] px-3 py-5 text-center sketch-c">
-            <p className="font-hand text-lg text-ink-soft">{t("karigar.balance")}</p>
-            <p className="font-sketch text-5xl font-bold text-ink">{me?.goldBalance.toFixed(2)} g</p>
-            <p className="font-hand text-base text-ink-soft">{t("karigar.sameNumber")}</p>
-          </div>
-
-          {/* the slips: the active one carries the one big action */}
-          <p className="mt-6 font-sketch text-lg font-bold tracking-wide text-ink-soft">{t("karigar.mySlips")}</p>
-          <div className="mt-2 space-y-3">
-            {mySlips.length === 0 && (
-              <p className="font-hand text-base text-ink-soft">{t("karigar.noSlips")}</p>
-            )}
-            {mySlips.map((s) => (
-              <MySlipRow key={s.id} slip={s} me={me?.name ?? "Karigar"} onRefresh={onRefresh} />
-            ))}
-          </div>
-
-          {/* payments */}
-          <p className="mt-6 font-sketch text-lg font-bold tracking-wide text-ink-soft">{t("karigar.payments")}</p>
-          <div className="mt-2 space-y-2">
-            {mySlips.filter((s) => s.payment).length === 0 && (
-              <p className="font-hand text-base text-ink-soft">{t("karigar.nothingYet")}</p>
-            )}
-            {mySlips
-              .filter((s) => s.payment)
-              .map((s) => (
-                <div key={s.id} className="flex items-center gap-2 border-[2px] border-[var(--green-line)] bg-[var(--green-fill)] px-3 py-2 sketch-c">
-                  <BadgeCheck className="h-5 w-5 text-[var(--green-ink)]" />
-                  <p className="font-hand text-base text-ink">
-                    {t("karigar.slipPaid", {
-                      number: s.number,
-                      amount: fmtRupees(s.payment?.amount ?? 0),
-                    })}
+      <main className="mx-auto w-full max-w-lg flex-1 space-y-5 px-4 py-4">
+        {/* -------- HOME TAB -------- */}
+        {tab === "home" && (
+          <>
+            {/* Big yellow card: Gold in my hand */}
+            <SketchBox tone="yellow" variant="b" className="px-4 py-4">
+              <div className="flex items-center gap-4">
+                <img
+                  src="/doodles/bar_s.png"
+                  alt=""
+                  className="h-16 w-16 shrink-0 object-contain"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-sketch text-base font-bold text-ink">
+                    {t("kv.goldInHand")}
                   </p>
-                  <p className="ml-auto font-hand text-base text-ink-soft">
-                    {s.paidAt ? fmtDateTime(s.paidAt) : ""}
+                  <p className="font-sketch text-[48px] font-bold leading-none text-ink">
+                    {(me?.goldBalance ?? 0).toFixed(1)} g
                   </p>
                 </div>
-              ))}
-            <p className="font-hand text-base text-ink-soft">
-              {t("karigar.totalReceived", { amount: fmtRupees(paidTotal) })}
-            </p>
-          </div>
+              </div>
+            </SketchBox>
 
-          {/* secondary: hidden behind a button */}
-          <button
-            type="button"
-            onClick={() => setShowWastage((v) => !v)}
-            aria-expanded={showWastage}
-            className="mt-6 flex min-h-14 w-full items-center gap-2 border-[2.5px] border-ink bg-white px-4 py-3 text-left font-sketch text-lg font-bold text-ink sketch-c"
-          >
-            {t("karigar.wastageTitle")}
-            <ChevronDown
-              className={`ml-auto h-5 w-5 shrink-0 transition-transform ${showWastage ? "rotate-180" : ""}`}
-              aria-hidden="true"
-            />
-          </button>
-          {showWastage && (
-            <div className="mt-2 border-[2px] border-ink-soft/60 bg-white px-4 py-3 sketch-c">
-              {settledWithWastage.length === 0 ? (
-                <p className="font-hand text-base text-ink-soft">{t("karigar.noSettled")}</p>
+            {/* Waiting for me (at most 2 cards) */}
+            <section className="space-y-3">
+              <h2 className="font-sketch text-xl font-bold text-ink">
+                {t("kv.waitingForMe")}
+              </h2>
+
+              {waitingSlips.length === 0 ? (
+                <SketchBox
+                  tone="paper"
+                  variant="c"
+                  className="flex flex-col items-center gap-3 px-5 py-6 text-center"
+                >
+                  <img
+                    src="/doodles/shield.png"
+                    alt=""
+                    className="h-14 w-14 object-contain"
+                  />
+                  <p className="font-hand text-lg text-ink">{t("kv.nothingWaiting")}</p>
+                  <SketchButton
+                    tone="gold"
+                    className="min-h-12"
+                    onClick={() => setTab("jobs")}
+                  >
+                    {t("kv.seeMyJobs")}
+                  </SketchButton>
+                </SketchBox>
               ) : (
-                <div className="space-y-2">
-                  {settledWithWastage.map((s) => (
-                    <div key={s.id} className="flex flex-wrap items-center gap-x-3 font-hand text-base text-ink">
-                      <span className="font-sketch font-bold">#{s.number}</span>
-                      <span>{s.job}</span>
-                      <span>
-                        {t("karigar.wastageLine", {
-                          actual: s.wastageActualPct ?? "",
-                          agreed: s.wastageAgreedPct,
-                        })}
-                      </span>
-                      <span className="ml-auto font-hand text-base text-ink-soft">
-                        {fmtDate(s.paidAt ?? s.createdAt)}
-                      </span>
-                    </div>
-                  ))}
+                waitingSlips.slice(0, 2).map((s) => {
+                  const actionLabel =
+                    s.status === "ISSUED"
+                      ? t("kv.yesGotGold")
+                      : s.status === "RETURNED"
+                        ? t("kv.yesAgree")
+                        : t("kv.gotMoney");
+                  const spoken = `${s.job}. ${s.weightGrams.toFixed(1)} ${t("issue.grams")}. ${actionLabel}`;
+
+                  return (
+                    <SketchBox key={s.id} tone="white" variant="a" className="space-y-3 p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-sketch text-xl font-bold text-ink">{s.job}</p>
+                          <p className="font-hand text-base text-ink-soft">
+                            #{s.number} · {s.weightGrams.toFixed(1)}g {s.purity}
+                          </p>
+                        </div>
+                        {hasSpeech && (
+                          <button
+                            type="button"
+                            onClick={() => speakCard(spoken)}
+                            aria-label={t("kv.readAloud")}
+                            className="flex min-h-12 min-w-12 items-center justify-center border-[2px] border-ink bg-paper sketch-c"
+                          >
+                            <Volume2 className="h-5 w-5 text-ink" />
+                          </button>
+                        )}
+                      </div>
+
+                      {s.status === "ISSUED" && (
+                        <SketchButton
+                          tone="green"
+                          className="min-h-14 w-full text-xl"
+                          disabled={s.wastageProposalStatus === "PENDING" || otpBusy || !online}
+                          onClick={() =>
+                            requestOtp({
+                              purpose: "confirm",
+                              targetId: s.id,
+                              title: t("otp.signConfirm", { slip: s.number }),
+                              success: t("karigar.confirmDone"),
+                              run: ({ challengeId, otp }) =>
+                                post(`/api/slips/${s.id}/confirm`, {
+                                  challengeId,
+                                  code: otp,
+                                }),
+                            })
+                          }
+                        >
+                          {t("kv.yesGotGold")}
+                        </SketchButton>
+                      )}
+
+                      {s.status === "RETURNED" && (
+                        <SketchButton
+                          tone="green"
+                          className="min-h-14 w-full text-xl"
+                          disabled={s.karigarApproved || s.disputed || otpBusy || !online}
+                          onClick={() =>
+                            requestOtp({
+                              purpose: "approve",
+                              targetId: s.id,
+                              title: t("otp.signApprove", { slip: s.number }),
+                              success: t("karigar.approveDone"),
+                              run: ({ challengeId, otp }) =>
+                                post(`/api/slips/${s.id}/approve`, {
+                                  challengeId,
+                                  code: otp,
+                                }),
+                            })
+                          }
+                        >
+                          <span className="sr-only">{t("action.approve")}</span>
+                          {t("kv.yesAgree")}
+                        </SketchButton>
+                      )}
+
+                      {s.status === "SETTLED" && (
+                        <div className="space-y-2">
+                          {activePaymentSlipId === s.id ? (
+                            <PaymentPanel
+                              slip={s}
+                              side="karigar"
+                              onRefresh={onRefresh}
+                              compact
+                            />
+                          ) : (
+                            <SketchButton
+                              tone="green"
+                              className="min-h-14 w-full text-xl"
+                              disabled={!online}
+                              onClick={() => setActivePaymentSlipId(s.id)}
+                            >
+                              {t("kv.gotMoney")}
+                            </SketchButton>
+                          )}
+                        </div>
+                      )}
+
+                      {!online && (
+                        <p className="font-hand text-base font-bold text-marker-red">
+                          {t("offline.signature_disabled")}
+                        </p>
+                      )}
+                    </SketchBox>
+                  );
+                })
+              )}
+
+              {otpDialog && (
+                <div className="space-y-2 border-[2.5px] border-ink bg-white p-3 sketch-c">
+                  <div className="flex items-center gap-2">
+                    <img src="/doodles/phone.png" alt="" className="h-10 w-10 object-contain" />
+                    <p className="font-sketch text-base font-bold text-ink">
+                      {t("kv.enterCodeHint")}
+                    </p>
+                  </div>
+                  {otpDialog}
                 </div>
               )}
-              <p className="mt-3 border-t-2 border-dashed border-ink-soft/40 pt-2 font-hand text-base leading-relaxed text-ink-soft">
-                {t("karigar.passportNote")}
-              </p>
+            </section>
+          </>
+        )}
+
+        {/* -------- JOBS TAB -------- */}
+        {tab === "jobs" && (
+          <section className="space-y-3">
+            <h2 className="font-sketch text-2xl font-bold text-ink">{t("kv.myJobs")}</h2>
+
+            {activeJobs.length === 0 ? (
+              <SketchBox
+                tone="paper"
+                variant="c"
+                className="flex flex-col items-center gap-3 px-5 py-6 text-center"
+              >
+                <img src="/doodles/hammer.png" alt="" className="h-14 w-14 object-contain" />
+                <p className="font-hand text-lg text-ink">{t("karigar.noSlips")}</p>
+              </SketchBox>
+            ) : (
+              activeJobs.map((s) => (
+                <SketchBox key={s.id} tone="white" variant="b" className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-sketch text-lg font-bold text-ink">{s.job}</span>
+                        <span className="font-hand text-base text-ink-soft">#{s.number}</span>
+                        {s.isWedding && (
+                          <span
+                            className="stamp"
+                            style={{
+                              background: "var(--salmon-fill)",
+                              border: "2px solid var(--marker-red)",
+                              color: "var(--marker-red)",
+                            }}
+                          >
+                            {t("slips.wedding")}
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-hand text-base text-ink-soft">
+                        {s.weightGrams.toFixed(1)}g {s.purity}
+                      </p>
+                    </div>
+                    <DueChip
+                      day={fmtDate(s.dueDate, false)}
+                      month={new Date(s.dueDate)
+                        .toLocaleDateString("en-IN", { month: "short" })
+                        .toUpperCase()}
+                    />
+                  </div>
+
+                  <SlipStepper slip={s} compact />
+
+                  {(s.status === "ISSUED" || s.status === "WORKING" || s.status === "RETURNED") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIssueSheetSlip(s);
+                        setIssueSheetMode("menu");
+                      }}
+                      className="min-h-12 font-sketch text-base font-bold text-[var(--red-ink)] underline"
+                    >
+                      {t("kv.notRight")}
+                    </button>
+                  )}
+                </SketchBox>
+              ))
+            )}
+
+            {doneJobs.length > 0 && (
+              <div className="pt-2">
+                <SketchButton
+                  tone="paper"
+                  className="min-h-12 w-full"
+                  onClick={() => setShowDoneJobs((v) => !v)}
+                >
+                  {t("kv.doneCount", { count: doneJobs.length })}
+                </SketchButton>
+                {showDoneJobs && (
+                  <div className="mt-3 space-y-2">
+                    {doneJobs.map((s) => (
+                      <SketchBox key={s.id} tone="green" variant="c" className="px-4 py-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-sketch text-base font-bold text-ink">
+                            {s.job} · #{s.number}
+                          </span>
+                          <span className="font-sketch text-base font-bold text-ink">
+                            {s.weightGrams.toFixed(1)}g
+                          </span>
+                        </div>
+                      </SketchBox>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* -------- MONEY TAB -------- */}
+        {tab === "money" && (
+          <section className="space-y-4">
+            <SketchBox tone="green" variant="b" className="px-4 py-5">
+              <div className="flex items-center gap-4">
+                <img
+                  src="/doodles/coins.png"
+                  alt=""
+                  className="h-16 w-16 shrink-0 object-contain"
+                />
+                <div>
+                  <p className="font-sketch text-base font-bold text-[var(--green-ink)]">
+                    {t("kv.moneyIGot")}
+                  </p>
+                  <p className="font-sketch text-4xl font-bold text-ink">
+                    {fmtRupees(paidTotal)}
+                  </p>
+                </div>
+              </div>
+            </SketchBox>
+
+            {paymentSlips.length === 0 ? (
+              <p className="font-hand text-base text-ink-soft">{t("karigar.nothingYet")}</p>
+            ) : (
+              <div className="space-y-2">
+                {(showAllPayments ? paymentSlips : paymentSlips.slice(0, 3)).map((s) => (
+                  <div
+                    key={s.id}
+                    className="space-y-2 border-[2px] border-[var(--green-line)] bg-[var(--green-fill)] px-3 py-3 sketch-c"
+                  >
+                    <div className="flex items-center gap-2">
+                      <BadgeCheck className="h-5 w-5 text-[var(--green-ink)]" />
+                      <p className="font-hand text-base text-ink">
+                        {t("karigar.slipPaid", {
+                          number: s.number,
+                          amount: fmtRupees(s.payment?.amount ?? 0),
+                        })}
+                      </p>
+                      <PaymentClockChip slip={s} className="ml-auto" />
+                    </div>
+                    {s.paidAt && (
+                      <p className="font-hand text-sm text-ink-soft">{fmtDateTime(s.paidAt)}</p>
+                    )}
+                    {s.payment && s.payment.status !== "PAID" && (
+                      <PaymentPanel slip={s} side="karigar" onRefresh={onRefresh} compact />
+                    )}
+                  </div>
+                ))}
+
+                {!showAllPayments && paymentSlips.length > 3 && (
+                  <SketchButton
+                    tone="paper"
+                    className="min-h-12 w-full"
+                    onClick={() => setShowAllPayments(true)}
+                  >
+                    {t("kv.seeAll")}
+                  </SketchButton>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* -------- ME TAB -------- */}
+        {tab === "me" && (
+          <section className="space-y-4">
+            {state.karigars.length > 1 && (
+              <SketchBox tone="white" variant="c" className="px-4 py-3">
+                <label className="block font-sketch text-base font-bold text-ink">
+                  {t("karigar.viewingAs")}
+                  <select
+                    value={karigarId}
+                    onChange={(e) => setKarigarId(e.target.value)}
+                    className="mt-1 min-h-12 w-full border-[2px] border-ink bg-white px-3 py-2 font-hand text-base text-ink sketch-c"
+                  >
+                    {state.karigars.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </SketchBox>
+            )}
+
+            {/* Share my Passport */}
+            <SketchBox tone="paper" variant="a" className="space-y-3 px-4 py-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/doodles/passport.png"
+                  alt=""
+                  className="h-12 w-12 shrink-0 object-contain"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-sketch text-lg font-bold text-ink">
+                    {t("kv.passportToggle")}
+                  </p>
+                  <p className="font-hand text-sm text-ink-soft">{t("passport.privacy")}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(passportLink || me?.passportEnabled)}
+                  onClick={togglePassport}
+                  className={`min-h-12 rounded-full border-[2px] border-ink px-4 font-sketch text-base font-bold ${
+                    passportLink || me?.passportEnabled
+                      ? "bg-[var(--green-fill)] text-[var(--green-ink)]"
+                      : "bg-white text-ink-soft"
+                  }`}
+                >
+                  {passportLink || me?.passportEnabled ? t("kv.on") : t("kv.off")}
+                </button>
+              </div>
+              {passportLink && (
+                <code className="block break-all font-mono text-sm text-ink">
+                  {passportLink}
+                </code>
+              )}
+            </SketchBox>
+
+            {/* My record (CSV) */}
+            <SketchButton
+              tone="paper"
+              className="min-h-12 w-full"
+              onClick={downloadRecord}
+              disabled={mySlips.length === 0}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Download className="h-5 w-5" />
+                {t("passport.downloadRecord")}
+              </span>
+            </SketchButton>
+
+            {/* My UPI id */}
+            <UpiIdForm key={me?.upiId ?? "no-upi"} current={me?.upiId ?? null} onSaved={onRefresh} />
+
+            {/* Wastage history */}
+            <div className="border-[2px] border-ink-soft/60 bg-white sketch-c">
+              <button
+                type="button"
+                onClick={() => setShowWastage((v) => !v)}
+                aria-expanded={showWastage}
+                className="flex min-h-12 w-full items-center gap-2 px-4 py-3 text-left font-sketch text-base font-bold text-ink"
+              >
+                {t("karigar.wastageTitle")}
+                <ChevronDown
+                  className={`ml-auto h-5 w-5 transition-transform ${showWastage ? "rotate-180" : ""}`}
+                />
+              </button>
+              {showWastage && (
+                <div className="space-y-2 border-t-2 border-dashed border-ink-soft/40 px-4 py-3">
+                  {settledWithWastage.length === 0 ? (
+                    <p className="font-hand text-base text-ink-soft">{t("karigar.noSettled")}</p>
+                  ) : (
+                    settledWithWastage.map((s) => (
+                      <div key={s.id} className="flex flex-wrap items-center gap-x-3 font-hand text-base text-ink">
+                        <span className="font-sketch font-bold">#{s.number}</span>
+                        <span>{s.job}</span>
+                        <span>
+                          {t("karigar.wastageLine", {
+                            actual: s.wastageActualPct ?? "",
+                            agreed: s.wastageAgreedPct,
+                          })}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Language */}
+            <div className="flex items-center justify-between gap-2 border-[2px] border-ink-soft/60 bg-white px-4 py-3 sketch-c">
+              <span className="font-sketch text-base font-bold text-ink">{t("lang.switch")}</span>
+              <LanguageSwitcher />
+            </div>
+
+            {/* Check record */}
+            <VerifyChain />
+
+            {/* Logout */}
+            <SketchButton tone="paper" className="min-h-12 w-full" onClick={onLogout}>
+              <span className="inline-flex items-center gap-2">
+                <LogOut className="h-5 w-5" />
+                {t("action.logout")}
+              </span>
+            </SketchButton>
+          </section>
+        )}
+      </main>
+
+      {/* Bottom bar: Home, Jobs, Money, Me */}
+      <nav
+        aria-label={t("shell.sections")}
+        className="fixed inset-x-0 bottom-0 z-40 border-t-[2.5px] border-ink bg-paper/95 backdrop-blur-sm"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-4 gap-1 px-2 py-1.5">
+          {(
+            [
+              { id: "home", labelKey: "kv.tabHome", icon: <Home className="h-6 w-6" /> },
+              { id: "jobs", labelKey: "kv.tabJobs", icon: <ScrollText className="h-6 w-6" /> },
+              { id: "money", labelKey: "kv.tabMoney", icon: <Coins className="h-6 w-6" /> },
+              { id: "me", labelKey: "kv.tabMe", icon: <User className="h-6 w-6" /> },
+            ] as const
+          ).map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`flex min-h-12 flex-col items-center justify-center gap-0.5 px-1 py-1 font-sketch text-xs font-bold sketch-c ${
+                  active
+                    ? "border-[2px] border-ink bg-[var(--marker-yellow)] text-ink"
+                    : "text-ink-soft"
+                }`}
+              >
+                {item.icon}
+                <span className="leading-none">{t(item.labelKey)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* "Not right?" sheet: Ask for another wastage % / Raise a problem */}
+      <Dialog
+        open={Boolean(issueSheetSlip)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIssueSheetSlip(null);
+            setIssueSheetMode("menu");
+          }
+        }}
+      >
+        <DialogContent className="border-[2.5px] border-ink bg-paper font-hand sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-sketch text-2xl font-bold text-ink">
+              {t("kv.notRight")}
+            </DialogTitle>
+          </DialogHeader>
+          {issueSheetSlip && issueSheetMode === "menu" && (
+            <div className="space-y-3 py-2">
+              {issueSheetSlip.status === "ISSUED" && (
+                <SketchButton
+                  tone="gold"
+                  className="min-h-14 w-full text-lg"
+                  onClick={() => setIssueSheetMode("wastage")}
+                >
+                  {t("kv.askWastage")}
+                </SketchButton>
+              )}
+              <SketchButton
+                tone="salmon"
+                className="min-h-14 w-full text-lg"
+                onClick={() => setIssueSheetMode("dispute")}
+              >
+                {t("kv.raiseProblem")}
+              </SketchButton>
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={() => setShowUpi((v) => !v)}
-            aria-expanded={showUpi}
-            className="mt-3 flex min-h-14 w-full items-center gap-2 border-[2.5px] border-ink bg-white px-4 py-3 text-left font-sketch text-lg font-bold text-ink sketch-c"
-          >
-            {t("karigar.myUpi")}
-            <ChevronDown
-              className={`ml-auto h-5 w-5 shrink-0 transition-transform ${showUpi ? "rotate-180" : ""}`}
-              aria-hidden="true"
+          {issueSheetSlip && issueSheetMode === "wastage" && (
+            <WastageProposalBox
+              slip={issueSheetSlip}
+              side="karigar"
+              onRefresh={() => {
+                setIssueSheetSlip(null);
+                onRefresh();
+              }}
             />
-          </button>
-          {showUpi && (
-            <UpiIdForm key={me?.upiId ?? "no-upi"} current={me?.upiId ?? null} onSaved={onRefresh} />
           )}
-        </div>
-      </main>
-    </div>
-  );
-}
-
-function MySlipRow({
-  slip,
-  me,
-  onRefresh,
-}: {
-  slip: SlipRow;
-  me: string;
-  onRefresh: () => void;
-}) {
-  const { request, dialog, busy } = useOtpAction(onRefresh);
-  const { t } = useTranslation();
-  // P7-04: my taps are OTP signatures, so they need the server.
-  const online = useOnlineStatus();
-  const due = new Date(slip.dueDate);
-  return (
-    <div className="border-[2.5px] border-ink bg-white px-3 py-2.5 sketch-b">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-sketch font-bold text-ink">#{slip.number}</span>
-        <span className="font-hand text-base text-ink">
-          {slip.job} · {slip.weightGrams.toFixed(2)} g {slip.purity}
-        </span>
-        {slip.disputed && (
-          <span className="stamp" style={{ background: "var(--salmon-fill)", border: "2px solid var(--marker-red)", color: "var(--ink)" }}>
-            {t("slips.dispute")}
-          </span>
-        )}
-        <span className="ml-auto">
-          <Stamp status={slip.status} />
-        </span>
-      </div>
-      <div className="mt-1 flex flex-wrap items-center gap-2 font-hand text-base text-ink-soft">
-        <span>{t("slips.due")}</span>
-        <DueChip
-          day={fmtDate(slip.dueDate, false)}
-          month={due.toLocaleDateString("en-IN", { month: "short" }).toUpperCase()}
-          className="scale-90"
-        />
-        {slip.isWedding && <span className="font-sketch text-base font-bold text-marker-red">{t("karigar.weddingOrder")}</span>}
-        {slip.status === "RETURNED" && (
-          <span>
-            · {t("karigar.wastageLine", { actual: slip.wastageActualPct ?? "", agreed: slip.wastageAgreedPct })}
-          </span>
-        )}
-      </div>
-
-      {slip.status === "ISSUED" && (
-        <div className="mt-3 grid gap-2">
-          <TapChip label={t("common.jeweller")} checked who="jeweller" />
-          <SketchButton
-            tone="green"
-            className="min-h-16 w-full text-2xl"
-            disabled={slip.wastageProposalStatus === "PENDING" || busy || !online}
-            onClick={() =>
-              request({
-                purpose: "confirm",
-                targetId: slip.id,
-                title: t("otp.signConfirm", { slip: slip.number }),
-                success: t("karigar.confirmDone"),
-                run: ({ challengeId, otp }) =>
-                  post(`/api/slips/${slip.id}/confirm`, { challengeId, code: otp }),
-              })
-            }
-          >
-            {t("karigar.tapMe", { name: me.split(" ")[0] })}
-          </SketchButton>
-        </div>
-      )}
-
-      {slip.status === "ISSUED" && !online && (
-        <p className="mt-1 font-hand text-base font-bold text-marker-red">
-          {t("offline.signature_disabled")}
-        </p>
-      )}
-
-      {dialog}
-
-      {slip.status === "ISSUED" && (
-        <WastageProposalBox slip={slip} side="karigar" onRefresh={onRefresh} compact />
-      )}
-
-      {slip.status === "RETURNED" && (
-        <div className="mt-3 space-y-2">
-          <div className="grid gap-2">
-            <TapChip label={t("common.jeweller")} checked={slip.jewellerApproved} who="jeweller" />
-            <SketchButton
-              tone="green"
-              className="min-h-16 w-full text-2xl"
-              disabled={slip.karigarApproved || slip.disputed || busy || !online}
-              onClick={() =>
-                request({
-                  purpose: "approve",
-                  targetId: slip.id,
-                  title: t("otp.signApprove", { slip: slip.number }),
-                  success: t("karigar.approveDone"),
-                  run: ({ challengeId, otp }) =>
-                    post(`/api/slips/${slip.id}/approve`, { challengeId, code: otp }),
-                })
-              }
-            >
-              {slip.karigarApproved ? t("common.approved") : t("action.approve")}
-            </SketchButton>
-          </div>
-          {!online && (
-            <p className="font-hand text-base font-bold text-marker-red">
-              {t("offline.signature_disabled")}
-            </p>
+          {issueSheetSlip && issueSheetMode === "dispute" && (
+            <DisputeBox
+              slip={issueSheetSlip}
+              side="karigar"
+              onRefresh={() => {
+                setIssueSheetSlip(null);
+                onRefresh();
+              }}
+            />
           )}
-          {dialog}
-          {slip.disputed && (
-            <p className="font-hand text-base font-bold text-marker-red">
-              {t("karigar.approveLocked")}
-            </p>
-          )}
-          <DisputeBox slip={slip} side="karigar" onRefresh={onRefresh} compact />
-        </div>
-      )}
-
-      {slip.status === "WORKING" && (
-        <>
-          <p className="mt-1.5 font-hand text-base text-ink-soft">
-            {t("karigar.workingNote")}
-          </p>
-          <DisputeBox slip={slip} side="karigar" onRefresh={onRefresh} compact />
-        </>
-      )}
-
-      {slip.status === "SETTLED" && (
-        <div className="mt-2 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-hand text-base text-[var(--green-ink)]">
-              {t("karigar.makingLine", {
-                amount: fmtRupees(slip.payment?.amount ?? slip.makingCharges ?? 0),
-                method: slip.payment?.method ?? "UPI",
-              })}
-            </p>
-            <PaymentClockChip slip={slip} className="ml-auto" />
-          </div>
-          <PaymentPanel slip={slip} side="karigar" onRefresh={onRefresh} compact />
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
