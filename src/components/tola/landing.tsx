@@ -97,7 +97,7 @@ function Hero({ onOpenDashboard, onOpenKarigar }: Props) {
         <p className="mt-5 max-w-md font-hand text-lg leading-relaxed text-ink-soft">
           Gold given to karigars for job-work, written down twice — in his notebook and in your
           register. Tola keeps <b className="text-ink">one shared record</b>, signed by both, with
-          four small AI agents keeping it fair.
+          four small helpers keeping it fair.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <SketchButton tone="yellow" onClick={onOpenDashboard}>
@@ -110,7 +110,7 @@ function Hero({ onOpenDashboard, onOpenKarigar }: Props) {
         <div className="mt-6 inline-flex flex-col gap-1 sketch px-4 py-2 bg-[var(--marker-yellow-soft)]">
           <p className="font-sketch text-sm font-bold text-ink">Tech4Bharat 2026 | Problem 2.2</p>
           <p className="font-hand text-sm text-ink-soft">
-            Jeweltech: gold given to karigars for job-work · Agentic AI
+            Jeweltech: gold given to karigars for job-work
           </p>
         </div>
       </div>
@@ -565,7 +565,7 @@ function TechStack() {
       name: t("landing.stack_think"),
       tone: "yellow" as const,
       items: [
-        "Lyzr agents: Scribe, Watcher, Fair-wastage, Settler",
+        "Lyzr helpers: Scribe, Watcher, Fair-wastage, Settler",
         "LLM explains in plain language",
         "Rules + simple statistics for wastage bands",
         "Human approval gate on every settlement",
@@ -575,9 +575,9 @@ function TechStack() {
       name: t("landing.stack_record"),
       tone: "green" as const,
       items: [
-        "Hash-linked ledger with signed receipts (SQLite dev, PostgreSQL production)",
-        "Entries hash-linked, so tampering shows",
-        "Both parties confirm with an OTP",
+        "Signed receipts on a tamper-evident record (SQLite dev, PostgreSQL production)",
+        "Edits show on the record",
+        "Both parties confirm with a code",
         "Each karigar sees only his own account",
       ],
     },

@@ -107,6 +107,23 @@ describe("translate", () => {
   });
 });
 
+describe("plain words on user screens (P13-01)", () => {
+  it("keeps banned jargon out of English copy outside Proof and Helpers logs", () => {
+    const banned = ["\\bhash\\b", "\\bledger\\b", "\\bchain\\b", "\\bpayload\\b", "append-only", "the deck", "the plan", "\\bOTP\\b", "\\bDEMO\\b", "\\bagent\\b"];
+    const exempt = (key: string) =>
+      key.startsWith("ledger.") ||
+      key.startsWith("trace.") ||
+      key.startsWith("agents.") ||
+      key.startsWith("goldie.");
+    for (const [key, value] of Object.entries(dictionaries.en)) {
+      if (exempt(key)) continue;
+      for (const word of banned) {
+        expect(value, `${key} contains ${word}`).not.toMatch(new RegExp(word, "i"));
+      }
+    }
+  });
+});
+
 // P9-09: the OTP, passport, agent-trace and offline-gate copy named in the audit.
 describe("feature copy from P9", () => {
   const FEATURE_KEYS: TranslationKey[] = [

@@ -274,7 +274,7 @@ export default function Login({
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
               <span className="font-mono text-xs font-bold text-ink">{t("login.demoJeweller")}</span>
               <span className="font-mono text-xs font-bold text-ink">Ravi: 1111</span>
-              <span className="font-mono text-xs font-bold text-ink">Suresh: 2222</span>
+              <span className="font-mono text-xs font-bold text-ink">Salma: 2222</span>
               <span className="font-mono text-xs font-bold text-ink">Meena: 3333</span>
             </div>
           </div>

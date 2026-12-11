@@ -362,15 +362,34 @@ export function SlipsPanel({
   selectedId,
   onSelect,
   onRefresh,
+  defaultFilter,
 }: {
   slips: SlipRow[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onRefresh: () => void;
+  defaultFilter?: "ALL" | SlipStatus | "NEEDS" | "DUE";
 }) {
   const { t } = useTranslation();
-  const [filter, setFilter] = React.useState<"ALL" | SlipStatus>("ALL");
-  const filtered = slips.filter((s) => filter === "ALL" || s.status === filter);
+  const [filter, setFilter] = React.useState<"ALL" | SlipStatus | "NEEDS" | "DUE">(
+    defaultFilter ?? "ALL"
+  );
+  const needsTap = (s: SlipRow) =>
+    s.status === "RETURNED" ||
+    s.wastageProposalStatus === "PENDING" ||
+    (s.status === "SETTLED" && s.payment !== null && s.payment.status !== "PAID");
+  const dueSoon = (s: SlipRow) => {
+    const d = new Date(s.dueDate);
+    const now = new Date();
+    const diff = (d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+    return diff >= 0 && diff <= 7;
+  };
+  const filtered = slips.filter((s) => {
+    if (filter === "ALL") return true;
+    if (filter === "NEEDS") return needsTap(s);
+    if (filter === "DUE") return dueSoon(s);
+    return s.status === filter;
+  });
   const selected = slips.find((s) => s.id === selectedId) ?? null;
 
   return (
@@ -402,6 +421,21 @@ export function SlipsPanel({
             </button>
           ))}
         </div>
+
+        {(filter === "NEEDS" || filter === "DUE") && (
+          <div className="mt-2 flex items-center gap-2">
+            <span className="font-hand text-sm text-ink-soft">
+              {filter === "NEEDS" ? t("home.needsTap") : t("home.tileDue")}
+            </span>
+            <button
+              type="button"
+              onClick={() => setFilter("ALL")}
+              className="font-hand text-sm text-[var(--blue-ink)] underline"
+            >
+              {t("slips.filterAll")}
+            </button>
+          </div>
+        )}
 
         <div className="tola-scroll mt-4 max-h-[70vh] space-y-3 overflow-y-auto pr-1">
           {filtered.length === 0 && (

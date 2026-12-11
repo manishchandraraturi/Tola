@@ -24,6 +24,9 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
   XAxis,
   YAxis,
 } from "recharts";
@@ -67,6 +70,7 @@ import {
   type StateResponse,
   type AgentRunRow,
   type SlipRow,
+  type SlipStatus,
   type WatcherAlert,
 } from "./types";
 import { useToast } from "@/hooks/use-toast";
@@ -158,6 +162,7 @@ export default function Dashboard({
   const { toast } = useToast();
   const { t } = useTranslation();
   const [tab, setTab] = React.useState<Tab>("overview");
+  const [slipFilter, setSlipFilter] = React.useState<"ALL" | SlipStatus | "NEEDS" | "DUE">("ALL");
   const [state, setState] = React.useState<StateResponse | null>(null);
   const [selectedSlipId, setSelectedSlipId] = React.useState<string | null>(null);
   const [prefill, setPrefill] = React.useState<ScribeDraft | null>(null);
@@ -463,13 +468,14 @@ export default function Dashboard({
       <OfflineBanner />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6">
-        {tab === "overview" && <Overview state={state} onSelectSlip={(id) => { setSelectedSlipId(id); setTab("slips"); }} onIssue={() => setTab("issue")} />}
+        {tab === "overview" && <Overview state={state} onSelectSlip={(id) => { setSelectedSlipId(id); setTab("slips"); }} onIssue={() => setTab("issue")} onOpenJobs={(f) => { setSlipFilter(f === "needs" ? "NEEDS" : "DUE"); setTab("slips"); }} />}
         {tab === "slips" && (
           <SlipsPanel
             slips={state.slips}
             selectedId={selectedSlipId}
             onSelect={setSelectedSlipId}
             onRefresh={refresh}
+            defaultFilter={slipFilter}
           />
         )}
         {tab === "issue" && (
@@ -519,245 +525,295 @@ export default function Dashboard({
 
 /* ================= Overview ================= */
 
+import { HomeTile } from "./home-tiles";
+
 function Overview({
   state,
   onSelectSlip,
   onIssue,
+  onOpenJobs,
 }: {
   state: StateResponse;
   onSelectSlip: (id: string) => void;
   onIssue: () => void;
+  onOpenJobs: (filter: "needs" | "due") => void;
 }) {
   const { t } = useTranslation();
   const { stats } = state;
-  const kpis = [
-    { labelKey: "dash.goldWithKarigars" as const, value: `${stats.goldOut.toFixed(2)} g`, sub: t("overview.kpiLive"), tone: "gold" as const },
-    { labelKey: "dash.openSlips" as const, value: String(stats.openSlips), sub: t("overview.kpiSettled", { count: stats.settledCount }), tone: "blue" as const },
-    { labelKey: "dash.dueSoon" as const, value: String(stats.dueSoon), sub: t("overview.kpiWeddingFirst"), tone: "salmon" as const },
-    { labelKey: "dash.daysToPay" as const, value: `${stats.avgPayDays}`, sub: t("overview.kpiPaidByUpi", { amount: fmtRupees(stats.paidTotal) }), tone: "green" as const },
+  const [showStrip, setShowStrip] = React.useState(() => {
+    try {
+      return !localStorage.getItem("tola.home.strip.dismissed");
+    } catch {
+      return true;
+    }
+  });
+  const [reportsOpen, setReportsOpen] = React.useState(false);
+
+  const dismissStrip = () => {
+    setShowStrip(false);
+    try {
+      localStorage.setItem("tola.home.strip.dismissed", "1");
+    } catch {
+      // ignore
+    }
+  };
+
+  const needsYouSlips = state.slips.filter(
+    (s) =>
+      s.status === "RETURNED" ||
+      s.wastageProposalStatus === "PENDING" ||
+      (s.status === "SETTLED" && s.payment !== null && s.payment.status !== "PAID")
+  );
+
+  const buttonFor = (s: SlipRow) => {
+    if (s.wastageProposalStatus === "PENDING") return t("home.answerOffer");
+    if (s.status === "RETURNED") return t("home.checkReturn");
+    if (s.status === "SETTLED") return t("home.payNow");
+    return t("home.approve");
+  };
+
+  const statusWord = (s: SlipRow) => t(`status.${s.status.toLowerCase()}` as any) ?? s.status;
+
+  // Donut data in grams.
+  const withKarigars = stats.goldOut;
+  const backWaiting = state.slips
+    .filter((s) => s.status === "RETURNED")
+    .reduce((a, s) => a + s.weightGrams, 0);
+  const now = new Date();
+  const paidDone = state.slips
+    .filter(
+      (s) =>
+        s.status === "SETTLED" &&
+        new Date(s.createdAt).getFullYear() === now.getFullYear() &&
+        new Date(s.createdAt).getMonth() === now.getMonth()
+    )
+    .reduce((a, s) => a + s.weightGrams, 0);
+  const donutData = [
+    { name: t("home.withKarigars"), value: withKarigars, fill: "var(--gold)" },
+    { name: t("home.backWaiting"), value: backWaiting, fill: "var(--orange)" },
+    { name: t("home.paidDone"), value: paidDone, fill: "var(--green)" },
   ];
-  // P12-03: the month-by-month dispute trend is a real chart now.
-  const trendData = stats.disputeTrend.map((m) => ({
-    month: monthShort(m.month),
-    opened: m.opened,
-  }));
-  const trendConfig = {
-    opened: { label: t("impact.opened"), color: "var(--gold-deep)" },
-  } satisfies ChartConfig;
+  const donutTotal = donutData.reduce((a, d) => a + d.value, 0);
+
+  const steps = [
+    { doodle: "bar_s", label: t("home.stepGive") },
+    { doodle: "phone", label: t("home.stepConfirm") },
+    { doodle: "scale_s", label: t("home.stepCheck") },
+    { doodle: "coins", label: t("home.stepPay") },
+  ];
+
   return (
-    <div className="space-y-10">
-      <div className="flex flex-wrap items-center gap-3">
-        <SectionTitle>{t("dash.title")}</SectionTitle>
-        <SketchButton tone="yellow" className="ml-auto min-h-12" onClick={onIssue}>
-          {t("action.issueGold")}
-        </SketchButton>
+    <div className="space-y-6">
+      {/* Greeting */}
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <p className="font-sketch text-2xl font-bold text-ink">
+            {t("home.greeting", { name: state.jeweller.name })}
+          </p>
+          <p className="font-hand text-base text-ink-soft">
+            {new Date().toLocaleDateString()}
+          </p>
+        </div>
       </div>
 
-      {/* KPI row — four wide, readable cards */}
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((k, i) => (
-          <SketchBox key={k.labelKey} tone={k.tone} variant={(["a", "b", "c", "d"] as const)[i]} className="p-6 sm:p-8">
-            <p className="font-sketch text-lg font-bold tracking-wide opacity-80">{t(k.labelKey)}</p>
-            <p className="mt-2 font-sketch text-5xl font-bold leading-none">{k.value}</p>
-            <p className="mt-3 font-hand text-base opacity-80">{k.sub}</p>
-          </SketchBox>
-        ))}
-      </div>
-
-      {/* P13: impact metrics + audit links */}
-      <SketchBox tone="white" variant="b" className="p-6 sm:p-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="font-sketch text-2xl font-bold text-ink">{t("impact.title")}</p>
-          <span
-            className="stamp ml-auto"
-            style={{ background: "var(--blue-fill)", border: "2px solid var(--blue-line)", color: "var(--ink)" }}
-          >
-            {t("impact.badge")}
-          </span>
-        </div>
-        <p className="mt-2 font-hand text-base text-ink-soft">{t("impact.subtitle")}</p>
-        <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {[
-            {
-              label: t("impact.disputes"),
-              value: String(stats.disputesThisMonth),
-              sub: t("impact.openNow", { count: stats.disputes }),
-            },
-            {
-              label: t("impact.avgPay"),
-              value: stats.avgPayDays.toFixed(1),
-              sub: t(stats.paidSample === 1 ? "impact.paidSlipOne" : "impact.paidSlips", {
-                count: stats.paidSample,
-              }),
-            },
-            {
-              label: t("impact.onTime"),
-              value: `${stats.onTimeDeliveryPct.toFixed(1)}%`,
-              sub: t("impact.onTimeSub", {
-                onTime: stats.onTimeCount,
-                total: stats.returnedCount,
-              }),
-            },
-            {
-              label: t("dash.goldWithKarigars"),
-              value: `${stats.goldOut.toFixed(2)} g`,
-              sub: t("impact.sameNumber"),
-            },
-          ].map((metric) => (
-            <div
-              key={metric.label}
-              className="border-[2px] border-ink-soft/50 bg-white px-4 py-4 sketch-c"
+      {/* First-time strip */}
+      {showStrip && (
+        <SketchBox tone="paper" variant="a" className="p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-sketch text-base font-bold text-ink">{t("home.howTola")}</p>
+            <button
+              type="button"
+              onClick={dismissStrip}
+              className="min-h-8 min-w-8 font-sketch text-lg text-ink-soft"
+              aria-label="dismiss"
             >
-              <p className="font-hand text-sm text-ink-soft">{metric.label}</p>
-              <p className="font-sketch text-4xl font-bold leading-tight text-ink">{metric.value}</p>
-              <p className="font-hand text-sm text-ink-soft">{metric.sub}</p>
-            </div>
-          ))}
-        </div>
-        {/* Month-by-month disputes as a real, interactive bar chart (P12-03). */}
-        <div className="relative mt-6 border-[2px] border-ink-soft/50 bg-white p-4 sketch-c sm:p-6">
-          {trendData.every((d) => d.opened === 0) && (
-            <p className="pointer-events-none absolute inset-x-0 top-1/2 z-10 -translate-y-1/2 text-center font-hand text-lg text-ink-soft">
-              {t("dash.noDisputes")}
-            </p>
-          )}
-          <ChartContainer config={trendConfig} className="aspect-auto h-72 w-full">
-            <BarChart data={trendData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-              <CartesianGrid
-                vertical={false}
-                strokeDasharray="4 4"
-                stroke="rgba(33, 64, 107, 0.18)"
-              />
-              <XAxis
-                dataKey="month"
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 15, fill: "#21406B" }}
-              />
-              <YAxis
-                allowDecimals={false}
-                tickLine={false}
-                axisLine={false}
-                width={36}
-                tick={{ fontSize: 15, fill: "#21406B" }}
-              />
-              <ChartTooltip content={<ChartTooltipContent />} />
-              <Bar
-                dataKey="opened"
-                fill="var(--color-opened)"
-                radius={[8, 8, 0, 0]}
-                maxBarSize={64}
-              />
-            </BarChart>
-          </ChartContainer>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-ink-soft/40 pt-3">
-          <span className="font-sketch text-sm font-bold text-ink">{t("impact.audit")}</span>
-          <a
-            href="/audit/export"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-12 items-center font-hand text-sm text-[var(--blue-ink)] underline"
-          >
-            {t("impact.auditPrint")}
-          </a>
-          <a
-            href="/api/audit/export"
-            className="inline-flex min-h-12 items-center font-hand text-sm text-[var(--blue-ink)] underline"
-          >
-            {t("impact.downloadCsv")}
-          </a>
-          <span className="font-hand text-sm text-ink-soft">{t("impact.statement")}</span>
-          {state.karigars.map((k) => (
-            <a
-              key={k.id}
-              href={`/statement/karigar/${k.id}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-12 items-center font-hand text-sm text-[var(--blue-ink)] underline"
-            >
-              {k.name}
-            </a>
-          ))}
-        </div>
-      </SketchBox>
-
-      <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-        {/* Watcher alerts */}
-        <SketchBox tone="white" variant="b" className="p-6 sm:p-8">
-          <div className="flex items-center justify-between">
-            <p className="font-sketch text-xl font-bold text-ink">{t("dash.watcher")}</p>
-            <span className="stamp" style={{ background: "var(--marker-yellow)", border: "2px solid #B99420", color: "var(--ink)" }}>
-              {t("watcher.badge")}
-            </span>
+              ×
+            </button>
           </div>
-          <div className="tola-scroll mt-5 max-h-96 space-y-3 overflow-y-auto pr-1">
-            {state.alerts.length === 0 && (
-              <p className="font-hand text-base text-ink-soft">{t("watcher.quiet")}</p>
-            )}
-            {state.alerts.map((a) => (
-              <AlertRow key={a.slipNumber} alert={a} onClick={() => onSelectSlip(state.slips.find((s) => s.number === a.slipNumber)?.id ?? "")} />
+          <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+            {steps.map((s, i) => (
+              <div key={i} className="flex flex-col items-center gap-1">
+                <img src={`/doodles/${s.doodle}.png`} alt="" className="h-12 w-12 object-contain" />
+                <p className="font-hand text-xs font-bold text-ink">{s.label}</p>
+                {i < steps.length - 1 && (
+                  <span className="absolute translate-x-12 font-sketch text-ink-soft" aria-hidden="true">
+                    →
+                  </span>
+                )}
+              </div>
             ))}
           </div>
         </SketchBox>
+      )}
 
-        {/* Karigar balances */}
-        <div className="space-y-4">
-          <p className="font-sketch text-xl font-bold text-ink">{t("dash.balances")}</p>
-          {state.karigars.map((k, i) => (
-            <SketchBox key={k.id} tone={k.goldBalance > 0 ? "yellow" : "gray"} variant={(["b", "c", "d"] as const)[i % 3]} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-6">
-              <div>
-                <p className="font-sketch text-lg font-bold text-ink">{k.name}</p>
-                <p className="font-hand text-base text-ink-soft">
-                  {t(k.openSlips === 1 ? "balances.openSlipOne" : "balances.openSlips", {
-                    speciality: k.speciality,
-                    count: k.openSlips,
-                  })}
-                </p>
-              </div>
-              <div className="ml-auto text-right">
-                <p className="font-sketch text-3xl font-bold text-ink">{k.goldBalance.toFixed(2)} g</p>
-                <p className="font-hand text-sm text-ink-soft">{t("balances.goldInHands")}</p>
-                <a
-                  href={`/statement/karigar/${k.id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1 inline-flex min-h-12 items-center font-hand text-xs text-[var(--blue-ink)] underline"
-                >
-                  {t("balances.statement")}
-                </a>
-              </div>
-            </SketchBox>
-          ))}
-          <p className="font-hand text-sm text-ink-soft">{t("balances.footer")}</p>
-        </div>
+      {/* Three tiles */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <HomeTile
+          doodle="calendar"
+          label={t("home.tileNeeds")}
+          value={needsYouSlips.length}
+          tone="orange"
+          onClick={() => onOpenJobs("needs")}
+        />
+        <HomeTile
+          doodle="bar_s"
+          label={t("home.tileGold")}
+          value={`${stats.goldOut.toFixed(0)}g`}
+          tone="gold"
+          onClick={() => onOpenJobs("due")}
+        />
+        <HomeTile
+          doodle="clock"
+          label={t("home.tileDue")}
+          value={stats.dueSoon}
+          tone={stats.dueSoon > 0 ? "red" : "gold"}
+          onClick={() => onOpenJobs("due")}
+        />
       </div>
 
-      {/* Latest ledger */}
-      <SketchBox tone="paper" variant="a" className="p-6 sm:p-8">
-        <div className="flex items-center justify-between">
-          <p className="font-sketch text-xl font-bold text-ink">{t("dash.latestLedger")}</p>
-          <span className="font-hand text-base text-ink-soft">{t("ledger.badge")}</span>
-        </div>
-        <div className="mt-4 divide-y divide-dashed divide-ink-soft/40">
-          {state.ledger.slice(0, 5).map((e) => (
-            <div key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
-              <span
-                className="stamp"
-                style={{
-                  background: (KIND_TONE[e.kind] ?? KIND_TONE.ISSUE).bg,
-                  border: `2px solid ${(KIND_TONE[e.kind] ?? KIND_TONE.ISSUE).line}`,
-                  color: "var(--ink)",
-                }}
-              >
-                {ledgerTag(e.kind, t)}
+      {/* Give gold button */}
+      <SketchButton tone="yellow" className="w-full min-h-14" onClick={onIssue}>
+        <span className="inline-flex items-center gap-2">
+          <img src="/doodles/bar_tola.png" alt="" className="h-8 w-8 object-contain" />
+          {t("home.giveGold")}
+        </span>
+      </SketchButton>
+
+      {/* Needs your tap */}
+      <div className="space-y-3">
+        <p className="font-sketch text-xl font-bold text-ink">{t("home.needsTap")}</p>
+        {needsYouSlips.length === 0 && (
+          <p className="font-hand text-base text-ink-soft">{t("watcher.quiet")}</p>
+        )}
+        {needsYouSlips.slice(0, 3).map((s) => (
+          <SketchBox key={s.id} tone="paper" variant="a" className="p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-sketch text-lg font-bold text-ink">{s.karigarName}</p>
+              <span className="stamp" style={{ background: "var(--gray-fill)", border: "2px solid var(--ink)", color: "var(--ink)" }}>
+                {statusWord(s)}
               </span>
-              <p className="min-w-0 flex-1 font-hand text-base text-ink sm:text-lg">{e.text}</p>
-              <span className="font-mono text-[10px] text-ink-soft">{e.hash.slice(0, 8)}…</span>
+              <span className="ml-auto font-hand text-sm text-ink-soft">{s.job}</span>
             </div>
-          ))}
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <span className="font-hand text-sm text-ink-soft">
+                {t("slips.due")} {fmtDate(s.dueDate, false)}
+              </span>
+              <SketchButton tone="yellow" className="ml-auto min-h-12" onClick={() => onSelectSlip(s.id)}>
+                {buttonFor(s)}
+              </SketchButton>
+            </div>
+          </SketchBox>
+        ))}
+        {needsYouSlips.length > 3 && (
+          <button
+            type="button"
+            onClick={() => onOpenJobs("needs")}
+            className="font-hand text-sm text-[var(--blue-ink)] underline"
+          >
+            {t("home.seeAll")}
+          </button>
+        )}
+      </div>
+
+      {/* Donut */}
+      <SketchBox tone="white" variant="b" className="p-4">
+        <p className="font-sketch text-xl font-bold text-ink">{t("home.whereGold")}</p>
+        <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row">
+          <ChartContainer config={{}} className="mx-auto aspect-square h-48 w-48">
+            <PieChart>
+              <Pie
+                data={donutData}
+                dataKey="value"
+                nameKey="name"
+                innerRadius={48}
+                outerRadius={72}
+                paddingAngle={2}
+              >
+                {donutData.map((d, i) => (
+                  <Cell key={i} fill={d.fill} />
+                ))}
+              </Pie>
+              <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle" className="font-sketch text-lg font-bold fill-ink">
+                {donutTotal.toFixed(0)}g
+              </text>
+            </PieChart>
+          </ChartContainer>
+          <div className="flex flex-col gap-2">
+            {donutData.map((d, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-full" style={{ background: d.fill }} />
+                <img
+                  src={`/doodles/${i === 0 ? "bar_s" : i === 1 ? "calendar" : "coins"}.png`}
+                  alt=""
+                  className="h-6 w-6 object-contain"
+                />
+                <span className="font-hand text-sm text-ink">
+                  {d.name} · {d.value.toFixed(0)}g
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </SketchBox>
+
+      {/* Quiet facts */}
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="border-[2px] border-ink-soft/50 bg-white px-4 py-3 sketch-c">
+          <p className="font-sketch text-3xl font-bold text-ink">{stats.onTimeDeliveryPct.toFixed(0)}%</p>
+          <p className="font-hand text-sm text-ink-soft">{t("home.onTime")}</p>
+        </div>
+        <div className="border-[2px] border-ink-soft/50 bg-white px-4 py-3 sketch-c">
+          <p className="font-sketch text-3xl font-bold text-ink">{stats.avgPayDays.toFixed(1)}</p>
+          <p className="font-hand text-sm text-ink-soft">{t("home.avgDays")}</p>
+        </div>
+        {stats.disputes > 0 && (
+          <span className="stamp" style={{ background: "var(--salmon-fill)", border: "2px solid var(--marker-red)", color: "var(--ink)" }}>
+            {stats.disputes} disputes
+          </span>
+        )}
+      </div>
+
+      {/* Reports accordion */}
+      <details className="border-[2.5px] border-ink bg-white sketch-c">
+        <summary
+          className="cursor-pointer px-4 py-3 font-sketch text-base font-bold text-ink"
+          onClick={(e) => {
+            e.preventDefault();
+            setReportsOpen((v) => !v);
+          }}
+        >
+          {t("home.reports")}
+        </summary>
+        {reportsOpen && (
+          <div className="border-t-2 border-dashed border-ink-soft/40 px-4 py-3 space-y-2">
+            <a
+              href="/audit/export"
+              target="_blank"
+              rel="noreferrer"
+              className="block font-hand text-sm text-[var(--blue-ink)] underline"
+            >
+              {t("impact.auditPrint")}
+            </a>
+            <a
+              href="/api/audit/export"
+              className="block font-hand text-sm text-[var(--blue-ink)] underline"
+            >
+              {t("impact.downloadCsv")}
+            </a>
+            {state.karigars.map((k) => (
+              <a
+                key={k.id}
+                href={`/statement/karigar/${k.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="block font-hand text-sm text-[var(--blue-ink)] underline"
+              >
+                {k.name}
+              </a>
+            ))}
+          </div>
+        )}
+      </details>
     </div>
   );
 }
@@ -850,9 +906,6 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
             {open ? t("karigars.close") : t("karigars.open")}
           </button>
         </div>
-        <p className="mt-1 font-hand text-sm text-ink-soft">
-          {t("karigars.capNote", { cap, rupees: state.plan.proposedRupees })}
-        </p>
         {atCap && (
           <p className="mt-2 font-hand text-sm text-marker-red">
             {t("karigars.atCap", { cap })}
@@ -927,7 +980,6 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
           );
         })}
       </div>
-      <Takeaway>{t("karigars.takeaway")}</Takeaway>
     </div>
   );
 }
@@ -1570,9 +1622,19 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
   });
 
   function actorName(actor: string) {
-    if (actor === "jeweller") return state.jeweller.name;
+    if (actor === "jeweller") {
+      return state.jeweller.name;
+    }
     const k = state.karigars.find((x) => actor === `karigar:${x.id}`);
-    return k?.name ?? actor;
+    if (k) return k.name;
+    if (actor.startsWith("jeweller:")) return t("common.jeweller");
+    if (actor.startsWith("karigar:")) return t("common.karigar");
+    return actor;
+  }
+
+  // Never show a one-time code in the list. The person can open the slip for it.
+  function shownText(text: string) {
+    return /\bOTP\b/i.test(text) ? t("messages.codeSent") : text;
   }
 
   async function runWatcher() {
@@ -1661,7 +1723,7 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
                   </span>
                   <span className="ml-auto font-hand text-xs text-ink-soft">{fmtDateTime(n.createdAt)}</span>
                 </div>
-                <p className="mt-1 font-hand text-sm leading-snug text-ink">{n.text}</p>
+                <p className="mt-1 font-hand text-sm leading-snug text-ink">{shownText(n.text)}</p>
               </div>
             ))}
           </div>
@@ -1796,9 +1858,6 @@ function Ledger({ state }: { state: StateResponse }) {
       {demo && (
         <SketchBox tone="white" variant="c" className="px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="stamp" style={{ background: "var(--gray-fill)", border: "2px solid var(--ink)", color: "var(--ink)" }}>
-              DEMO
-            </span>
             <SketchButton tone="salmon" className="!py-1.5 text-sm" onClick={() => openDemo("tamper")}>
               {t("ledger.tamper")}
             </SketchButton>
@@ -1878,9 +1937,6 @@ function Ledger({ state }: { state: StateResponse }) {
                     </span>
                   )}
                   <span className="font-hand text-xs text-ink-soft">{fmtDateTime(e.createdAt)}</span>
-                  <span className="ml-auto font-mono text-[10px] text-ink-soft" title={e.hash}>
-                    {e.hash.slice(0, 10)}…
-                  </span>
                 </div>
                 <p className="mt-1 font-hand text-sm leading-snug text-ink sm:text-base">{e.text}</p>
               </div>
