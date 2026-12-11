@@ -4,14 +4,19 @@ import * as React from "react";
 import {
   SketchBox,
   SketchButton,
-  Takeaway,
   Stamp,
   TapChip,
   SlipCard,
   DueChip,
-  FlowArrow,
-  Kicker,
 } from "./sketch";
+import { ChevronDown, HelpCircle, Mic } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { StickKarigar } from "./sketch";
 import { fmtDate, fmtDateTime, fmtRupees, type SlipRow, type KarigarRow, type SlipStatus } from "./types";
 import { useToast } from "@/hooks/use-toast";
@@ -1512,6 +1517,8 @@ export function IssuePanel({
   const [source, setSource] = React.useState<"voice" | "typed" | "photo">("typed");
   const [photoMeta, setPhotoMeta] = React.useState<ScribeDraft["photo"] | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [helpOpen, setHelpOpen] = React.useState(false);
+  const [voicePhotoOpen, setVoicePhotoOpen] = React.useState(false);
 
   // A draft handed over from Scribe/voice is a one-shot seed for this form;
   // it is meant to fill the empty fields, not to be re-derived as state.
@@ -1649,23 +1656,52 @@ export function IssuePanel({
     karigarId && parseFloat(weight) > 0 && job.trim().length > 2 && due && parseFloat(labourRate) > 0;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-      <SketchBox tone="paper" variant="b" className="px-5 py-5">
-        <p className="font-sketch text-xl font-bold text-ink">{t("issue.title")}</p>
-        <p className="mt-1 font-hand text-base text-ink-soft">{t("issue.subtitle")}</p>
-
-        <div className="mt-3 space-y-3">
-          <ScalePhotoCard onUse={applyPhoto} />
-          <VoiceScribeCard onUse={applyVoice} />
+    <div className="space-y-6">
+      <SketchBox tone="paper" variant="b" className="px-5 py-6 sm:px-8 sm:py-8">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0">
+            <p className="font-sketch text-2xl font-bold text-ink sm:text-3xl">
+              {t("issue.title")}
+            </p>
+            <p className="mt-2 font-hand text-lg text-ink-soft">{t("issue.subtitle")}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            title={t("issue.next")}
+            aria-label={t("issue.next")}
+            className="ml-auto flex h-12 w-12 shrink-0 items-center justify-center border-[2.5px] border-ink bg-white text-ink sketch-c transition-transform hover:-translate-y-0.5"
+          >
+            <HelpCircle className="h-6 w-6" aria-hidden="true" />
+          </button>
         </div>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="font-sketch text-sm font-bold text-ink">
+        {/* P12-06: typing is the primary input. Voice and photo sit behind one toggle. */}
+        <div className="mt-6 space-y-3">
+          <button
+            type="button"
+            onClick={() => setVoicePhotoOpen((v) => !v)}
+            aria-expanded={voicePhotoOpen}
+            className="flex min-h-12 w-full items-center gap-2 border-[2.5px] border-ink bg-white px-4 py-2 font-sketch text-base font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
+          >
+            <Mic className="h-5 w-5" aria-hidden="true" />
+            {t("scribe.voiceOrTyping")}
+            <ChevronDown
+              className={`ml-auto h-5 w-5 transition-transform ${voicePhotoOpen ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+          {voicePhotoOpen && <ScalePhotoCard onUse={applyPhoto} />}
+          <VoiceScribeCard onUse={applyVoice} showVoiceControls={voicePhotoOpen} />
+        </div>
+
+        <div className="mt-8 grid gap-8">
+          <label className="font-sketch text-xl font-bold text-ink">
             {t("issue.karigar")}
             <select
               value={karigarId}
               onChange={(e) => setKarigarId(e.target.value)}
-              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none"
+              className="mt-2 w-full border-[2.5px] border-ink bg-white px-4 py-4 font-hand text-2xl text-ink sketch-c outline-none"
             >
               {karigars.map((k) => (
                 <option key={k.id} value={k.id}>
@@ -1674,12 +1710,12 @@ export function IssuePanel({
               ))}
             </select>
           </label>
-          <label className="font-sketch text-sm font-bold text-ink">
+          <label className="font-sketch text-xl font-bold text-ink">
             {t("issue.purity")}
             <select
               value={purity}
               onChange={(e) => setPurity(e.target.value)}
-              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none"
+              className="mt-2 w-full border-[2.5px] border-ink bg-white px-4 py-4 font-hand text-2xl text-ink sketch-c outline-none"
             >
               {["22K", "18K", "24K"].map((p) => (
                 <option key={p} value={p}>
@@ -1688,92 +1724,97 @@ export function IssuePanel({
               ))}
             </select>
           </label>
-          <label className="font-sketch text-sm font-bold text-ink">
+          <label className="font-sketch text-xl font-bold text-ink">
             {t("issue.weight")}
             <input
               value={weight}
               onChange={(e) => setWeight(e.target.value)}
               inputMode="decimal"
               placeholder="25.40"
-              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+              className="mt-2 w-full border-[2.5px] border-ink bg-white px-4 py-4 font-hand text-2xl text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
             />
           </label>
-          <label className="font-sketch text-sm font-bold text-ink">
+          <label className="font-sketch text-xl font-bold text-ink">
             {t("issue.wastage")}
             <input
               value={wastage}
               onChange={(e) => setWastage(e.target.value)}
               inputMode="decimal"
               placeholder="3"
-              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+              className="mt-2 w-full border-[2.5px] border-ink bg-white px-4 py-4 font-hand text-2xl text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
             />
           </label>
-          <label className="font-sketch text-sm font-bold text-ink">
+          <label className="font-sketch text-xl font-bold text-ink">
             {t("issue.labourRate")}
             <input
               value={labourRate}
               onChange={(e) => setLabourRate(e.target.value)}
               inputMode="decimal"
               placeholder="380"
-              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+              className="mt-2 w-full border-[2.5px] border-ink bg-white px-4 py-4 font-hand text-2xl text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
             />
           </label>
-          <label className="font-sketch text-sm font-bold text-ink sm:col-span-2">
+          <label className="font-sketch text-xl font-bold text-ink">
             {t("issue.job")}
             <input
               value={job}
               onChange={(e) => setJob(e.target.value)}
               placeholder={t("issue.jobPlaceholder")}
-              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+              className="mt-2 w-full border-[2.5px] border-ink bg-white px-4 py-4 font-hand text-2xl text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
             />
           </label>
-          <label className="font-sketch text-sm font-bold text-ink">
+          <label className="font-sketch text-xl font-bold text-ink">
             {t("issue.customerName")}
             <input
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Ananya Rao"
-              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+              className="mt-2 w-full border-[2.5px] border-ink bg-white px-4 py-4 font-hand text-2xl text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
             />
           </label>
-          <label className="font-sketch text-sm font-bold text-ink">
+          <label className="font-sketch text-xl font-bold text-ink">
             {t("issue.customerPhone")}
             <input
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
               inputMode="tel"
               placeholder="+91 90080 22114"
-              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+              className="mt-2 w-full border-[2.5px] border-ink bg-white px-4 py-4 font-hand text-2xl text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
             />
           </label>
-          <label className="font-sketch text-sm font-bold text-ink">
+          <label className="font-sketch text-xl font-bold text-ink">
             {t("common.dueDate")}
             <input
               type="date"
               value={due}
               onChange={(e) => setDue(e.target.value)}
-              className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+              className="mt-2 w-full border-[2.5px] border-ink bg-white px-4 py-4 font-hand text-2xl text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
             />
           </label>
-          <label className="flex items-end gap-2 pb-1">
+          <label className="flex items-center gap-3 py-2">
             <input
               type="checkbox"
               checked={wedding}
               onChange={(e) => setWedding(e.target.checked)}
-              className="h-5 w-5 accent-[var(--marker-red)]"
+              className="h-7 w-7 accent-[var(--marker-red)]"
             />
-            <span className="font-sketch text-sm font-bold text-ink">
+            <span className="font-sketch text-xl font-bold text-ink">
               {t("issue.wedding")}
             </span>
           </label>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-4">
-          <SketchButton tone="yellow" disabled={busy || !canSubmit} onClick={submit}>
+        <div className="mt-8 flex flex-wrap items-center gap-4">
+          <SketchButton
+            tone="yellow"
+            disabled={busy || !canSubmit}
+            onClick={submit}
+            className="min-h-16 px-8 text-xl"
+          >
             {t("issue.submit")}
           </SketchButton>
           {makingCharges !== null && (
-            <span className="font-hand text-base text-ink-soft">
+            <span className="font-hand text-lg text-ink-soft">
               {t("issue.making", { amount: fmtRupees(makingCharges), rate: labourRate })}
             </span>
           )}
@@ -1802,28 +1843,32 @@ export function IssuePanel({
         )}
       </SketchBox>
 
-      <div className="space-y-4">
-        <Takeaway>{t("issue.takeaway")}</Takeaway>
-        <SketchBox tone="white" variant="c" className="px-5 py-4">
-          <p className="font-sketch font-bold text-ink">{t("issue.next")}</p>
-          <div className="mt-3 space-y-2">
+      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto border-[2.5px] border-ink bg-paper font-hand sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-sketch text-2xl font-bold text-ink">
+              {t("issue.next")}
+            </DialogTitle>
+            <DialogDescription className="font-hand text-base text-ink-soft">
+              {t("issue.takeaway")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
             {[
               t("issue.step1"),
               t("issue.step2"),
               t("issue.step3"),
               t("issue.step4"),
               t("issue.step5"),
-            ].map((step, i, arr) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="num-dot !h-6 !w-6 text-xs">{i + 1}</span>
-                <p className="font-hand text-sm text-ink sm:text-base">{step}</p>
-                {i < arr.length - 1 && <FlowArrow className="ml-auto hidden h-5 w-7 sm:block" />}
+            ].map((step, i) => (
+              <div key={i} className="flex items-start gap-3">
+                <span className="num-dot !h-7 !w-7 shrink-0 text-sm">{i + 1}</span>
+                <p className="font-hand text-base leading-snug text-ink">{step}</p>
               </div>
             ))}
           </div>
-        </SketchBox>
-        <Kicker>{t("issue.scope")}</Kicker>
-      </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -91,9 +91,12 @@ const inputCls =
 export function VoiceScribeCard({
   karigars = [],
   onUse,
+  showVoiceControls = true,
 }: {
   karigars?: Array<{ id: string; name: string }>;
   onUse: (draft: VoiceDraft) => void;
+  /** P12-06: the typing box stays visible; the voice controls sit behind a toggle. */
+  showVoiceControls?: boolean;
 }) {
   const { t } = useTranslation();
   const [language, setLanguage] = React.useState<VoiceLanguage>("en-IN");
@@ -244,6 +247,7 @@ export function VoiceScribeCard({
 
   return (
     <div className="border-[2px] border-dashed border-ink-soft/60 bg-white px-3 py-3 sketch-c">
+      {showVoiceControls && (
       <div className="flex flex-wrap items-end gap-2">
         <label className="font-sketch text-xs font-bold uppercase tracking-wide text-ink-soft">
           {t("scribe.voiceLanguage")}
@@ -261,7 +265,9 @@ export function VoiceScribeCard({
         </label>
         <span className="ml-auto font-hand text-xs text-ink-soft">{providerLabel}</span>
       </div>
+      )}
 
+      {showVoiceControls && (
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <SketchButton
           tone={listening ? "salmon" : "blue"}
@@ -280,15 +286,16 @@ export function VoiceScribeCard({
           {t("scribe.demoNote")}
         </SketchButton>
       </div>
+      )}
 
-      <label className="mt-2 block font-sketch text-xs font-bold uppercase tracking-wide text-ink-soft">
+      <label className="mt-2 block font-sketch text-sm font-bold uppercase tracking-wide text-ink-soft">
         {t("scribe.orType")}
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
-          rows={2}
+          rows={4}
           placeholder={SAMPLES[language]}
-          className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-base normal-case text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+          className="mt-2 w-full border-[2.5px] border-ink bg-white px-4 py-3 font-hand text-xl normal-case text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
         />
       </label>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -300,9 +307,6 @@ export function VoiceScribeCard({
         >
           {busy ? t("scribe.reading") : t("scribe.readTyped")}
         </SketchButton>
-        <span className="font-hand text-xs text-ink-soft">
-          {t("scribe.typingWorks")}
-        </span>
       </div>
 
       {notice && <p className="mt-2 font-hand text-sm text-ink">{notice}</p>}
