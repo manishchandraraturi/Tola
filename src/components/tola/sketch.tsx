@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "./language-switcher";
 
 /* =========================================================
    Tola sketch kit — hand-drawn notebook look
@@ -113,18 +114,19 @@ export function Stamp({
   status: "ISSUED" | "WORKING" | "RETURNED" | "SETTLED";
   className?: string;
 }) {
-  const map = {
-    ISSUED: { bg: "var(--blue-fill)", line: "var(--blue-line)", ink: "var(--blue-ink)", label: "ISSUED" },
-    WORKING: { bg: "var(--marker-yellow-soft)", line: "#B99420", ink: "#8a6d10", label: "GOLD WITH KARIGAR" },
-    RETURNED: { bg: "var(--orange-fill)", line: "var(--orange-line)", ink: "#9C5716", label: "RETURNED" },
-    SETTLED: { bg: "var(--green-fill)", line: "var(--green-line)", ink: "var(--green-ink)", label: "SETTLED" },
-  }[status];
+  const { t } = useTranslation();
+  const map = ({
+    ISSUED: { bg: "var(--blue-fill)", line: "var(--blue-line)", ink: "var(--blue-ink)", labelKey: "status.issued" },
+    WORKING: { bg: "var(--marker-yellow-soft)", line: "#B99420", ink: "#8a6d10", labelKey: "status.working" },
+    RETURNED: { bg: "var(--orange-fill)", line: "var(--orange-line)", ink: "#9C5716", labelKey: "status.returned" },
+    SETTLED: { bg: "var(--green-fill)", line: "var(--green-line)", ink: "var(--green-ink)", labelKey: "status.settled" },
+  } as const)[status];
   return (
     <span
       className={cn("stamp", className)}
       style={{ background: map.bg, border: `2px solid ${map.line}`, color: map.ink }}
     >
-      {map.label}
+      {t(map.labelKey)}
     </span>
   );
 }

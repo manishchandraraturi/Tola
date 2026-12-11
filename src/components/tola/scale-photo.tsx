@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { SketchButton } from "./sketch";
+import { useTranslation } from "./language-switcher";
 
 // Kept local so the browser bundle never pulls the server-only hashing module.
 const SCALE_CONFIDENCE_THRESHOLD = 0.75;
@@ -51,6 +52,7 @@ function readAsDataUrl(file: File): Promise<string> {
  * weight travel with the slip.
  */
 export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => void }) {
+  const { t } = useTranslation();
   const [reading, setReading] = React.useState<ReadingState | null>(null);
   const [preview, setPreview] = React.useState<string | null>(null);
   const [editedWeight, setEditedWeight] = React.useState("");
@@ -73,14 +75,14 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
       });
       const data = (await res.json()) as ScaleApiResponse;
       if (!res.ok)
-        throw new Error(data.error ?? "Could not read the scale. Please type the weight.");
+        throw new Error(data.error ?? t("issue.photoReadFailed"));
       if (
         !data.reading ||
         typeof data.reading.weightGrams !== "number" ||
         typeof data.reading.confidence !== "number" ||
         !data.sha256
       ) {
-        throw new Error("The scale reading came back incomplete. Try the photo again.");
+        throw new Error(t("issue.photoIncomplete"));
       }
 
       setReading({
@@ -97,7 +99,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
       if (data.note) setNotice(data.note);
     } catch (e) {
       setNotice(
-        e instanceof Error ? e.message : "Could not read the scale. Please type the weight."
+        e instanceof Error && e.message ? e.message : t("issue.photoReadFailed")
       );
     } finally {
       setBusy(false);
@@ -107,11 +109,11 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
   async function onFile(file: File | undefined) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setNotice("Choose a photo of the scale display (JPEG, PNG or WebP).");
+      setNotice(t("issue.photoChoose"));
       return;
     }
     if (file.size > 6 * 1024 * 1024) {
-      setNotice("That photo is too large. Use one under 6 MB.");
+      setNotice(t("issue.photoTooLarge"));
       return;
     }
 
@@ -123,10 +125,8 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
         mimeType: file.type,
         filename: file.name,
       });
-    } catch (e) {
-      setNotice(
-        e instanceof Error ? e.message : "Could not read the scale. Please type the weight."
-      );
+    } catch {
+      setNotice(t("issue.photoUnreadable"));
     }
   }
 
@@ -155,7 +155,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
       filename: reading.filename,
       source: "photo",
     });
-    setNotice("Weight sent to the slip form. The photo hash travels with the slip.");
+    setNotice(t("issue.weightSent"));
   }
 
   const confidencePct = reading ? Math.round(reading.confidence * 100) : 0;
@@ -164,16 +164,17 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
     <div className="border-[2px] border-dashed border-ink-soft/60 bg-white px-3 py-3 sketch-c">
       <div className="flex flex-wrap items-center gap-2">
         <p className="font-sketch text-sm font-bold text-ink">
-          Scale photo · snap the display
+          {t("issue.scalePhotoTitle")}
         </p>
         <span className="ml-auto font-hand text-xs text-ink-soft">
-          {reading ? (reading.provider === "vision" ? "Vision model" : "Photo reading") : "Vision"}
+          {reading
+            ? reading.provider === "vision"
+              ? t("issue.visionModel")
+              : t("issue.photoReading")
+            : t("issue.vision")}
         </span>
       </div>
-      <p className="mt-1 font-hand text-xs text-ink-soft">
-        The slip keeps the photo&apos;s SHA-256 and the weight that was read — never the image
-        itself. Check the number before it fills the slip.
-      </p>
+      <p className="mt-1 font-hand text-xs text-ink-soft">{t("issue.scalePhotoHint")}</p>
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <label
@@ -184,7 +185,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
             color: "var(--blue-ink)",
           }}
         >
-          Take / choose scale photo
+          {t("issue.takeScalePhoto")}
           <input
             type="file"
             accept="image/*"
@@ -203,7 +204,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
             onClick={reset}
             className="font-hand text-sm text-ink-soft underline hover:text-ink"
           >
-            try another photo
+            {t("issue.tryAnotherPhoto")}
           </button>
         )}
       </div>
@@ -213,7 +214,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
       {reading && (
         <div className="tola-pop mt-3 border-[2px] border-ink bg-[var(--paper)] px-3 py-3 sketch-b">
           <p className="font-sketch font-bold text-ink">
-            I read: {reading.weightGrams.toFixed(2)} g on the scale. Correct?
+            {t("issue.readResult", { weight: reading.weightGrams.toFixed(2) })}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-2 font-hand text-xs text-ink-soft">
             <span
@@ -227,7 +228,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
                 color: "var(--ink)",
               }}
             >
-              CONFIDENCE {confidencePct}%
+              {t("issue.confidence", { pct: confidencePct })}
             </span>
             <span className="font-mono text-[10px]">
               sha256 {reading.sha256.slice(0, 16)}…
@@ -236,7 +237,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
 
           {reading.raw && (
             <p className="mt-1 font-mono text-xs text-ink-soft">
-              Display text: “{reading.raw}”
+              {t("issue.displayText", { text: reading.raw })}
             </p>
           )}
 
@@ -244,14 +245,14 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
             // Local preview only — the file is not stored on the server.
             <img
               src={preview}
-              alt="Scale display that was read"
+              alt={t("issue.scaleAlt")}
               className="mt-2 max-h-40 w-auto border-[2px] border-ink-soft/50 sketch-c"
             />
           )}
 
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <label className="font-sketch text-xs font-bold text-ink">
-              Weight read (g)
+              {t("issue.weightRead")}
               <input
                 value={editedWeight}
                 onChange={(e) => setEditedWeight(e.target.value)}
@@ -272,7 +273,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
                 onChange={(e) => setManualCheck(e.target.checked)}
                 className="mt-0.5 h-4 w-4 accent-[var(--marker-red)]"
               />
-              <span>I checked the scale display myself.</span>
+              <span>{t("issue.checkedScale")}</span>
             </label>
           )}
 
@@ -283,7 +284,7 @@ export function ScalePhotoCard({ onUse }: { onUse: (draft: ScalePhotoDraft) => v
               disabled={!canUse}
               onClick={useWeight}
             >
-              Use this weight →
+              {t("issue.useWeight")}
             </SketchButton>
           </div>
         </div>

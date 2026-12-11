@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { SketchButton } from "./sketch";
+import { useTranslation } from "./language-switcher";
 
 export type VoiceLanguage = "en-IN" | "hi-IN" | "kn-IN";
 
@@ -94,6 +95,7 @@ export function VoiceScribeCard({
   karigars?: Array<{ id: string; name: string }>;
   onUse: (draft: VoiceDraft) => void;
 }) {
+  const { t } = useTranslation();
   const [language, setLanguage] = React.useState<VoiceLanguage>("en-IN");
   const [text, setText] = React.useState("");
   const [transcript, setTranscript] = React.useState("");
@@ -122,7 +124,7 @@ export function VoiceScribeCard({
         body: JSON.stringify({ text: said }),
       });
       const data = (await res.json()) as ScribeApiResponse;
-      if (!res.ok) throw new Error(data.error ?? "Scribe could not read that.");
+      if (!res.ok) throw new Error(data.error ?? t("scribe.readFailed"));
 
       setTranscript(said);
       setProvider(via);
@@ -138,7 +140,7 @@ export function VoiceScribeCard({
         karigarId: data.karigarId ?? "",
       });
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Could not read that sentence.");
+      setNotice(e instanceof Error && e.message ? e.message : t("scribe.readFailed"));
     } finally {
       setBusy(false);
     }
@@ -154,9 +156,7 @@ export function VoiceScribeCard({
     const speechWindow = window as SpeechWindow;
     const Ctor = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
     if (!Ctor) {
-      setNotice(
-        "This browser has no built-in speech recognition. Type the sentence below, or use the DEMO voice note — the demo is labelled clearly."
-      );
+      setNotice(t("scribe.noSpeech"));
       return;
     }
 
@@ -172,9 +172,7 @@ export function VoiceScribeCard({
       void parseTranscript(said, "browser");
     };
     rec.onerror = () => {
-      setNotice(
-        "The microphone did not catch that. Type the sentence, or use the DEMO voice note — nothing is lost."
-      );
+      setNotice(t("scribe.micMissed"));
       setListening(false);
     };
     rec.onend = () => setListening(false);
@@ -184,7 +182,7 @@ export function VoiceScribeCard({
       rec.start();
       setListening(true);
     } catch {
-      setNotice("The microphone could not start. Type the sentence instead.");
+      setNotice(t("scribe.micStart"));
     }
   }
 
@@ -203,14 +201,14 @@ export function VoiceScribeCard({
         error?: string;
         note?: string;
       };
-      if (!res.ok) throw new Error(data.error ?? "Could not load the voice note.");
+      if (!res.ok) throw new Error(data.error ?? t("scribe.demoFailed"));
       const said = String(data.text ?? "");
       setText(said);
       setProvider(data.isDemo ? "demo" : "whisper");
       if (data.note) setNotice(data.note);
       await parseTranscript(said, data.isDemo ? "demo" : "whisper");
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Could not load the voice note.");
+      setNotice(e instanceof Error && e.message ? e.message : t("scribe.demoFailed"));
     } finally {
       setBusy(false);
     }
@@ -230,25 +228,25 @@ export function VoiceScribeCard({
       wastageAgreedPct: Number.isFinite(wastage) ? wastage : undefined,
       source: provider === "typed" ? "typed" : "voice",
     });
-    setNotice("Sent to the issue form. Check every field, then tap to issue.");
+    setNotice(t("scribe.sent"));
   }
 
   const providerLabel =
     provider === "browser"
-      ? "Browser speech"
+      ? t("scribe.browserSpeech")
       : provider === "whisper"
-        ? "Whisper"
+        ? t("scribe.whisper")
         : provider === "demo"
-          ? "DEMO voice note"
+          ? t("scribe.demoVoice")
           : provider === "typed"
-            ? "Typed"
-            : "Voice or typing";
+            ? t("scribe.typed")
+            : t("scribe.voiceOrTyping");
 
   return (
     <div className="border-[2px] border-dashed border-ink-soft/60 bg-white px-3 py-3 sketch-c">
       <div className="flex flex-wrap items-end gap-2">
         <label className="font-sketch text-xs font-bold uppercase tracking-wide text-ink-soft">
-          Voice language
+          {t("scribe.voiceLanguage")}
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}
@@ -271,7 +269,7 @@ export function VoiceScribeCard({
           onClick={toggleListening}
           aria-pressed={listening}
         >
-          {listening ? "Listening… tap to stop" : "Speak the slip"}
+          {listening ? t("scribe.listening") : t("scribe.speak")}
         </SketchButton>
         <SketchButton
           tone="yellow"
@@ -279,12 +277,12 @@ export function VoiceScribeCard({
           disabled={busy}
           onClick={runDemoVoiceNote}
         >
-          Demo voice note
+          {t("scribe.demoNote")}
         </SketchButton>
       </div>
 
       <label className="mt-2 block font-sketch text-xs font-bold uppercase tracking-wide text-ink-soft">
-        Or type what was said
+        {t("scribe.orType")}
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -300,10 +298,10 @@ export function VoiceScribeCard({
           disabled={busy || !text.trim()}
           onClick={() => parseTranscript(text, "typed")}
         >
-          {busy ? "Reading…" : "Read what I typed"}
+          {busy ? t("scribe.reading") : t("scribe.readTyped")}
         </SketchButton>
         <span className="font-hand text-xs text-ink-soft">
-          Typing always works, even without a microphone.
+          {t("scribe.typingWorks")}
         </span>
       </div>
 
@@ -312,18 +310,18 @@ export function VoiceScribeCard({
       {form && (
         <div className="tola-pop mt-3 border-[2px] border-ink bg-[var(--paper)] px-3 py-3 sketch-b">
           <p className="font-sketch font-bold text-ink">
-            I heard: “{transcript}”. Correct?
+            {t("scribe.heard", { transcript })}
           </p>
           <p className="mt-1 font-hand text-xs text-ink-soft">{note}</p>
           {missing.length > 0 && (
             <p className="mt-1 font-hand text-xs text-ink-soft">
-              Please check: {missing.join(", ")}.
+              {t("scribe.checkMissing", { missing: missing.join(", ") })}
             </p>
           )}
 
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <label className="font-sketch text-xs font-bold text-ink">
-              Weight (g)
+              {t("scribe.weight")}
               <input
                 value={form.weight}
                 onChange={(e) => update("weight", e.target.value)}
@@ -333,7 +331,7 @@ export function VoiceScribeCard({
               />
             </label>
             <label className="font-sketch text-xs font-bold text-ink">
-              Purity
+              {t("scribe.purity")}
               <select
                 value={form.purity}
                 onChange={(e) => update("purity", e.target.value)}
@@ -347,16 +345,16 @@ export function VoiceScribeCard({
               </select>
             </label>
             <label className="font-sketch text-xs font-bold text-ink">
-              Job
+              {t("scribe.job")}
               <input
                 value={form.job}
                 onChange={(e) => update("job", e.target.value)}
-                placeholder="Necklace set"
+                placeholder={t("scribe.jobPlaceholder")}
                 className={inputCls}
               />
             </label>
             <label className="font-sketch text-xs font-bold text-ink">
-              Due date
+              {t("scribe.dueDate")}
               <input
                 type="date"
                 value={form.due}
@@ -365,7 +363,7 @@ export function VoiceScribeCard({
               />
             </label>
             <label className="font-sketch text-xs font-bold text-ink">
-              Agreed wastage (%)
+              {t("scribe.wastage")}
               <input
                 value={form.wastage}
                 onChange={(e) => update("wastage", e.target.value)}
@@ -382,20 +380,20 @@ export function VoiceScribeCard({
                 className="h-5 w-5 accent-[var(--marker-red)]"
               />
               <span className="font-sketch text-xs font-bold text-ink">
-                Wedding order — dates first
+                {t("scribe.wedding")}
               </span>
             </label>
           </div>
 
           {karigars.length > 0 && (
             <label className="mt-2 block font-sketch text-xs font-bold text-ink">
-              This slip is for
+              {t("scribe.forWhom")}
               <select
                 value={form.karigarId}
                 onChange={(e) => update("karigarId", e.target.value)}
                 className={inputCls}
               >
-                <option value="">— pick who this is for —</option>
+                <option value="">{t("scribe.pickWhom")}</option>
                 {karigars.map((k) => (
                   <option key={k.id} value={k.id}>
                     {k.name}
@@ -407,7 +405,7 @@ export function VoiceScribeCard({
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <SketchButton tone="yellow" className="!py-1 text-sm" onClick={useTheseDetails}>
-              Use these details →
+              {t("scribe.useDetails")}
             </SketchButton>
             <button
               type="button"
@@ -420,7 +418,7 @@ export function VoiceScribeCard({
               }}
               className="font-hand text-sm text-ink-soft underline hover:text-ink"
             >
-              start over
+              {t("scribe.startOver")}
             </button>
           </div>
         </div>

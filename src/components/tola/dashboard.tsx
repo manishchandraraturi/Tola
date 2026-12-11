@@ -85,12 +85,37 @@ const PRIMARY_TABS: TabItem[] = [
   { id: "karigars", labelKey: "nav.karigars", icon: <Users className="h-5 w-5" /> },
 ];
 
-/** Secondary screens live in the "More options" drawer (P12-03). */
+/** Secondary screens live in the more-options drawer (P12-03). */
 const MORE_TABS: TabItem[] = [
   { id: "agents", labelKey: "nav.agents", icon: <Bot className="h-5 w-5" /> },
   { id: "messages", labelKey: "nav.messages", icon: <MessageSquare className="h-5 w-5" /> },
   { id: "ledger", labelKey: "nav.ledger", icon: <BookLock className="h-5 w-5" /> },
 ];
+
+// P12-05: every ledger row shows its kind as a translated badge.
+const LEDGER_TAG_KEYS: Record<string, TranslationKey> = {
+  ISSUE: "ledger.tag.issue",
+  TAP: "ledger.tag.tap",
+  RETURN: "ledger.tag.return",
+  APPROVE: "ledger.tag.approve",
+  SETTLE: "ledger.tag.settle",
+  FLAG: "ledger.tag.flag",
+  CLOCK: "ledger.tag.clock",
+  DISPUTE: "ledger.tag.dispute",
+  RESOLVE: "ledger.tag.resolve",
+  PROPOSE: "ledger.tag.propose",
+  ACCEPT: "ledger.tag.accept",
+  DECLINE: "ledger.tag.decline",
+  PAY: "ledger.tag.pay",
+  PAID: "ledger.tag.paid",
+  SCRAP_ACKNOWLEDGED: "ledger.tag.scrap_acknowledged",
+  REFINER_RECOVERY: "ledger.tag.refiner_recovery",
+};
+
+function ledgerTag(kind: string, t: (key: TranslationKey) => string) {
+  const key = LEDGER_TAG_KEYS[kind];
+  return key ? t(key) : kind;
+}
 
 const KIND_TONE: Record<string, { bg: string; line: string }> = {
   ISSUE: { bg: "var(--blue-fill)", line: "var(--blue-line)" },
@@ -258,7 +283,7 @@ export default function Dashboard({
                 setResetWord("");
                 setResetOpen(true);
               }}
-              title="Reset the demo data"
+              title={t("reset.demoTitle")}
               className="flex min-h-12 items-center gap-1.5 border-[2.5px] border-ink bg-[var(--marker-yellow)] px-3 py-1.5 font-sketch text-sm font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
             >
               <RotateCcw className="h-4 w-4" />
@@ -286,7 +311,7 @@ export default function Dashboard({
             <button
               onClick={() => setMoreOpen(true)}
               aria-haspopup="dialog"
-              title="More options"
+              title={t("shell.moreOptions")}
               className={`ml-auto flex min-h-12 shrink-0 items-center gap-2 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
                 MORE_TABS.some((item) => item.id === tab)
                   ? "border-ink bg-[var(--marker-yellow)] text-ink"
@@ -294,7 +319,7 @@ export default function Dashboard({
               }`}
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
-              More options
+              {t("shell.moreOptions")}
             </button>
           </div>
         </nav>
@@ -308,7 +333,7 @@ export default function Dashboard({
         >
           <SheetHeader className="border-b-2 border-dashed border-ink-soft/50 px-6 pb-5 pt-14">
             <SheetTitle className="font-sketch text-2xl font-bold text-ink">
-              More options
+              {t("shell.moreOptions")}
             </SheetTitle>
             <p className="font-hand text-base text-ink-soft">
               {state.jeweller.name} · {t("shell.sections")}
@@ -593,7 +618,7 @@ function Overview({
         <div className="relative mt-6 border-[2px] border-ink-soft/50 bg-white p-4 sketch-c sm:p-6">
           {trendData.every((d) => d.opened === 0) && (
             <p className="pointer-events-none absolute inset-x-0 top-1/2 z-10 -translate-y-1/2 text-center font-hand text-lg text-ink-soft">
-              No disputes recorded in the last 6 months.
+              {t("dash.noDisputes")}
             </p>
           )}
           <ChartContainer config={trendConfig} className="aspect-auto h-72 w-full">
@@ -725,7 +750,7 @@ function Overview({
                   color: "var(--ink)",
                 }}
               >
-                {e.kind}
+                {ledgerTag(e.kind, t)}
               </span>
               <p className="min-w-0 flex-1 font-hand text-base text-ink sm:text-lg">{e.text}</p>
               <span className="font-mono text-[10px] text-ink-soft">{e.hash.slice(0, 8)}…</span>
@@ -1845,7 +1870,7 @@ function Ledger({ state }: { state: StateResponse }) {
               <div className="min-w-0 flex-1 border-[2px] px-3 py-2 sketch-c" style={{ background: "rgba(255,255,255,0.7)", borderColor: tone.line }}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="stamp" style={{ background: tone.bg, border: `2px solid ${tone.line}`, color: "var(--ink)" }}>
-                    {e.kind}
+                    {ledgerTag(e.kind, t)}
                   </span>
                   {e.slip?.number && (
                     <span className="font-sketch text-sm font-bold text-ink">

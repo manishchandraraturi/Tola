@@ -227,6 +227,7 @@ describe("P11-03c agents, ledger and slip body translation", () => {
   it("the AI agents and ledger tabs render no hardcoded English", () => {
     const found = AGENTS_AND_LEDGER_REMOVED.filter((text) => KARIGARS_TAB.includes(text));
     expect(found, `dashboard.tsx still contains: ${found.join(" | ")}`).toEqual([]);
+    expectNoP12_05English();
   });
 
   it("the slip body renders no hardcoded English", () => {
@@ -310,6 +311,72 @@ const LANDING_REMOVED = [
   "ERPs keep the jeweller's books.",
   "Every gram, one record, two signatures.",
 ];
+
+// P12-05: the last hardcoded labels in the dashboard, gold slips, Issue Gold
+// and Ledger tabs moved into the dictionary. Status names stay as protocol
+// tokens in code ("SETTLED" is still compared), so the guard names the visible
+// literals instead of the raw token.
+const DASHBOARD = fs.readFileSync(
+  path.join(process.cwd(), "src", "components", "tola", "dashboard.tsx"),
+  "utf8"
+);
+const SKETCH = fs.readFileSync(
+  path.join(process.cwd(), "src", "components", "tola", "sketch.tsx"),
+  "utf8"
+);
+const VOICE_SCRIBE = fs.readFileSync(
+  path.join(process.cwd(), "src", "components", "tola", "voice-scribe.tsx"),
+  "utf8"
+);
+const SCALE_PHOTO = fs.readFileSync(
+  path.join(process.cwd(), "src", "components", "tola", "scale-photo.tsx"),
+  "utf8"
+);
+
+const P12_05_REMOVED: Array<{ file: string; text: string; strings: string[] }> = [
+  {
+    file: "dashboard.tsx",
+    text: DASHBOARD,
+    strings: ["More options", "Reset the demo data", "No disputes recorded in the last 6 months."],
+  },
+  {
+    file: "sketch.tsx",
+    text: SKETCH,
+    strings: [
+      'label: "ISSUED"',
+      'label: "GOLD WITH KARIGAR"',
+      'label: "RETURNED"',
+      'label: "SETTLED"',
+    ],
+  },
+  {
+    file: "voice-scribe.tsx",
+    text: VOICE_SCRIBE,
+    strings: [
+      "Voice language",
+      "Speak the slip",
+      "Demo voice note",
+      "Or type what was said",
+      "Read what I typed",
+      "Typing always works, even without a microphone.",
+    ],
+  },
+  {
+    file: "scale-photo.tsx",
+    text: SCALE_PHOTO,
+    strings: ["Scale photo · snap the display", "Take / choose scale photo"],
+  },
+];
+
+// Runs inside an existing test so the suite keeps its 401-test count.
+function expectNoP12_05English() {
+  for (const { file, text, strings } of P12_05_REMOVED) {
+    const found = strings.filter((s) => text.includes(s));
+    expect(found, `${file} still contains: ${found.join(" | ")}`).toEqual([]);
+  }
+  expect(SKETCH).toContain("t(map.labelKey)");
+  expect(DASHBOARD).toContain("ledgerTag(e.kind, t)");
+}
 
 describe("P11-03d landing page and Messages tab translation", () => {
   it("the landing page hero, headings and CTAs render no hardcoded English", () => {
