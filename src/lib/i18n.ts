@@ -894,6 +894,33 @@ const en = {
   "kv.passportToggle": "Public passport",
   "kv.on": "On",
   "kv.off": "Off",
+
+  "proof.intro": "Every step is locked. Nobody can change it quietly.",
+  "proof.cleanBanner": "Record is clean: {count} steps",
+  "proof.brokenBanner": "Changed at step {seq}",
+  "proof.seeAllSteps": "See all steps",
+  "ledger.demoTools": "Demo tools",
+  "proof.techDetails": "Technical details",
+
+  "helpers.scribeLine": "Listens and reads the scale",
+  "helpers.watcherLine": "Watches due dates",
+  "helpers.fairLine": "Checks if the loss is normal",
+  "helpers.settlerLine": "Checks before paying",
+  "helpers.runsToday": "{count} runs today",
+  "helpers.remindersCount": "{count} reminders",
+  "helpers.readyCount": "{count} ready",
+  "helpers.noActionsYet": "No actions yet today.",
+  "helpers.devLogs": "Developer logs",
+
+  "msg.runCheckNow": "Run due-date check now",
+  "msg.reminderTo": "Reminder to {name}",
+  "msg.codeSentTo": "Code sent to {name}",
+  "msg.noteTo": "Note to {name}",
+
+  "karigars.addBtn": "+ Add karigar",
+  "karigars.freeChip": "Free for karigars",
+  "karigars.onTimeChip": "{pct}% on time",
+  "karigars.paidChip": "Paid {amount}",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -1761,6 +1788,33 @@ const hi: Record<TranslationKey, string> = {
   "kv.passportToggle": "पब्लिक पासपोर्ट",
   "kv.on": "चालू",
   "kv.off": "बंद",
+
+  "proof.intro": "हर कदम लॉक है। कोई इसे चुपचाप बदल नहीं सकता।",
+  "proof.cleanBanner": "रिकॉर्ड साफ़ है: {count} कदम",
+  "proof.brokenBanner": "कदम {seq} पर बदलाव मिला",
+  "proof.seeAllSteps": "सभी कदम देखें",
+  "ledger.demoTools": "डेमो टूल",
+  "proof.techDetails": "तकनीकी विवरण",
+
+  "helpers.scribeLine": "सुनता है और तौल पढ़ता है",
+  "helpers.watcherLine": "देय तारीख़ें देखता है",
+  "helpers.fairLine": "देखता है क्षय सामान्य है या नहीं",
+  "helpers.settlerLine": "भुगतान से पहले जाँचता है",
+  "helpers.runsToday": "आज {count} बार चला",
+  "helpers.remindersCount": "{count} यादें",
+  "helpers.readyCount": "{count} तैयार",
+  "helpers.noActionsYet": "आज अभी कोई काम नहीं।",
+  "helpers.devLogs": "डेवलपर लॉग",
+
+  "msg.runCheckNow": "अभी देय तारीख़ जाँच चलाएँ",
+  "msg.reminderTo": "{name} को याद दिलाया",
+  "msg.codeSentTo": "{name} को कोड भेजा",
+  "msg.noteTo": "{name} को संदेश",
+
+  "karigars.addBtn": "+ कारीगर जोड़ें",
+  "karigars.freeChip": "कारीगरों के लिए मुफ़्त",
+  "karigars.onTimeChip": "{pct}% समय पर",
+  "karigars.paidChip": "{amount} भुगतान",
 };
 
 const kn: Record<TranslationKey, string> = {
@@ -2626,6 +2680,33 @@ const kn: Record<TranslationKey, string> = {
   "kv.passportToggle": "ಸಾರ್ವಜನಿಕ ಪಾಸ್‌ಪೋರ್ಟ್",
   "kv.on": "ಆನ್",
   "kv.off": "ಆಫ್",
+
+  "proof.intro": "ಪ್ರತಿ ಹಂತ ಲಾಕ್ ಆಗಿದೆ. ಯಾರೂ ಅದನ್ನು ಸದ್ದಿಲ್ಲದೆ ಬದಲಾಯಿಸಲಾಗದು.",
+  "proof.cleanBanner": "ದಾಖಲೆ ಶುದ್ಧವಾಗಿದೆ: {count} ಹಂತಗಳು",
+  "proof.brokenBanner": "ಹಂತ {seq} ರಲ್ಲಿ ಬದಲಾವಣೆ ಕಂಡುಬಂದಿದೆ",
+  "proof.seeAllSteps": "ಎಲ್ಲಾ ಹಂತಗಳನ್ನು ನೋಡಿ",
+  "ledger.demoTools": "ಡೆಮೊ ಉಪಕರಣಗಳು",
+  "proof.techDetails": "ತಾಂತ್ರಿಕ ವಿವರಗಳು",
+
+  "helpers.scribeLine": "ಕೇಳುತ್ತದೆ ಮತ್ತು ತೂಕ ಓದುತ್ತದೆ",
+  "helpers.watcherLine": "ನಿಗದಿತ ದಿನಾಂಕ ನೋಡುತ್ತದೆ",
+  "helpers.fairLine": "ನಷ್ಟ ಸಾಮಾನ್ಯವಾಗಿದೆಯೇ ಎಂದು ಪರಿಶೀಲಿಸುತ್ತದೆ",
+  "helpers.settlerLine": "ಪಾವತಿಸುವ ಮೊದಲು ಪರಿಶೀಲಿಸುತ್ತದೆ",
+  "helpers.runsToday": "ಇಂದು {count} ಬಾರಿ ನಡೆದಿದೆ",
+  "helpers.remindersCount": "{count} ಜ್ಞಾಪನೆಗಳು",
+  "helpers.readyCount": "{count} ಸಿದ್ಧ",
+  "helpers.noActionsYet": "ಇಂದು ಇನ್ನೂ ಯಾವುದೇ ಕ್ರಿಯೆ ಇಲ್ಲ.",
+  "helpers.devLogs": "ಡೆವಲಪರ್ ಲಾಗ್‌ಗಳು",
+
+  "msg.runCheckNow": "ಈಗ ನಿಗದಿತ ದಿನಾಂಕ ಪರಿಶೀಲಿಸಿ",
+  "msg.reminderTo": "{name} ಗೆ ಜ್ಞಾಪನೆ",
+  "msg.codeSentTo": "{name} ಗೆ ಕೋಡ್ ಕಳುಹಿಸಲಾಗಿದೆ",
+  "msg.noteTo": "{name} ಗೆ ಸಂದೇಶ",
+
+  "karigars.addBtn": "+ ಕಾರಿಗರ್ ಸೇರಿಸಿ",
+  "karigars.freeChip": "ಕಾರಿಗರ್‌ಗಳಿಗೆ ಉಚಿತ",
+  "karigars.onTimeChip": "{pct}% ಸಮಯಕ್ಕೆ",
+  "karigars.paidChip": "{amount} ಪಾವತಿ",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = { en, hi, kn };

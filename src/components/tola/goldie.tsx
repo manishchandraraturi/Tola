@@ -7,8 +7,8 @@ import { useTranslation } from "./language-switcher";
 import type { TranslationKey } from "@/lib/i18n";
 
 /* =========================================================
-   P12-04b — Goldie: a glossy 3D gold bar with a face.
-   Inline SVG only, so it stays sharp at every size.
+   P12-04c — Goldie: a glossy gold bar with stick arms and legs.
+   Inline SVG only, so she stays sharp at every size.
    ========================================================= */
 
 const SIZES = {
@@ -28,7 +28,7 @@ export function GoldieAvatar({
   // shared ids are safe and keep the markup small.
   return (
     <svg
-      viewBox="0 0 120 100"
+      viewBox="0 0 120 150"
       className={cn(SIZES[size], "shrink-0 overflow-visible", className)}
       role="img"
       aria-label="Goldie, the Tola AI helper"
@@ -61,7 +61,23 @@ export function GoldieAvatar({
       </defs>
 
       {/* ground shadow */}
-      <ellipse cx="60" cy="95" rx="46" ry="4.5" fill="#21406B" opacity="0.12" />
+      <ellipse cx="60" cy="142" rx="45" ry="4.5" fill="#21406B" opacity="0.12" />
+
+      {/* stick legs: a dark line under a gold line gives the sketch look */}
+      <g fill="none" strokeLinecap="round">
+        <path d="M44 86 L40 128" stroke="#A9822A" strokeWidth="8" />
+        <path d="M76 86 L80 128" stroke="#A9822A" strokeWidth="8" />
+        <path d="M44 86 L40 128" stroke="#F2C92F" strokeWidth="4" />
+        <path d="M76 86 L80 128" stroke="#F2C92F" strokeWidth="4" />
+      </g>
+
+      {/* stick arms, slightly curved like the sketch */}
+      <g fill="none" strokeLinecap="round">
+        <path d="M18 50 C 4 58, 2 70, 10 80" stroke="#A9822A" strokeWidth="8" />
+        <path d="M102 50 C 116 58, 118 70, 110 80" stroke="#A9822A" strokeWidth="8" />
+        <path d="M18 50 C 4 58, 2 70, 10 80" stroke="#F2C92F" strokeWidth="4" />
+        <path d="M102 50 C 116 58, 118 70, 110 80" stroke="#F2C92F" strokeWidth="4" />
+      </g>
 
       {/* top face (bevel) */}
       <path d="M16 34 L104 34 L94 18 L26 18 Z" fill="url(#goldie-top)" stroke="#A9822A" strokeWidth="1.6" strokeLinejoin="round" />
@@ -121,6 +137,8 @@ export function GoldieAvatar({
 
 export type GoldieAction = "reminder" | "wastage" | "logs";
 
+const subscribeNoop = () => () => {};
+
 /**
  * Floating helper, fixed to the bottom-right corner of every dashboard screen.
  * `onAction` lets the dashboard open the matching agent panel.
@@ -128,6 +146,29 @@ export type GoldieAction = "reminder" | "wastage" | "logs";
 export function GoldieWidget({ onAction }: { onAction?: (action: GoldieAction) => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
+  const [bubbleDismissed, setBubbleDismissed] = React.useState(false);
+
+  const alreadyGreeted = React.useSyncExternalStore(
+    subscribeNoop,
+    () => {
+      try {
+        return window.sessionStorage.getItem("tola.goldie.greeted") === "1";
+      } catch {
+        return false;
+      }
+    },
+    () => true
+  );
+  const showBubble = !alreadyGreeted && !bubbleDismissed;
+
+  function dismissGreeting() {
+    setBubbleDismissed(true);
+    try {
+      window.sessionStorage.setItem("tola.goldie.greeted", "1");
+    } catch {
+      /* ignore */
+    }
+  }
 
   const actions: Array<{ id: GoldieAction; labelKey: TranslationKey; tone: string }> = [
     { id: "reminder", labelKey: "goldie.draftReminder", tone: "var(--marker-yellow)" },
@@ -137,16 +178,31 @@ export function GoldieWidget({ onAction }: { onAction?: (action: GoldieAction) =
 
   return (
     <>
-      <div className="fixed bottom-8 right-8 z-50">
+      <div className="fixed bottom-24 right-4 z-50 flex flex-col items-end gap-3 sm:bottom-8 sm:right-8">
+        {showBubble && (
+          <button
+            type="button"
+            onClick={dismissGreeting}
+            className="relative mr-2 max-w-[230px] border-[2.5px] border-ink bg-white px-4 py-3 text-left font-hand text-base leading-snug text-ink shadow-[3px_3px_0_0_rgba(33,64,107,0.12)] sketch-c"
+          >
+            {t("goldie.bubble")}
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-[9px] right-9 h-4 w-4 rotate-45 border-b-[2.5px] border-r-[2.5px] border-ink bg-white"
+            />
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            dismissGreeting();
+            setOpen(true);
+          }}
           aria-haspopup="dialog"
           title={t("goldie.open")}
-          className="flex items-center gap-2 motion-safe:animate-bounce [animation-duration:2.6s] border-[2.5px] border-ink bg-[var(--marker-yellow)] py-2 pl-2 pr-4 font-sketch text-base font-bold text-ink shadow-[3px_3px_0_0_rgba(33,64,107,0.18)] sketch-c transition-transform hover:-translate-y-0.5"
+          className="animate-float rounded-full p-1 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--gold)]/60"
         >
-          <GoldieAvatar size="sm" />
-          {t("goldie.name")}
+          <GoldieAvatar size="lg" className="drop-shadow-[0_10px_14px_rgba(33,64,107,0.16)]" />
         </button>
       </div>
 

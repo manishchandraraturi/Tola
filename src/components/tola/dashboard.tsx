@@ -954,7 +954,7 @@ function AlertRow({ alert, onClick }: { alert: WatcherAlert; onClick: () => void
 
 /* ================= Karigars ================= */
 
-function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () => void }) {
+export function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () => void }) {
   const { toast } = useToast();
   const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
@@ -963,9 +963,6 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
   const [speciality, setSpeciality] = React.useState("");
   const [city, setCity] = React.useState("Bengaluru");
   const [busy, setBusy] = React.useState(false);
-  const count = state.karigars.length;
-  const cap = state.plan.cap;
-  const atCap = count >= cap;
 
   async function add() {
     setBusy(true);
@@ -992,99 +989,96 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
   }
 
   const inputCls =
-    "mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-base text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]";
+    "mt-1 min-h-12 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-base text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <SectionTitle>{t("karigars.title")}</SectionTitle>
+        <SectionTitle>{t("nav.karigars")}</SectionTitle>
         <span
-          className="stamp ml-auto"
-          style={{ background: "var(--marker-yellow)", border: "2px solid #B99420", color: "var(--ink)" }}
+          className="stamp"
+          style={{ background: "var(--green-fill)", border: "2px solid var(--green-line)", color: "var(--green-ink)" }}
         >
-          {t("karigars.cap", { count, cap, rupees: state.plan.proposedRupees })}
+          {t("karigars.freeChip")}
         </span>
+        <SketchButton
+          tone="gold"
+          className="ml-auto min-h-12"
+          onClick={() => setOpen((v) => !v)}
+        >
+          {t("karigars.addBtn")}
+        </SketchButton>
       </div>
 
-      <SketchBox tone="white" variant="b" className="px-4 py-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="font-sketch text-lg font-bold text-ink">{t("karigars.addTitle")}</p>
-          <button
-            onClick={() => setOpen((v) => !v)}
-            className="ml-auto font-hand text-sm text-ink-soft underline hover:text-ink"
-          >
-            {open ? t("karigars.close") : t("karigars.open")}
-          </button>
-        </div>
-        {atCap && (
-          <p className="mt-2 font-hand text-sm text-marker-red">
-            {t("karigars.atCap", { cap })}
-          </p>
-        )}
-        {open && !atCap && (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="font-sketch text-sm font-bold text-ink">
+      {open && (
+        <SketchBox tone="white" variant="b" className="px-4 py-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="font-sketch text-base font-bold text-ink">
               {t("karigars.name")}
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Lakshmi Devi" className={inputCls} />
             </label>
-            <label className="font-sketch text-sm font-bold text-ink">
+            <label className="font-sketch text-base font-bold text-ink">
               {t("karigars.phone")}
               <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98450 00000" className={inputCls} />
             </label>
-            <label className="font-sketch text-sm font-bold text-ink">
+            <label className="font-sketch text-base font-bold text-ink">
               {t("karigars.speciality")}
               <input value={speciality} onChange={(e) => setSpeciality(e.target.value)} placeholder={t("issue.jobPlaceholder")} className={inputCls} />
             </label>
-            <label className="font-sketch text-sm font-bold text-ink">
+            <label className="font-sketch text-base font-bold text-ink">
               {t("karigars.city")}
               <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Bengaluru" className={inputCls} />
             </label>
-            <div className="sm:col-span-2">
-              <SketchButton tone="yellow" disabled={busy} onClick={add}>
+            <div className="flex gap-2 sm:col-span-2">
+              <SketchButton tone="gold" className="min-h-12" disabled={busy} onClick={add}>
                 {busy ? t("karigars.adding") : t("karigars.add")}
+              </SketchButton>
+              <SketchButton tone="paper" className="min-h-12" onClick={() => setOpen(false)}>
+                {t("common.cancel")}
               </SketchButton>
             </div>
           </div>
-        )}
-      </SketchBox>
+        </SketchBox>
+      )}
 
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {state.karigars.map((k, i) => {
           const his = state.slips.filter((s) => s.karigarId === k.id);
-          const settled = his.filter((s) => s.status === "SETTLED" && s.wastageActualPct !== null);
-          const vals = settled.map((s) => s.wastageActualPct as number);
-          const band = vals.length
-            ? `${Math.min(...vals).toFixed(1)}% – ${Math.max(...vals).toFixed(1)}%`
-            : t("karigars.noHistory");
+          const returned = his.filter((s) => s.status === "RETURNED" || s.status === "SETTLED");
+          const onTime = returned.filter(
+            (s) => new Date(s.settledAt ?? s.createdAt).getTime() <= new Date(s.dueDate).getTime()
+          );
+          const onTimePct = returned.length ? Math.round((onTime.length / returned.length) * 100) : 100;
           const paid = his.reduce((a, s) => a + (s.payment?.amount ?? 0), 0);
+
           return (
-            <SketchBox key={k.id} tone="paper" variant={(["a", "b", "c"] as const)[i % 3]} className="px-4 py-4">
-              <div className="flex items-center justify-between">
-                <p className="font-sketch text-xl font-bold text-ink">{k.name}</p>
-                <span className="stamp" style={{ background: "var(--green-fill)", border: "2px solid var(--green-line)", color: "var(--green-ink)" }}>
-                  {t("karigars.free")}
+            <SketchBox key={k.id} tone="paper" variant={(["a", "b", "c"] as const)[i % 3]} className="space-y-3 px-4 py-4">
+              <div className="flex items-center gap-3">
+                <img src="/doodles/karigar.png" alt={k.name} className="h-12 w-12 shrink-0 object-contain" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-sketch text-xl font-bold text-ink">{k.name}</p>
+                  <p className="truncate font-hand text-base text-ink-soft">{k.speciality}</p>
+                </div>
+              </div>
+
+              <div className="flex items-baseline justify-between gap-2 border-y-2 border-dashed border-ink-soft/30 py-2">
+                <div>
+                  <p className="font-sketch text-3xl font-bold text-ink">{k.goldBalance.toFixed(1)} g</p>
+                  <p className="font-hand text-sm text-ink-soft">{t("karigars.goldWithHim")}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-sketch text-2xl font-bold text-ink">{k.openSlips}</p>
+                  <p className="font-hand text-sm text-ink-soft">{t("karigars.openSlips")}</p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <span className="stamp" style={{ background: "var(--blue-fill)", border: "2px solid var(--blue-line)", color: "var(--blue-ink)" }}>
+                  {t("karigars.onTimeChip", { pct: onTimePct })}
                 </span>
-              </div>
-              <p className="font-hand text-sm text-ink-soft">
-                {k.speciality} · {k.city} · {k.phone}
-              </p>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                <div className="border-2 border-ink-soft/50 bg-white px-1 py-2 sketch-c">
-                  <p className="font-sketch text-lg font-bold text-ink">{k.goldBalance.toFixed(2)} g</p>
-                  <p className="font-hand text-[11px] text-ink-soft">{t("karigars.goldWithHim")}</p>
-                </div>
-                <div className="border-2 border-ink-soft/50 bg-white px-1 py-2 sketch-c">
-                  <p className="font-sketch text-lg font-bold text-ink">{k.openSlips}</p>
-                  <p className="font-hand text-[11px] text-ink-soft">{t("karigars.openSlips")}</p>
-                </div>
-                <div className="border-2 border-ink-soft/50 bg-white px-1 py-2 sketch-c">
-                  <p className="font-sketch text-lg font-bold text-ink">{settled.length}</p>
-                  <p className="font-hand text-[11px] text-ink-soft">{t("karigars.settled")}</p>
-                </div>
-              </div>
-              <div className="mt-3 space-y-1 font-hand text-sm text-ink">
-                <p>{t("karigars.band", { band })}</p>
-                <p>{t("karigars.paid", { amount: fmtRupees(paid) })}</p>
+                <span className="stamp" style={{ background: "var(--green-fill)", border: "2px solid var(--green-line)", color: "var(--green-ink)" }}>
+                  {t("karigars.paidChip", { amount: fmtRupees(paid) })}
+                </span>
               </div>
             </SketchBox>
           );
@@ -1098,7 +1092,7 @@ function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
 
 type AgentId = "scribe" | "watcher" | "fair" | "settler";
 
-function Agents({
+export function Agents({
   state,
   initialOpen,
   initialLogsOpen,
@@ -1115,84 +1109,134 @@ function Agents({
 }) {
   const { t } = useTranslation();
   const returnable = state.slips.filter((s) => s.status === "RETURNED");
-  // P12-04: one agent open at a time, so the tab stays calm.
   const [open, setOpen] = React.useState<AgentId | null>(initialOpen ?? null);
   const [logs, setLogs] = React.useState(initialLogsOpen ?? false);
   const toggle = (id: AgentId) => setOpen((cur) => (cur === id ? null : id));
 
+  const runs = state.agentRuns ?? [];
+  const runsFor = (name: string) =>
+    runs.filter((r) => r.agent.toLowerCase().includes(name)).slice(0, 3);
+
+  const cards: Array<{
+    id: AgentId;
+    title: string;
+    doodle: string;
+    line: string;
+    live: string;
+    recent: AgentRunRow[];
+  }> = [
+    {
+      id: "scribe",
+      title: "Scribe",
+      doodle: "mic",
+      line: t("helpers.scribeLine"),
+      live: t("helpers.runsToday", { count: runsFor("scribe").length }),
+      recent: runsFor("scribe"),
+    },
+    {
+      id: "watcher",
+      title: "Watcher",
+      doodle: "clock",
+      line: t("helpers.watcherLine"),
+      live: t("helpers.remindersCount", { count: state.alerts.length }),
+      recent: runsFor("watcher"),
+    },
+    {
+      id: "fair",
+      title: "Fair-Wastage",
+      doodle: "scale_s",
+      line: t("helpers.fairLine"),
+      live: t("helpers.runsToday", { count: runsFor("fair").length }),
+      recent: runsFor("fair"),
+    },
+    {
+      id: "settler",
+      title: "Settler",
+      doodle: "coins",
+      line: t("helpers.settlerLine"),
+      live: t("helpers.readyCount", { count: returnable.length }),
+      recent: runsFor("settler"),
+    },
+  ];
+
   return (
-    <div className="space-y-8">
-      {/* Welcome header — Goldie introduces the team. */}
-      <div className="flex flex-col items-start gap-6 border-b-2 border-dashed border-ink-soft/40 pb-8 sm:flex-row sm:items-center sm:gap-8">
-        <GoldieAvatar size="lg" className="drop-shadow-[0_10px_18px_rgba(33,64,107,0.14)]" />
-        <div className="min-w-0">
-          <p className="font-sketch text-sm font-bold uppercase tracking-wide text-ink-soft">
-            {t("goldie.name")}
-          </p>
-          <h2 className="mt-1 font-sketch text-2xl font-bold leading-tight text-ink sm:text-3xl">
-            {t("goldie.agentsIntro")}
-          </h2>
-          <p className="mt-3 font-hand text-base leading-relaxed text-ink-soft sm:text-lg">
-            {t("goldie.agentsHint")}
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div className="flex items-center gap-4">
+        <GoldieAvatar size="md" />
+        <SectionTitle>{t("nav.agents")}</SectionTitle>
       </div>
 
-      {/* Compact agent rows; tap one to open its controls. */}
-      <div className="grid gap-4">
-        <AgentRow
-          title="Scribe"
-          desc={t("agents.scribeDesc")}
-          icon={<Mic className="h-5 w-5" />}
-          open={open === "scribe"}
-          onToggle={() => toggle("scribe")}
-        >
-          <ScribeConsole karigars={state.karigars} onPrefill={onPrefill} />
-        </AgentRow>
-        <AgentRow
-          title="Watcher"
-          desc={t("agents.watcherDesc")}
-          icon={<Bell className="h-5 w-5" />}
-          open={open === "watcher"}
-          onToggle={() => toggle("watcher")}
-        >
-          <WatcherConsole alerts={state.alerts} onSelectSlipByNumber={onSelectSlipByNumber} onRefresh={onRefresh} />
-        </AgentRow>
-        <AgentRow
-          title="Fair-Wastage"
-          desc={t("agents.fairDesc")}
-          icon={<Scale className="h-5 w-5" />}
-          open={open === "fair"}
-          onToggle={() => toggle("fair")}
-        >
-          <FairConsole />
-        </AgentRow>
-        <AgentRow
-          title="Settler"
-          desc={t("agents.settlerDesc")}
-          icon={<Receipt className="h-5 w-5" />}
-          open={open === "settler"}
-          onToggle={() => toggle("settler")}
-        >
-          <SettlerConsole slips={returnable} onRefresh={onRefresh} />
-        </AgentRow>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {cards.map((card) => {
+          const isOpen = open === card.id;
+          return (
+            <SketchBox key={card.id} tone="white" variant="c" className="overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggle(card.id)}
+                aria-expanded={isOpen}
+                className="flex min-h-24 w-full items-center gap-4 px-4 py-4 text-left hover:bg-[var(--marker-yellow-soft)]/30"
+              >
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-[2.5px] border-ink bg-[var(--marker-yellow-soft)]">
+                  <img
+                    src={`/doodles/${card.doodle}.png`}
+                    alt={card.title}
+                    className="h-11 w-11 object-contain"
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-sketch text-xl font-bold text-ink">{card.title}</span>
+                  <span className="block font-hand text-base text-ink-soft">{card.line}</span>
+                  <span className="mt-1 inline-block font-sketch text-sm font-bold text-[var(--blue-ink)]">
+                    {card.live}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`h-5 w-5 shrink-0 text-ink-soft transition-transform ${isOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+              {isOpen && (
+                <div className="space-y-4 border-t-2 border-dashed border-ink-soft/40 px-4 py-4">
+                  <div className="space-y-1.5">
+                    {card.recent.length === 0 ? (
+                      <p className="font-hand text-base text-ink-soft">{t("helpers.noActionsYet")}</p>
+                    ) : (
+                      card.recent.map((r) => (
+                        <p key={r.id} className="font-hand text-base text-ink">
+                          • {r.decision || r.input}
+                        </p>
+                      ))
+                    )}
+                  </div>
+                  {card.id === "scribe" && <ScribeConsole karigars={state.karigars} onPrefill={onPrefill} />}
+                  {card.id === "watcher" && (
+                    <WatcherConsole alerts={state.alerts} onSelectSlipByNumber={onSelectSlipByNumber} onRefresh={onRefresh} />
+                  )}
+                  {card.id === "fair" && <FairConsole />}
+                  {card.id === "settler" && <SettlerConsole slips={returnable} onRefresh={onRefresh} />}
+                </div>
+              )}
+            </SketchBox>
+          );
+        })}
       </div>
 
-      {/* Developer logs stay out of the way until someone asks for them. */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-3 border-t-2 border-dashed border-ink-soft/40 pt-5">
-          <p className="font-hand text-base text-ink-soft">{t("trace.subtitle")}</p>
-          <button
-            type="button"
-            onClick={() => setLogs((v) => !v)}
-            aria-expanded={logs}
-            className="ml-auto flex min-h-12 items-center gap-2 border-[2.5px] border-ink bg-white px-4 py-2 font-sketch text-sm font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
-          >
-            {logs ? t("goldie.hideLogs") : t("goldie.showLogs")}
-            <ChevronDown className={`h-4 w-4 transition-transform ${logs ? "rotate-180" : ""}`} aria-hidden="true" />
-          </button>
-        </div>
-        {logs && <AgentTrace runs={state.agentRuns ?? []} />}
+      {/* Closed accordion for Developer logs */}
+      <div className="border-[2px] border-ink-soft/60 bg-white sketch-c">
+        <button
+          type="button"
+          onClick={() => setLogs((v) => !v)}
+          aria-expanded={logs}
+          className="flex min-h-12 w-full items-center justify-between px-4 py-3 font-sketch text-base font-bold text-ink"
+        >
+          <span>{t("helpers.devLogs")}</span>
+          <ChevronDown className={`h-5 w-5 transition-transform ${logs ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
+        {logs && (
+          <div className="border-t-2 border-dashed border-ink-soft/40 p-4">
+            <AgentTrace runs={runs} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1720,21 +1764,13 @@ const LEVEL_LABEL: Record<WatcherAlert["level"], TranslationKey> = {
   info: "messages.level.info",
 };
 
-function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () => void }) {
+export function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () => void }) {
   const { toast } = useToast();
   const { t } = useTranslation();
   const [busy, setBusy] = React.useState(false);
-  const [lastRun, setLastRun] = React.useState<string | null>(null);
-
-  const ranked = [...state.alerts].sort((a, b) => {
-    const rank = { "wedding-soon": 0, overdue: 1, urgent: 2, info: 3 } as const;
-    return rank[a.level] - rank[b.level] || a.daysLeft - b.daysLeft;
-  });
 
   function actorName(actor: string) {
-    if (actor === "jeweller") {
-      return state.jeweller.name;
-    }
+    if (actor === "jeweller") return state.jeweller.name;
     const k = state.karigars.find((x) => actor === `karigar:${x.id}`);
     if (k) return k.name;
     if (actor.startsWith("jeweller:")) return t("common.jeweller");
@@ -1742,9 +1778,15 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
     return actor;
   }
 
-  // Never show a one-time code in the list. The person can open the slip for it.
-  function shownText(text: string) {
-    return /\bOTP\b/i.test(text) ? t("messages.codeSent") : text;
+  function formatSummary(n: StateResponse["notifications"][number]) {
+    const name = actorName(n.actor);
+    if (/\b(OTP|code)\b/i.test(n.text)) {
+      return t("msg.codeSentTo", { name });
+    }
+    if (/due|remind|wedding|overdue/i.test(n.text)) {
+      return t("msg.reminderTo", { name });
+    }
+    return t("msg.noteTo", { name });
   }
 
   async function runWatcher() {
@@ -1753,7 +1795,6 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
       const res = await fetch("/api/agents/watcher/run", { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? t("messages.runFailed"));
-      setLastRun(data.summary ?? null);
       toast({ title: t("messages.runTitle"), description: data.summary });
       onRefresh();
     } catch (e) {
@@ -1768,149 +1809,78 @@ function Messages({ state, onRefresh }: { state: StateResponse; onRefresh: () =>
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <SectionTitle>{t("messages.title")}</SectionTitle>
-        <SketchButton tone="yellow" className="ml-auto" disabled={busy} onClick={runWatcher}>
-          {busy ? t("messages.sending") : t("messages.run")}
+        <SectionTitle>{t("nav.messages")}</SectionTitle>
+        <SketchButton
+          tone="gold"
+          className="ml-auto min-h-12"
+          disabled={busy}
+          onClick={runWatcher}
+        >
+          {busy ? t("messages.sending") : t("msg.runCheckNow")}
         </SketchButton>
       </div>
-      <p className="font-hand text-sm text-ink-soft">{t("messages.intro")}</p>
-      {lastRun && <p className="font-hand text-base text-[var(--green-ink)]">{lastRun}</p>}
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <SketchBox tone="yellow" variant="b" className="px-4 py-4">
-          <p className="font-sketch text-lg font-bold text-ink">
-            {t("messages.queued", { count: ranked.length })}
-          </p>
-          <div className="tola-scroll mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
-            {ranked.length === 0 && (
-              <p className="font-hand text-sm text-ink-soft">{t("messages.emptyQueue")}</p>
-            )}
-            {ranked.map((a) => {
-              const tone = LEVEL_TONE[a.level];
-              return (
-                <div
-                  key={a.slipNumber + a.level}
-                  className="border-[2px] bg-white px-3 py-2 sketch-c"
-                  style={{ borderColor: tone.line }}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="stamp" style={{ background: tone.bg, border: `2px solid ${tone.line}`, color: "var(--ink)" }}>
-                      {t(LEVEL_LABEL[a.level])}
-                    </span>
-                    <span className="font-sketch text-sm font-bold text-ink">#{a.slipNumber}</span>
-                    <span className="font-hand text-xs text-ink-soft">{a.karigarName}</span>
-                  </div>
-                  <p className="mt-1 font-hand text-sm leading-snug text-ink">{a.message}</p>
-                </div>
-              );
-            })}
-          </div>
+      {state.notifications.length === 0 ? (
+        <SketchBox tone="paper" variant="c" className="flex flex-col items-center gap-3 px-6 py-8 text-center">
+          <img src="/doodles/phone.png" alt="" className="h-14 w-14 object-contain" />
+          <p className="font-hand text-lg text-ink">{t("messages.emptySent")}</p>
         </SketchBox>
-
-        <SketchBox tone="white" variant="c" className="px-4 py-4">
-          <p className="font-sketch text-lg font-bold text-ink">{t("messages.sent")}</p>
-          <div className="tola-scroll mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
-            {state.notifications.length === 0 && (
-              <p className="font-hand text-sm text-ink-soft">{t("messages.emptySent")}</p>
-            )}
-            {state.notifications.map((n) => (
-              <div key={n.id} className="border-[2px] border-ink-soft/40 bg-white px-3 py-2 sketch-c">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className="stamp"
-                    style={{
-                      background: n.channel === "WHATSAPP" ? "var(--green-fill)" : "var(--gray-fill)",
-                      border: `2px solid ${n.channel === "WHATSAPP" ? "var(--green-line)" : "var(--gray-line)"}`,
-                      color: "var(--ink)",
-                    }}
-                  >
-                    {n.channel}
-                  </span>
-                  <span className="font-hand text-xs text-ink-soft">
-                    {t("messages.to", { name: actorName(n.actor) })}
-                  </span>
-                  <span className="ml-auto font-hand text-xs text-ink-soft">{fmtDateTime(n.createdAt)}</span>
-                </div>
-                <p className="mt-1 font-hand text-sm leading-snug text-ink">{shownText(n.text)}</p>
+      ) : (
+        <div className="space-y-2.5">
+          {state.notifications.map((n) => (
+            <div
+              key={n.id}
+              className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-[2px] border-ink-soft/50 bg-white px-4 py-3 sketch-c"
+            >
+              <div className="flex items-center gap-3">
+                <img
+                  src={/\b(OTP|code)\b/i.test(n.text) ? "/doodles/phone.png" : "/doodles/clock.png"}
+                  alt=""
+                  className="h-8 w-8 shrink-0 object-contain"
+                />
+                <span className="font-sketch text-base font-bold text-ink">
+                  {formatSummary(n)}
+                </span>
               </div>
-            ))}
-          </div>
-        </SketchBox>
-      </div>
-
-      <Takeaway>{t("messages.takeaway")}</Takeaway>
+              <span className="font-hand text-sm text-ink-soft">{fmtDateTime(n.createdAt)}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-/* ================= Ledger ================= */
+/* ================= Proof (Ledger) ================= */
 
 type VerifyResult = { ok: boolean; checked: number; brokenAtSeq?: number };
 
-// P11-01a: recompute the whole hash chain on the server and say, in one badge,
-// whether it is intact. Green is a verified chain; red names the first break.
-// P11-01b: the state lives in Ledger, so a demo tamper/repair can verify again
-// and show the badge flip without a second button.
-function VerifyChain({
-  result,
-  busy,
-  error,
-  onVerify,
-}: {
-  result: VerifyResult | null;
-  busy: boolean;
-  error: string | null;
-  onVerify: () => void;
-}) {
-  const { t } = useTranslation();
+const KIND_DOODLE: Record<string, string> = {
+  ISSUE: "bar_s",
+  TAP: "shield",
+  APPROVE: "shield",
+  RETURN: "scale_s",
+  SETTLE: "coins",
+  PAY: "coins",
+  PAID: "coins",
+  DISPUTE: "fire",
+  RESOLVE: "shield",
+};
 
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      <SketchButton tone="green" className="!py-1.5 text-sm" disabled={busy} onClick={onVerify}>
-        {t("ledger.verify")}
-      </SketchButton>
-      {result &&
-        (result.ok ? (
-          <span
-            className="stamp"
-            style={{
-              background: "var(--green-fill)",
-              border: "2px solid var(--green-line)",
-              color: "var(--green-ink)",
-            }}
-          >
-            {t("ledger.ok", { count: result.checked })}
-          </span>
-        ) : (
-          <span
-            className="stamp"
-            style={{
-              background: "var(--salmon-fill)",
-              border: "2px solid var(--marker-red)",
-              color: "var(--ink)",
-            }}
-          >
-            {t("ledger.broken", { seq: result.brokenAtSeq ?? "?" })}
-          </span>
-        ))}
-      {error && <span className="font-hand text-sm text-[var(--red-ink)]">{error}</span>}
-    </div>
-  );
-}
-
-function Ledger({ state }: { state: StateResponse }) {
+export function Ledger({ state }: { state: StateResponse }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [result, setResult] = React.useState<VerifyResult | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [allOpen, setAllOpen] = React.useState(false);
+  const [demoOpen, setDemoOpen] = React.useState(false);
+  const [techOpen, setTechOpen] = React.useState(false);
   const [demoAction, setDemoAction] = React.useState<null | "tamper" | "repair">(null);
   const [demoWord, setDemoWord] = React.useState("");
   const [demoBusy, setDemoBusy] = React.useState(false);
-  // P11-01b: the demo buttons exist only in a demo build. The routes behind
-  // them also need DEMO_RESET_ENABLED and the typed word, so this is just UI.
   const demo = process.env.NEXT_PUBLIC_DEMO === "1";
 
   const verify = React.useCallback(async () => {
@@ -1954,30 +1924,157 @@ function Ledger({ state }: { state: StateResponse }) {
       }
       setDemoAction(null);
       setDemoWord("");
-      // Show the result straight away: red after a tamper, green after a repair.
       await verify();
     } finally {
       setDemoBusy(false);
     }
   }
 
+  const twoTicks = new Set(["TAP", "APPROVE", "SETTLE", "PAID", "RESOLVE"]);
+
   return (
     <div className="space-y-5">
-      <SectionTitle>{t("ledger.title")}</SectionTitle>
-      <VerifyChain result={result} busy={busy} error={error} onVerify={() => void verify()} />
-      {demo && (
-        <SketchBox tone="white" variant="c" className="px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <SketchButton tone="salmon" className="!py-1.5 text-sm" onClick={() => openDemo("tamper")}>
-              {t("ledger.tamper")}
-            </SketchButton>
-            <SketchButton tone="green" className="!py-1.5 text-sm" onClick={() => openDemo("repair")}>
-              {t("ledger.repair")}
-            </SketchButton>
-            <p className="font-hand text-sm text-ink-soft">{t("ledger.tamper_hint")}</p>
+      {/* Top: chain doodle + one sentence + Check record button */}
+      <SketchBox tone="paper" variant="b" className="px-5 py-5">
+        <div className="flex items-center gap-4">
+          <img src="/doodles/chain.png" alt="" className="h-14 w-14 shrink-0 object-contain" />
+          <div className="min-w-0 flex-1">
+            <SectionTitle>{t("nav.ledger")}</SectionTitle>
+            <p className="mt-1 font-hand text-base text-ink">{t("proof.intro")}</p>
           </div>
+        </div>
+        <SketchButton
+          tone="gold"
+          className="mt-4 min-h-14 w-full text-xl"
+          disabled={busy}
+          onClick={() => void verify()}
+        >
+          {t("ledger.verify")}
+        </SketchButton>
+      </SketchBox>
+
+      {/* Verification banner */}
+      {result && (
+        <SketchBox
+          tone={result.ok ? "green" : "salmon"}
+          variant="c"
+          className="px-4 py-3 font-sketch text-lg font-bold"
+        >
+          {result.ok
+            ? t("proof.cleanBanner", { count: result.checked })
+            : t("proof.brokenBanner", { seq: result.brokenAtSeq ?? "?" })}
         </SketchBox>
       )}
+      {error && <p className="font-hand text-base text-[var(--red-ink)]">{error}</p>}
+
+      {/* Last 5 steps as picture chips */}
+      <div className="space-y-2.5">
+        {state.ledger.slice(0, 5).map((e) => {
+          const tone = KIND_TONE[e.kind] ?? KIND_TONE.ISSUE;
+          const doodle = KIND_DOODLE[e.kind] ?? "chain";
+          const ticks = twoTicks.has(e.kind) ? 2 : 1;
+          return (
+            <div
+              key={e.id}
+              className="flex items-center gap-3 border-[2px] bg-white px-4 py-3 sketch-c"
+              style={{ borderColor: tone.line }}
+            >
+              <img src={`/doodles/${doodle}.png`} alt="" className="h-9 w-9 shrink-0 object-contain" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-sketch text-base font-bold text-ink">
+                  {ledgerTag(e.kind, t)}
+                  {e.slip?.number ? ` #${e.slip.number}` : ""}
+                </p>
+                <p className="font-hand text-sm text-ink-soft">{fmtDateTime(e.createdAt)}</p>
+              </div>
+              <span className="shrink-0 font-sketch text-base font-bold text-[var(--green-ink)]">
+                {ticks === 2 ? "✓✓" : "✓"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {state.ledger.length > 5 && (
+        <button
+          type="button"
+          onClick={() => setAllOpen(true)}
+          className="min-h-12 font-sketch text-base font-bold text-[var(--blue-ink)] underline"
+        >
+          {t("proof.seeAllSteps")} ({state.ledger.length})
+        </button>
+      )}
+
+      {/* Closed accordions: Demo tools & Technical details */}
+      {demo && (
+        <div className="border-[2px] border-ink-soft/60 bg-white sketch-c">
+          <button
+            type="button"
+            onClick={() => setDemoOpen((v) => !v)}
+            aria-expanded={demoOpen}
+            className="flex min-h-12 w-full items-center justify-between px-4 py-3 font-sketch text-base font-bold text-ink"
+          >
+            <span>{t("ledger.demoTools")}</span>
+            <ChevronDown className={`h-5 w-5 transition-transform ${demoOpen ? "rotate-180" : ""}`} />
+          </button>
+          {demoOpen && (
+            <div className="flex flex-wrap items-center gap-2 border-t-2 border-dashed border-ink-soft/40 px-4 py-3">
+              <SketchButton tone="salmon" className="min-h-12 text-base" onClick={() => openDemo("tamper")}>
+                {t("ledger.tamper")}
+              </SketchButton>
+              <SketchButton tone="green" className="min-h-12 text-base" onClick={() => openDemo("repair")}>
+                {t("ledger.repair")}
+              </SketchButton>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="border-[2px] border-ink-soft/60 bg-white sketch-c">
+        <button
+          type="button"
+          onClick={() => setTechOpen((v) => !v)}
+          aria-expanded={techOpen}
+          className="flex min-h-12 w-full items-center justify-between px-4 py-3 font-sketch text-base font-bold text-ink"
+        >
+          <span>{t("proof.techDetails")}</span>
+          <ChevronDown className={`h-5 w-5 transition-transform ${techOpen ? "rotate-180" : ""}`} />
+        </button>
+        {techOpen && (
+          <div className="max-h-60 space-y-2 overflow-y-auto border-t-2 border-dashed border-ink-soft/40 px-4 py-3 font-mono text-xs text-ink-soft">
+            {state.ledger.slice(0, 10).map((e) => (
+              <p key={e.id} className="truncate">
+                {e.kind} · {e.hash}
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* All steps drawer */}
+      <Sheet open={allOpen} onOpenChange={setAllOpen}>
+        <SheetContent side="right" className="w-full max-w-md overflow-y-auto border-l-[3px] border-ink bg-paper p-0 font-hand">
+          <SheetHeader className="border-b-2 border-dashed border-ink-soft/50 px-6 pb-4 pt-12">
+            <SheetTitle className="font-sketch text-2xl font-bold text-ink">
+              {t("proof.seeAllSteps")}
+            </SheetTitle>
+          </SheetHeader>
+          <div className="space-y-2 px-5 py-4">
+            {state.ledger.map((e) => (
+              <div key={e.id} className="border-[2px] border-ink-soft/40 bg-white px-3 py-2 sketch-c">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-sketch text-sm font-bold text-ink">
+                    {ledgerTag(e.kind, t)}
+                    {e.slip?.number ? ` #${e.slip.number}` : ""}
+                  </span>
+                  <span className="font-hand text-xs text-ink-soft">{fmtDateTime(e.createdAt)}</span>
+                </div>
+                <p className="mt-0.5 font-hand text-sm text-ink">{e.text}</p>
+              </div>
+            ))}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {demoAction && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
@@ -2026,34 +2123,6 @@ function Ledger({ state }: { state: StateResponse }) {
           </div>
         </div>
       )}
-      <SketchBox tone="paper" variant="a" className="px-4 py-3">
-        <p className="font-hand text-sm text-ink-soft sm:text-base">{t("ledger.intro")}</p>
-      </SketchBox>
-      <p className="font-hand text-xs text-[var(--red-ink)] mt-1">{t("ledger.demoNote")}</p>
-      <div className="tola-scroll max-h-[65vh] space-y-2 overflow-y-auto pr-1">
-        {state.ledger.map((e, i) => {
-          const tone = KIND_TONE[e.kind] ?? KIND_TONE.ISSUE;
-          return (
-            <div key={e.id} className="flex flex-wrap items-start gap-x-3 gap-y-1">
-              <span className="pt-1 font-mono text-[10px] text-ink-soft">{state.ledger.length - i}.</span>
-              <div className="min-w-0 flex-1 border-[2px] px-3 py-2 sketch-c" style={{ background: "rgba(255,255,255,0.7)", borderColor: tone.line }}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="stamp" style={{ background: tone.bg, border: `2px solid ${tone.line}`, color: "var(--ink)" }}>
-                    {ledgerTag(e.kind, t)}
-                  </span>
-                  {e.slip?.number && (
-                    <span className="font-sketch text-sm font-bold text-ink">
-                      {t("ledger.slipRef", { number: e.slip.number })}
-                    </span>
-                  )}
-                  <span className="font-hand text-xs text-ink-soft">{fmtDateTime(e.createdAt)}</span>
-                </div>
-                <p className="mt-1 font-hand text-sm leading-snug text-ink sm:text-base">{e.text}</p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 }
