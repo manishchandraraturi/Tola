@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { StickKarigar } from "./sketch";
+import { SlipStepper, WastageMeter } from "./slip-stepper";
 import { fmtDate, fmtDateTime, fmtRupees, type SlipRow, type KarigarRow, type SlipStatus } from "./types";
 import { useToast } from "@/hooks/use-toast";
 import { VoiceScribeCard, type VoiceDraft } from "./voice-scribe";
@@ -363,134 +364,225 @@ export function SlipsPanel({
   onSelect,
   onRefresh,
   defaultFilter,
+  onGiveGold,
 }: {
   slips: SlipRow[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onRefresh: () => void;
   defaultFilter?: "ALL" | SlipStatus | "NEEDS" | "DUE";
+  onGiveGold?: () => void;
 }) {
   const { t } = useTranslation();
-  const [filter, setFilter] = React.useState<"ALL" | SlipStatus | "NEEDS" | "DUE">(
-    defaultFilter ?? "ALL"
-  );
-  const needsTap = (s: SlipRow) =>
+  const isNeedsYou = (s: SlipRow) =>
     s.status === "RETURNED" ||
     s.wastageProposalStatus === "PENDING" ||
+    s.disputed ||
     (s.status === "SETTLED" && s.payment !== null && s.payment.status !== "PAID");
+  const isWithKarigar = (s: SlipRow) => s.status === "ISSUED" || s.status === "WORKING";
+  const isDone = (s: SlipRow) =>
+    s.status === "SETTLED" && (s.payment === null || s.payment.status === "PAID");
+
+  const needsSlips = React.useMemo(() => slips.filter(isNeedsYou), [slips]);
+  const withKarigarSlips = React.useMemo(() => slips.filter(isWithKarigar), [slips]);
+  const doneSlips = React.useMemo(() => slips.filter(isDone), [slips]);
+
+  type JobTab = "NEEDS" | "WITH_KARIGAR" | "DONE";
+  const [jobTab, setJobTab] = React.useState<JobTab>(() => {
+    if (defaultFilter === "DUE") return "WITH_KARIGAR";
+    if (defaultFilter === "SETTLED") return "DONE";
+    if (defaultFilter === "NEEDS") return "NEEDS";
+    return needsSlips.length > 0 ? "NEEDS" : "WITH_KARIGAR";
+  });
+  const [dueOnly, setDueOnly] = React.useState(defaultFilter === "DUE");
+  const [showAllDone, setShowAllDone] = React.useState(false);
+
   const dueSoon = (s: SlipRow) => {
     const d = new Date(s.dueDate);
     const now = new Date();
     const diff = (d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
     return diff >= 0 && diff <= 7;
   };
-  const filtered = slips.filter((s) => {
-    if (filter === "ALL") return true;
-    if (filter === "NEEDS") return needsTap(s);
-    if (filter === "DUE") return dueSoon(s);
-    return s.status === filter;
-  });
+
+  const visibleSlips = React.useMemo(() => {
+    if (jobTab === "DONE") {
+      return showAllDone ? doneSlips : doneSlips.slice(0, 5);
+    }
+    const base = jobTab === "NEEDS" ? needsSlips : withKarigarSlips;
+    return dueOnly ? base.filter(dueSoon) : base;
+  }, [jobTab, showAllDone, doneSlips, needsSlips, withKarigarSlips, dueOnly]);
+
   const selected = slips.find((s) => s.id === selectedId) ?? null;
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1.05fr_1fr]">
-      <div>
+      <div className={selected ? "hidden lg:block" : "block"}>
         <div className="flex flex-wrap items-center gap-2">
-          {(["ALL", "ISSUED", "WORKING", "RETURNED", "SETTLED"] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`stamp transition-transform hover:-translate-y-0.5 ${
-                filter === f ? "" : "opacity-55"
-              }`}
-              style={{
-                background: filter === f ? "var(--marker-yellow)" : "#fff",
-                border: "2px solid var(--ink)",
-                color: "var(--ink)",
-              }}
-            >
-              {f === "ALL"
-                ? t("slips.filterAll")
-                : f === "WORKING"
-                  ? t("slips.filterWorking")
-                  : f === "ISSUED"
-                    ? t("slips.filterIssued")
-                    : f === "RETURNED"
-                      ? t("slips.filterReturned")
-                      : t("slips.filterSettled")}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => {
+              setJobTab("NEEDS");
+              setDueOnly(false);
+            }}
+            className={`min-h-12 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
+              jobTab === "NEEDS"
+                ? "border-ink bg-[var(--orange-fill)] text-ink"
+                : "border-ink-soft/60 bg-white text-ink-soft hover:border-ink"
+            }`}
+          >
+            {t("jobs.tabNeeds")} ({needsSlips.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setJobTab("WITH_KARIGAR");
+              setDueOnly(false);
+            }}
+            className={`min-h-12 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
+              jobTab === "WITH_KARIGAR"
+                ? "border-ink bg-[var(--marker-yellow)] text-ink"
+                : "border-ink-soft/60 bg-white text-ink-soft hover:border-ink"
+            }`}
+          >
+            {t("jobs.tabWithKarigar")} ({withKarigarSlips.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setJobTab("DONE");
+              setDueOnly(false);
+            }}
+            className={`min-h-12 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
+              jobTab === "DONE"
+                ? "border-ink bg-[var(--green-fill)] text-ink"
+                : "border-ink-soft/60 bg-white text-ink-soft hover:border-ink"
+            }`}
+          >
+            {t("jobs.tabDone", { count: doneSlips.length })}
+          </button>
         </div>
 
-        {(filter === "NEEDS" || filter === "DUE") && (
+        {dueOnly && jobTab !== "DONE" && (
           <div className="mt-2 flex items-center gap-2">
-            <span className="font-hand text-sm text-ink-soft">
-              {filter === "NEEDS" ? t("home.needsTap") : t("home.tileDue")}
-            </span>
+            <span className="font-hand text-base text-ink-soft">{t("home.tileDue")}</span>
             <button
               type="button"
-              onClick={() => setFilter("ALL")}
-              className="font-hand text-sm text-[var(--blue-ink)] underline"
+              onClick={() => setDueOnly(false)}
+              className="min-h-10 font-hand text-base text-[var(--blue-ink)] underline"
             >
               {t("slips.filterAll")}
             </button>
           </div>
         )}
 
-        <div className="tola-scroll mt-4 max-h-[70vh] space-y-3 overflow-y-auto pr-1">
-          {filtered.length === 0 && (
-            <SketchBox tone="gray" className="px-4 py-6 text-center font-hand text-ink-soft">
-              {t("slips.empty")}
+        <div className="tola-scroll mt-4 space-y-3 lg:max-h-[72vh] lg:overflow-y-auto lg:pr-1">
+          {visibleSlips.length === 0 && (
+            <SketchBox tone="paper" variant="c" className="flex flex-col items-center gap-3 px-6 py-8 text-center">
+              <img
+                src={`/doodles/${jobTab === "NEEDS" ? "shield" : jobTab === "WITH_KARIGAR" ? "hammer" : "coins"}.png`}
+                alt=""
+                className="h-16 w-16 object-contain"
+              />
+              <p className="font-hand text-lg text-ink">
+                {jobTab === "NEEDS"
+                  ? t("jobs.emptyNeeds")
+                  : jobTab === "WITH_KARIGAR"
+                    ? t("jobs.emptyWithKarigar")
+                    : t("jobs.emptyDone")}
+              </p>
+              <SketchButton
+                tone="gold"
+                className="min-h-12"
+                onClick={() => {
+                  if (jobTab === "WITH_KARIGAR" && onGiveGold) {
+                    onGiveGold();
+                  } else {
+                    setJobTab("WITH_KARIGAR");
+                    setDueOnly(false);
+                  }
+                }}
+              >
+                {jobTab === "NEEDS"
+                  ? t("jobs.emptyNeedsBtn")
+                  : jobTab === "WITH_KARIGAR"
+                    ? t("jobs.emptyWithKarigarBtn")
+                    : t("jobs.emptyDoneBtn")}
+              </SketchButton>
             </SketchBox>
           )}
-          {filtered.map((s, i) => (
-            <button key={s.id} onClick={() => onSelect(s.id)} className="block w-full text-left">
+
+          {visibleSlips.map((s, i) => (
+            <button key={s.id} onClick={() => onSelect(s.id)} className="block min-h-12 w-full text-left">
               <SketchBox
                 tone={s.id === selectedId ? "yellow" : "white"}
                 variant={(["a", "b", "c", "d"] as const)[i % 4]}
                 className={`px-4 py-3 transition-transform ${s.id === selectedId ? "ring-2 ring-[var(--gold-deep)]" : "hover:-translate-y-0.5"}`}
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-sketch text-lg font-bold text-ink">#{s.number}</span>
-                  <span className="font-hand text-base text-ink">
-                    {s.job} · {s.weightGrams.toFixed(2)} g {s.purity}
-                  </span>
-                  {s.isWedding && (
-                    <span className="stamp" style={{ background: "var(--salmon-fill)", border: "2px solid var(--salmon-line)", color: "var(--ink)" }}>
-                      {t("slips.wedding")}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-sketch text-lg font-bold text-ink">{s.job}</span>
+                      <span className="font-hand text-base text-ink-soft">#{s.number}</span>
+                      {s.isWedding && (
+                        <span
+                          className="stamp"
+                          style={{ background: "var(--salmon-fill)", border: "2px solid var(--marker-red)", color: "var(--marker-red)" }}
+                        >
+                          {t("slips.wedding")}
+                        </span>
+                      )}
+                      {s.disputed && (
+                        <span
+                          className="stamp"
+                          style={{ background: "var(--salmon-fill)", border: "2px solid var(--marker-red)", color: "var(--ink)" }}
+                        >
+                          {t("slips.dispute")}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 font-hand text-base text-ink-soft">{s.karigarName}</p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="font-sketch text-2xl font-bold text-ink">
+                      {s.weightGrams.toFixed(1)}g
                     </span>
-                  )}
-                  {s.disputed && (
-                    <span className="stamp" style={{ background: "var(--salmon-fill)", border: "2px solid var(--marker-red)", color: "var(--ink)" }}>
-                      {t("slips.dispute")}
-                    </span>
-                  )}
-                  <span className="ml-auto flex items-center gap-2">
-                    <PaymentClockChip slip={s} />
-                    <Stamp status={s.status} />
-                  </span>
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 font-hand text-base text-ink-soft">
-                  <span>{t("slips.with", { name: s.karigarName })}</span>
-                  <span className="flex items-center gap-1.5">
-                    {t("slips.due")}
                     <DueChip
                       day={fmtDate(s.dueDate, false)}
                       month={new Date(s.dueDate).toLocaleDateString("en-IN", { month: "short" }).toUpperCase()}
-                      className="scale-90"
                     />
-                  </span>
-                  <span>{t("slips.agreedWastage", { pct: s.wastageAgreedPct })}</span>
+                  </div>
                 </div>
+
+                <SlipStepper slip={s} compact className="mt-3" />
               </SketchBox>
             </button>
           ))}
+
+          {jobTab === "DONE" && !showAllDone && doneSlips.length > 5 && (
+            <SketchButton
+              tone="paper"
+              className="min-h-12 w-full"
+              onClick={() => setShowAllDone(true)}
+            >
+              {t("jobs.seeAll", { count: doneSlips.length })}
+            </SketchButton>
+          )}
         </div>
       </div>
 
-      <div>
+      <div className={selected ? "block" : "hidden lg:block"}>
         {selected ? (
-          <SlipDetail slip={selected} onRefresh={onRefresh} />
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() => onSelect(null)}
+              className="flex min-h-12 items-center gap-1.5 font-sketch text-base font-bold text-[var(--blue-ink)] underline lg:hidden"
+            >
+              {t("jobs.backToList")}
+            </button>
+            <SlipDetail slip={selected} onRefresh={onRefresh} />
+          </div>
         ) : (
           <SketchBox tone="paper" variant="c" className="flex h-full min-h-40 flex-col items-center justify-center gap-2 px-6 py-10 text-center">
             <StickKarigar className="h-24 w-16 opacity-70" mood="happy" />
@@ -1087,6 +1179,40 @@ function SignedReceiptBox({ slip }: { slip: SlipRow }) {
   );
 }
 
+function DetailAccordion({
+  title,
+  badge,
+  children,
+}: {
+  title: string;
+  badge?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div className="border-[2px] border-ink-soft/60 bg-white sketch-c">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex min-h-12 w-full items-center gap-2 px-4 py-3 text-left font-sketch text-base font-bold text-ink"
+      >
+        <span>{title}</span>
+        {badge}
+        <ChevronDown
+          className={`ml-auto h-5 w-5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
+      </button>
+      {open && (
+        <div className="border-t-2 border-dashed border-ink-soft/40 px-4 py-3">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () => void }) {
   const { toast } = useToast();
   const { t } = useTranslation();
@@ -1094,10 +1220,6 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
   const online = useOnlineStatus();
   const [busy, setBusy] = React.useState(false);
   const { request: requestOtp, dialog: otpDialog, busy: otpBusy } = useOtpAction(onRefresh);
-  // P12-07: the share link and the dispute form are secondary; they open on
-  // request so the Return and Settle actions own the screen.
-  const [showShareLinks, setShowShareLinks] = React.useState(false);
-  const [showDispute, setShowDispute] = React.useState(false);
   const [piece, setPiece] = React.useState("");
   const [scrap, setScrap] = React.useState("");
   const [statement, setStatement] = React.useState<null | {
@@ -1110,8 +1232,6 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
     signature?: string;
     slipNumber?: number;
     generatedAt?: string;
-    // P6-05/P6-06: the Settler's plain-language summary, drafted by the model
-    // when it could answer and written from the same numbers otherwise.
     summary?: string;
     summarySource?: string;
   }>(null);
@@ -1140,66 +1260,61 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
     }
   }
 
+  const jewellerDone =
+    slip.jewellerApproved ||
+    slip.status === "WORKING" ||
+    slip.status === "RETURNED" ||
+    slip.status === "SETTLED";
+  const karigarDone =
+    slip.karigarApproved ||
+    slip.status === "WORKING" ||
+    slip.status === "RETURNED" ||
+    slip.status === "SETTLED";
+
   return (
     <div className="space-y-4">
-      <SlipCard
-        number={slip.number}
-        weightGrams={slip.weightGrams}
-        purity={slip.purity}
-        job={slip.job}
-        dueDate={slip.dueDate}
-        isWedding={slip.isWedding}
-        wastageAgreedPct={slip.wastageAgreedPct}
-        jewellerApproved={slip.jewellerApproved || slip.status === "WORKING" || slip.status === "RETURNED" || slip.status === "SETTLED"}
-        karigarApproved={slip.karigarApproved || slip.status === "WORKING" || slip.status === "RETURNED" || slip.status === "SETTLED"}
-        className="max-w-full"
-      />
+      {/* Top summary + large picture stepper */}
+      <SketchBox tone="white" variant="b" className="px-4 py-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-sketch text-2xl font-bold text-ink">{slip.job}</h3>
+              <span className="font-hand text-base text-ink-soft">#{slip.number}</span>
+              {slip.isWedding && (
+                <span
+                  className="stamp"
+                  style={{ background: "var(--salmon-fill)", border: "2px solid var(--marker-red)", color: "var(--marker-red)" }}
+                >
+                  {t("slips.wedding")}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 font-hand text-lg text-ink-soft">{slip.karigarName}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="font-sketch text-3xl font-bold text-ink">
+              {slip.weightGrams.toFixed(1)}g
+            </span>
+            <DueChip
+              day={fmtDate(slip.dueDate, false)}
+              month={new Date(slip.dueDate).toLocaleDateString("en-IN", { month: "short" }).toUpperCase()}
+            />
+          </div>
+        </div>
 
-      <p className="font-hand text-base text-ink">
-        {
-          t("detail.fine", {
-            weight: slip.weightGrams.toFixed(2),
-            purity: slip.purity,
-            fine: fineGrams(slip.weightGrams, slip.purity).toFixed(2),
-          })
-        }{" "}
-        <span className="text-ink-soft">{t("detail.fineEquivalent")}</span>
-      </p>
+        <SlipStepper slip={slip} className="mt-5" />
+      </SketchBox>
 
-      {slip.photos?.length ? (
-        <SketchBox tone="gray" variant="c" className="px-4 py-3">
-          <p className="font-sketch text-base font-bold text-ink">{t("detail.scalePhoto")}</p>
-          {slip.photos.map((photo) => (
-            <p key={photo.id} className="font-hand text-base text-ink">
-              {
-                t("detail.photoLine", {
-                  file: photo.filename,
-                  weight: photo.weightGrams.toFixed(2),
-                  pct: Math.round(photo.confidence * 100),
-                })
-              }{" "}
-              <span className="font-mono text-base text-ink-soft">
-                sha256 {photo.sha256.slice(0, 12)}… · {photo.actor}
-              </span>
-            </p>
-          ))}
-        </SketchBox>
-      ) : null}
-
-      {/* ---- ISSUED ---- */}
+      {/* ---- Primary action for current state ---- */}
       {slip.status === "ISSUED" && (
-        <SketchBox tone="blue" variant="b" className="px-4 py-4">
-          <p className="font-sketch font-bold">{t("detail.step1")}</p>
-          <p className="mt-1 font-hand text-base leading-relaxed text-ink">
-            {t("detail.step1Body", { name: slip.karigarName })}
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <TapChip label={t("common.jeweller")} checked who="jeweller" />
-            <TapChip label={slip.karigarName} checked={false} disabled who="karigar" />
+        <SketchBox tone="paper" variant="b" className="space-y-3 px-4 py-4">
+          {slip.wastageProposalStatus === "PENDING" ? (
+            <WastageProposalBox slip={slip} side="jeweller" onRefresh={onRefresh} />
+          ) : (
             <SketchButton
-              tone="green"
-              className="min-h-16 w-full text-2xl"
-              disabled={busy || slip.wastageProposalStatus === "PENDING" || !online}
+              tone="gold"
+              className="min-h-14 w-full text-xl"
+              disabled={busy || !online}
               onClick={() =>
                 run(async () => {
                   await post(`/api/slips/${slip.id}/confirm`);
@@ -1208,38 +1323,24 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
             >
               {t("detail.step1Button")}
             </SketchButton>
-            {!online && (
-              <span className="font-hand text-base text-marker-red">{t("offline.signature_disabled")}</span>
-            )}
-          </div>
-          {slip.wastageProposalStatus === "PENDING" && (
-            <p className="mt-2 font-hand text-base font-bold text-marker-red">
-              {t("detail.step1Locked")}
-            </p>
+          )}
+          {!online && (
+            <p className="font-hand text-base text-marker-red">{t("offline.signature_disabled")}</p>
           )}
         </SketchBox>
       )}
 
-      {slip.status === "ISSUED" && (
-        <WastageProposalBox slip={slip} side="jeweller" onRefresh={onRefresh} />
-      )}
-
-      {/* ---- WORKING ---- */}
       {slip.status === "WORKING" && (
-        <SketchBox tone="green" variant="c" className="px-4 py-4">
-          <p className="font-sketch font-bold">{t("detail.working", { name: slip.karigarName })}</p>
-          <p className="mt-1 font-hand text-base leading-relaxed text-ink">
-            {t("detail.workingBody")}
-          </p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <SketchBox tone="paper" variant="c" className="space-y-3 px-4 py-4">
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="font-sketch text-base font-bold text-ink">
               {t("detail.piece")}
               <input
                 value={piece}
                 onChange={(e) => setPiece(e.target.value)}
                 inputMode="decimal"
-                placeholder="e.g. 24.10"
-                className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+                placeholder="24.10"
+                className="mt-1 min-h-12 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
               />
             </label>
             <label className="font-sketch text-base font-bold text-ink">
@@ -1248,19 +1349,19 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                 value={scrap}
                 onChange={(e) => setScrap(e.target.value)}
                 inputMode="decimal"
-                placeholder="e.g. 0.30"
-                className="mt-1 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
+                placeholder="0.30"
+                className="mt-1 min-h-12 w-full border-[2.5px] border-ink bg-white px-3 py-2 font-hand text-lg text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]"
               />
             </label>
           </div>
           {wastagePreview !== null && (
-            <p className="mt-2 font-hand text-base text-ink">
+            <p className="font-hand text-base text-ink">
               {t("detail.wastagePreview", { pct: wastagePreview, agreed: slip.wastageAgreedPct })}
             </p>
           )}
           <SketchButton
-            tone="orange"
-            className="mt-4 min-h-16 w-full text-2xl"
+            tone="gold"
+            className="min-h-14 w-full text-xl"
             disabled={busy || wastagePreview === null}
             onClick={() =>
               run(async () => {
@@ -1273,53 +1374,37 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
               }, t("slip.returnRecorded"))
             }
           >
-            {t("detail.recordReturn")}
+            {t("detail.weighReturn")}
           </SketchButton>
         </SketchBox>
       )}
 
-      {slip.status === "WORKING" && (
-        <div className="mt-4">
-          <p className="font-hand text-base text-ink-soft">{t("karigar.workingNote")}</p>
-        </div>
-      )}
-
-      {/* ---- RETURNED ---- */}
       {slip.status === "RETURNED" && (
-        <>
-          <div className="border-[2.5px] border-ink bg-[var(--orange-fill)] px-5 py-6 text-center sketch-c">
-            <p className="font-hand text-base text-ink-soft">{t("detail.step3")}</p>
-            <p className="mt-2 font-sketch text-4xl font-bold text-ink">
-              {t("karigar.wastageLine", {
-                actual: slip.wastageActualPct ?? 0,
-                agreed: slip.wastageAgreedPct,
-              })}
-            </p>
-            <p className="mt-3 font-hand text-base text-ink">
-              {t("detail.pieceLabel")} <b>{(slip.pieceWeightGrams ?? 0).toFixed(2)} g</b> ·{" "}
-              {t("detail.scrapLabel")} <b>{(slip.scrapWeightGrams ?? 0).toFixed(2)} g</b>
-            </p>
-            {slip.fairFlag && (
-              <p className="mt-3 border-t-2 border-dashed border-ink-soft/40 pt-3 text-left font-hand text-base leading-relaxed text-ink">
+        <div className="space-y-3">
+          <WastageMeter
+            agreedPct={slip.wastageAgreedPct}
+            actualPct={slip.wastageActualPct ?? 0}
+          />
+          {slip.fairFlag && (
+            <SketchBox tone="paper" variant="a" className="px-4 py-3">
+              <p className="font-hand text-base text-ink">
                 <b className="font-sketch">{t("detail.fairAgent")}</b> {slip.fairFlag}
               </p>
-            )}
-          </div>
+            </SketchBox>
+          )}
 
-          <SketchBox tone="salmon" variant="c" className="px-5 py-6">
-            <p className="font-sketch text-2xl font-bold">{t("detail.step4")}</p>
+          <SketchBox tone="paper" variant="c" className="space-y-3 px-4 py-4">
             {slip.disputed && (
-              <p className="mt-2 font-hand text-base font-bold text-marker-red">
+              <p className="font-hand text-base font-bold text-marker-red">
                 {t("detail.step4Locked")}
               </p>
             )}
-            <div className="mt-3 grid gap-3 [&>button]:min-h-16 [&>button]:w-full [&>button]:justify-center [&>button]:text-2xl">
-              <TapChip
-                label={t("common.jeweller")}
-                checked={slip.jewellerApproved}
-                who="jeweller"
+            {!slip.jewellerApproved ? (
+              <SketchButton
+                tone="gold"
+                className="min-h-14 w-full text-xl"
                 disabled={slip.disputed || otpBusy || !online}
-                onTap={() =>
+                onClick={() =>
                   requestOtp({
                     purpose: "approve",
                     targetId: slip.id,
@@ -1334,13 +1419,15 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                     },
                   })
                 }
-              />
-              <TapChip
-                label={slip.karigarName}
-                checked={slip.karigarApproved}
-                who="karigar"
+              >
+                {t("detail.approveNow")}
+              </SketchButton>
+            ) : (
+              <SketchButton
+                tone="gold"
+                className="min-h-14 w-full text-xl"
                 disabled={slip.disputed || otpBusy || !online}
-                onTap={() =>
+                onClick={() =>
                   requestOtp({
                     purpose: "approve",
                     targetId: slip.id,
@@ -1355,173 +1442,238 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                     },
                   })
                 }
-              />
-            </div>
+              >
+                {t("detail.waitingKarigar", { name: slip.karigarName })}
+              </SketchButton>
+            )}
             {!online && (
-              <p className="mt-2 font-hand text-base font-bold text-marker-red">
+              <p className="font-hand text-base font-bold text-marker-red">
                 {t("offline.signature_disabled")}
               </p>
             )}
-            {otpDialog}
-
-            <div className="mt-4">
-              {statement ? (
-                <div className="border-[2.5px] border-ink bg-white px-4 py-3 sketch">
-                  {statement.summary && (
-                    <div className="mb-3 border-[2px] border-ink bg-[var(--marker-yellow)] px-3 py-2 sketch-c">
-                      <p className="font-sketch text-base font-bold uppercase tracking-wide text-ink">
-                        {statement.summarySource === "llm"
-                          ? t("detail.summaryModel")
-                          : t("detail.summaryTemplate")}
-                      </p>
-                      <p className="mt-1 font-hand text-base text-ink">{statement.summary}</p>
-                    </div>
-                  )}
-                  <p className="font-sketch font-bold text-ink">{t("detail.statementTitle")}</p>
-                  <ul className="mt-1 space-y-0.5 font-hand text-base text-ink sm:text-base">
-                    {statement.lines.map((l) => (
-                      <li key={l}>• {l}</li>
-                    ))}
-                  </ul>
-                  {statement.upiLink ? (
-                    <p className="mt-2 flex items-center gap-2 font-hand text-base text-[var(--blue-ink)]">
-                      <span className="font-sketch font-bold">{t("detail.upiReady")}</span>
-                      <code className="rounded bg-[var(--blue-fill)] px-1.5 py-0.5 text-base">{statement.upiLink}</code>
-                    </p>
-                  ) : (
-                    // P10-04b: the Settler now returns null instead of a fake link.
-                    <p className="mt-2 font-hand text-base text-[var(--red-ink)]">
-                      {t("detail.askUpi")}
-                    </p>
-                  )}
-                  <p className="mt-1 font-hand text-base text-ink-soft">
-                    {
-                      t("detail.clockStarted", {
-                        at: fmtDateTime(statement.clockStartedAt),
-                        who: statement.waitingFor.length
-                          ? statement.waitingFor.join(" + ")
-                          : t("detail.nobodyBoth"),
-                      })
-                    }
-                  </p>
-                  {statement.receipt && statement.signature ? (
-                    <button
-                      className="mt-2 rounded bg-[var(--gold)] px-3 py-1.5 font-hand text-base text-ink transition-colors hover:bg-[var(--gold-soft)]"
-                      onClick={() => {
-                        const blob = new Blob(
-                          [JSON.stringify({
-                            receipt: statement.receipt,
-                            signature: statement.signature,
-                            slipNumber: statement.slipNumber,
-                            generatedAt: statement.generatedAt,
-                          }, null, 2)],
-                          { type: "application/json" }
-                        );
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = `slip-${statement.slipNumber || ""}-receipt.json`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                      }}
-                    >
-                      {t("detail.downloadReceipt")}
-                    </button>
-                  ) : null}
-                </div>
-              ) : (
-                <SketchButton
-                  tone="blue"
-                  disabled={busy || slip.disputed}
-                  onClick={() =>
-                    run(async () => {
-                      const r = await post("/api/agents/settler", { slipId: slip.id });
-                      setStatement({
-                        ...r.statement,
-                        summary: r.summary,
-                        summarySource: r.source,
-                      });
-                    }, t("slip.settlerBuilt"))
+            <div className="pt-1">
+              <p className="sr-only">{t("detail.step4")}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <TapChip
+                  label={t("common.jeweller")}
+                  checked={slip.jewellerApproved}
+                  who="jeweller"
+                  disabled={slip.disputed || otpBusy || !online}
+                  onTap={() =>
+                    requestOtp({
+                      purpose: "approve",
+                      targetId: slip.id,
+                      title: t("slip.signJeweller", { number: slip.number }),
+                      success: t("slip.jewellerApproved"),
+                      run: async ({ challengeId, otp }) => {
+                        const r = await post(`/api/slips/${slip.id}/approve`, {
+                          challengeId,
+                          code: otp,
+                        });
+                        if (r.settled) toast({ title: t("slip.bothApproved") });
+                      },
+                    })
                   }
-                >
-                  {t("detail.runSettler")}
-                </SketchButton>
-              )}
-            </div>
-          </SketchBox>
-        </>
-      )}
-
-      {/* ---- SETTLED ---- */}
-      {slip.status === "SETTLED" && (
-        <>
-          <SketchBox tone="green" variant="b" className="px-4 py-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-sketch text-lg font-bold text-[var(--green-ink)]">
-                {t("detail.settled")}
-              </p>
-              <PaymentClockChip slip={slip} className="ml-auto" />
-            </div>
-            <div className="mt-2 space-y-1 font-hand text-base text-ink">
-              <p>
-                {t("detail.makingCharges")}{" "}
-                <b>{fmtRupees(slip.payment?.amount ?? slip.makingCharges ?? 0)}</b> ·{" "}
-                {slip.payment?.method ?? "UPI"}
-              </p>
-              <p>
-                {t("detail.clockDue")} {slip.payDueAt ? fmtDateTime(slip.payDueAt) : "—"}
-              </p>
-              <p>
-                {t("detail.wastageAgainst", {
-                  actual: slip.wastageActualPct ?? "—",
-                  agreed: slip.wastageAgreedPct,
-                })}
-              </p>
-            </div>
-          </SketchBox>
-          <PaymentPanel slip={slip} side="jeweller" onRefresh={onRefresh} />
-          <SignedReceiptBox slip={slip} />
-        </>
-      )}
-
-      <div className="space-y-3 border-t-2 border-dashed border-ink-soft/40 pt-4">
-        {(slip.status === "WORKING" || slip.status === "RETURNED") && (
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowDispute((v) => !v)}
-              aria-expanded={showDispute}
-              className="font-hand text-base text-[var(--red-ink)] underline"
-            >
-              {t("dispute.flag")}
-            </button>
-            {showDispute && (
+                />
+                <TapChip
+                  label={slip.karigarName}
+                  checked={slip.karigarApproved}
+                  who="karigar"
+                  disabled={slip.disputed || otpBusy || !online}
+                  onTap={() =>
+                    requestOtp({
+                      purpose: "approve",
+                      targetId: slip.id,
+                      title: t("slip.signKarigar", { number: slip.number }),
+                      success: t("slip.karigarApproved", { name: slip.karigarName }),
+                      run: async ({ challengeId, otp }) => {
+                        const r = await post(`/api/slips/${slip.id}/approve`, {
+                          challengeId,
+                          code: otp,
+                        });
+                        if (r.settled) toast({ title: t("slip.bothApproved") });
+                      },
+                    })
+                  }
+                />
+              </div>
               <div className="mt-2">
-                <DisputeBox slip={slip} side="jeweller" onRefresh={onRefresh} />
+                {statement ? (
+                  <div className="border-[2px] border-ink bg-white px-3 py-3 sketch-c">
+                    {statement.summary && (
+                      <p className="mb-2 font-hand text-base text-ink">{statement.summary}</p>
+                    )}
+                    <p className="font-sketch font-bold text-ink">{t("detail.statementTitle")}</p>
+                    <ul className="mt-1 space-y-0.5 font-hand text-base text-ink">
+                      {statement.lines.map((l) => (
+                        <li key={l}>• {l}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <SketchButton
+                    tone="paper"
+                    className="min-h-12 text-base"
+                    disabled={busy || slip.disputed}
+                    onClick={() =>
+                      run(async () => {
+                        const r = await post("/api/agents/settler", { slipId: slip.id });
+                        setStatement({
+                          ...r.statement,
+                          summary: r.summary,
+                          summarySource: r.source,
+                        });
+                      }, t("slip.settlerBuilt"))
+                    }
+                  >
+                    {t("detail.runSettler")}
+                  </SketchButton>
+                )}
+              </div>
+            </div>
+            {otpDialog}
+          </SketchBox>
+        </div>
+      )}
+
+      {slip.status === "SETTLED" && (
+        <SketchBox tone="green" variant="b" className="space-y-3 px-4 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-sketch text-3xl font-bold text-ink">
+              {fmtRupees(slip.payment?.amount ?? slip.makingCharges ?? 0)}
+            </span>
+            <PaymentClockChip slip={slip} />
+          </div>
+          {slip.payment && slip.payment.status !== "PAID" && slip.payment.upiLink && (
+            <a
+              href={slip.payment.upiLink}
+              className="sketch-btn flex min-h-14 w-full items-center justify-center border-[2.5px] border-ink bg-[var(--gold)] px-4 py-3 font-sketch text-xl font-bold text-ink"
+            >
+              {t("detail.payNow")} · {fmtRupees(slip.payment.amount)}
+            </a>
+          )}
+          <PaymentPanel slip={slip} side="jeweller" onRefresh={onRefresh} />
+        </SketchBox>
+      )}
+
+      {/* ---- Closed-by-default accordions ---- */}
+      <div className="space-y-2.5">
+        <DetailAccordion title={t("detail.accDetails")}>
+          <div className="space-y-2 font-hand text-base text-ink">
+            <p>
+              {t("detail.fine", {
+                weight: slip.weightGrams.toFixed(2),
+                purity: slip.purity,
+                fine: fineGrams(slip.weightGrams, slip.purity).toFixed(2),
+              })}{" "}
+              <span className="text-ink-soft">{t("detail.fineEquivalent")}</span>
+            </p>
+            <p>{t("slips.agreedWastage", { pct: slip.wastageAgreedPct })}</p>
+            {slip.pieceWeightGrams !== null && (
+              <p>
+                {t("detail.pieceLabel")} <b>{slip.pieceWeightGrams.toFixed(2)} g</b> ·{" "}
+                {t("detail.scrapLabel")} <b>{(slip.scrapWeightGrams ?? 0).toFixed(2)} g</b>
+              </p>
+            )}
+            {slip.makingCharges !== null && (
+              <p>
+                {t("detail.makingCharges")} <b>{fmtRupees(slip.makingCharges)}</b>
+              </p>
+            )}
+            {slip.photos?.length ? (
+              <div className="mt-2 space-y-1 border-t border-dashed border-ink-soft/40 pt-2">
+                <p className="font-sketch text-base font-bold text-ink">{t("detail.scalePhoto")}</p>
+                {slip.photos.map((photo) => (
+                  <p key={photo.id} className="font-hand text-base text-ink">
+                    {t("detail.photoLine", {
+                      file: photo.filename,
+                      weight: photo.weightGrams.toFixed(2),
+                      pct: Math.round(photo.confidence * 100),
+                    })}
+                  </p>
+                ))}
+              </div>
+            ) : null}
+            {slip.status === "ISSUED" && slip.wastageProposalStatus !== "PENDING" && (
+              <div className="pt-2">
+                <WastageProposalBox slip={slip} side="jeweller" onRefresh={onRefresh} />
               </div>
             )}
           </div>
+        </DetailAccordion>
+
+        <DetailAccordion title={t("detail.accCustomer")}>
+          <CustomerLinkBox key={slip.id} slip={slip} onRefresh={onRefresh} />
+        </DetailAccordion>
+
+        {(slip.status === "WORKING" || slip.status === "RETURNED" || slip.disputed) && (
+          <DetailAccordion
+            title={t("detail.accDispute")}
+            badge={
+              slip.disputed ? (
+                <span
+                  className="stamp"
+                  style={{ background: "var(--salmon-fill)", border: "2px solid var(--marker-red)", color: "var(--marker-red)" }}
+                >
+                  {t("slips.dispute")}
+                </span>
+              ) : undefined
+            }
+          >
+            <DisputeBox slip={slip} side="jeweller" onRefresh={onRefresh} />
+          </DetailAccordion>
         )}
 
-        <div>
-          <button
-            type="button"
-            onClick={() => setShowShareLinks((v) => !v)}
-            aria-expanded={showShareLinks}
-            className="flex w-full items-center gap-2 text-left font-hand text-base text-ink"
-          >
-            {t("customers.title")}
-            <ChevronDown
-              className={`ml-auto h-5 w-5 shrink-0 transition-transform ${showShareLinks ? "rotate-180" : ""}`}
-              aria-hidden="true"
-            />
-          </button>
-          {showShareLinks && (
-            <div className="mt-2">
-              <CustomerLinkBox key={slip.id} slip={slip} onRefresh={onRefresh} />
+        {slip.status === "SETTLED" && (
+          <DetailAccordion title={t("detail.accReceipt")}>
+            <SignedReceiptBox slip={slip} />
+          </DetailAccordion>
+        )}
+
+        <DetailAccordion title={t("detail.accProof")}>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <TapChip label={t("common.jeweller")} checked={jewellerDone} who="jeweller" disabled />
+              <TapChip label={slip.karigarName} checked={karigarDone} who="karigar" disabled />
             </div>
-          )}
-        </div>
+            {slip.status === "RETURNED" && (
+              <div>
+                {statement ? (
+                  <div className="border-[2px] border-ink bg-paper px-3 py-3 sketch-c">
+                    {statement.summary && (
+                      <p className="mb-2 font-hand text-base text-ink">{statement.summary}</p>
+                    )}
+                    <p className="font-sketch font-bold text-ink">{t("detail.statementTitle")}</p>
+                    <ul className="mt-1 space-y-0.5 font-hand text-base text-ink">
+                      {statement.lines.map((l) => (
+                        <li key={l}>• {l}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <SketchButton
+                    tone="blue"
+                    className="min-h-12"
+                    disabled={busy || slip.disputed}
+                    onClick={() =>
+                      run(async () => {
+                        const r = await post("/api/agents/settler", { slipId: slip.id });
+                        setStatement({
+                          ...r.statement,
+                          summary: r.summary,
+                          summarySource: r.source,
+                        });
+                      }, t("slip.settlerBuilt"))
+                    }
+                  >
+                    {t("detail.runSettler")}
+                  </SketchButton>
+                )}
+              </div>
+            )}
+            <p className="font-hand text-base text-ink-soft">{t("detail.footer")}</p>
+          </div>
+        </DetailAccordion>
       </div>
     </div>
   );

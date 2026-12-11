@@ -19,6 +19,8 @@ import {
   Bell,
   Scale,
   Receipt,
+  LogOut,
+  FileText,
 } from "lucide-react";
 import {
   Bar,
@@ -79,21 +81,26 @@ import type { TranslationKey } from "@/lib/i18n";
 
 type Tab = "overview" | "slips" | "issue" | "karigars" | "agents" | "messages" | "ledger";
 
-type TabItem = { id: Tab; labelKey: TranslationKey; icon: React.ReactNode };
+type TabItem = {
+  id: Tab;
+  labelKey: TranslationKey;
+  shortLabelKey?: TranslationKey;
+  icon: React.ReactNode;
+};
 
-/** Always visible in the top bar. */
+/** Always visible in the desktop nav bar & mobile bottom bar. */
 const PRIMARY_TABS: TabItem[] = [
-  { id: "overview", labelKey: "nav.overview", icon: <LayoutDashboard className="h-5 w-5" /> },
-  { id: "slips", labelKey: "nav.slips", icon: <ScrollText className="h-5 w-5" /> },
-  { id: "issue", labelKey: "nav.issue", icon: <PenLine className="h-5 w-5" /> },
-  { id: "karigars", labelKey: "nav.karigars", icon: <Users className="h-5 w-5" /> },
+  { id: "overview", labelKey: "nav.overview", icon: <LayoutDashboard className="h-5 w-5 sm:h-5 sm:w-5" /> },
+  { id: "slips", labelKey: "nav.slips", icon: <ScrollText className="h-5 w-5 sm:h-5 sm:w-5" /> },
+  { id: "issue", labelKey: "nav.issue", shortLabelKey: "nav.issueShort", icon: <PenLine className="h-5 w-5 sm:h-5 sm:w-5" /> },
+  { id: "karigars", labelKey: "nav.karigars", icon: <Users className="h-5 w-5 sm:h-5 sm:w-5" /> },
 ];
 
-/** Secondary screens live in the more-options drawer (P12-03). */
+/** Secondary screens live in the more-options drawer. */
 const MORE_TABS: TabItem[] = [
+  { id: "ledger", labelKey: "nav.ledger", icon: <BookLock className="h-5 w-5" /> },
   { id: "agents", labelKey: "nav.agents", icon: <Bot className="h-5 w-5" /> },
   { id: "messages", labelKey: "nav.messages", icon: <MessageSquare className="h-5 w-5" /> },
-  { id: "ledger", labelKey: "nav.ledger", icon: <BookLock className="h-5 w-5" /> },
 ];
 
 // P12-05: every ledger row shows its kind as a translated badge.
@@ -171,6 +178,7 @@ export default function Dashboard({
   const [resetWord, setResetWord] = React.useState("");
   const [resetBusy, setResetBusy] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
+  const [moreReportsOpen, setMoreReportsOpen] = React.useState(false);
   // P12-04: Goldie jumps straight to the agent she was asked about.
   const [goldieAction, setGoldieAction] = React.useState<GoldieAction | null>(null);
 
@@ -242,95 +250,97 @@ export default function Dashboard({
   const selectedSlip = state.slips.find((s) => s.id === selectedSlipId) ?? null;
 
   return (
-    <div className="paper-bg flex min-h-screen flex-col font-hand">
-      {/* ---------- header ---------- */}
+    <div className="paper-bg flex min-h-screen flex-col pb-20 font-hand sm:pb-0">
+      {/* ---------- header: logo, shop name, More ---------- */}
       <header className="sticky top-0 z-40 border-b-[2.5px] border-ink bg-paper/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
           <button
             onClick={onExit}
-            className="flex items-center gap-2"
+            className="flex min-h-12 shrink-0 items-center gap-2"
             title={t("shell.backToWebsite")}
           >
             <GoldBar label="1 TOLA" className="h-7 w-12" />
             <span className="font-sketch text-2xl font-bold text-ink">Tola</span>
           </button>
-          <div className="hidden flex-col leading-tight sm:flex">
-            <span className="font-sketch text-sm font-bold text-ink">{state.jeweller.name}</span>
-            <span className="font-hand text-xs text-ink-soft">
+          <div className="flex min-w-0 flex-col leading-tight">
+            <span className="truncate font-sketch text-base font-bold text-ink">{state.jeweller.name}</span>
+            <span className="hidden font-hand text-xs text-ink-soft sm:inline">
               {state.jeweller.city} · {t("dash.karigarCount", { count: state.karigars.length })}
             </span>
           </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <SketchButton
-              tone="paper"
-              onClick={onLogout}
-              className="min-h-12 !px-3 !py-1.5 text-sm"
-            >
-              {t("action.logout")}
-            </SketchButton>
-            <LanguageSwitcher className="mr-1" />
-            <button
-              onClick={onOpenKarigar}
-              className="flex min-h-12 items-center gap-1.5 border-[2.5px] border-ink bg-white px-3 py-1.5 font-sketch text-sm font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
-            >
-              <Smartphone className="h-4 w-4" />
-              {t("action.karigarPhone")}
-            </button>
-            <button
-              onClick={onExit}
-              className="flex min-h-12 items-center gap-1.5 border-[2.5px] border-ink-soft bg-white px-3 py-1.5 font-sketch text-sm font-bold text-ink-soft sketch-c transition-transform hover:-translate-y-0.5"
-            >
-              <Globe className="h-4 w-4" />
-              {t("action.website")}
-            </button>
-            <button
-              onClick={() => {
-                setResetWord("");
-                setResetOpen(true);
-              }}
-              title={t("reset.demoTitle")}
-              className="flex min-h-12 items-center gap-1.5 border-[2.5px] border-ink bg-[var(--marker-yellow)] px-3 py-1.5 font-sketch text-sm font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
-            >
-              <RotateCcw className="h-4 w-4" />
-              {t("action.resetDemo")}
-            </button>
-          </div>
+          <button
+            onClick={() => setMoreOpen(true)}
+            aria-haspopup="dialog"
+            title={t("shell.moreOptions")}
+            className={`ml-auto flex min-h-12 shrink-0 items-center gap-2 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
+              MORE_TABS.some((item) => item.id === tab)
+                ? "border-ink bg-[var(--marker-yellow)] text-ink"
+                : "border-ink bg-white text-ink hover:bg-[var(--marker-yellow-soft)]"
+            }`}
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+            <span className="sm:hidden">{t("nav.moreShort")}</span>
+            <span className="hidden sm:inline">{t("shell.moreOptions")}</span>
+          </button>
         </div>
-        {/* tabs: four primary sections; the rest live in the drawer */}
-        <nav aria-label={t("shell.sections")} className="border-t-2 border-dashed border-ink-soft/40">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-3">
-            {PRIMARY_TABS.map((tabItem) => (
-              <button
-                key={tabItem.id}
-                onClick={() => setTab(tabItem.id)}
-                className={`flex min-h-12 shrink-0 items-center gap-2 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
-                  tab === tabItem.id
-                    ? "border-ink bg-[var(--marker-yellow)] text-ink"
-                    : "border-ink-soft/60 bg-white text-ink-soft hover:border-ink hover:text-ink"
-                }`}
-              >
-                {tabItem.icon}
-                {t(tabItem.labelKey)}
-              </button>
-            ))}
-            <button
-              onClick={() => setMoreOpen(true)}
-              aria-haspopup="dialog"
-              title={t("shell.moreOptions")}
-              className={`ml-auto flex min-h-12 shrink-0 items-center gap-2 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
-                MORE_TABS.some((item) => item.id === tab)
-                  ? "border-ink bg-[var(--marker-yellow)] text-ink"
-                  : "border-ink bg-white text-ink hover:bg-[var(--marker-yellow-soft)]"
-              }`}
-            >
-              <Menu className="h-5 w-5" aria-hidden="true" />
-              {t("shell.moreOptions")}
-            </button>
+
+        {/* Desktop tabs: four primary sections */}
+        <nav aria-label={t("shell.sections")} className="hidden border-t-2 border-dashed border-ink-soft/40 sm:block">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-2.5">
+            {PRIMARY_TABS.map((tabItem) => {
+              const isGiveGold = tabItem.id === "issue";
+              const active = tab === tabItem.id;
+              return (
+                <button
+                  key={tabItem.id}
+                  onClick={() => setTab(tabItem.id)}
+                  className={`flex min-h-12 shrink-0 items-center gap-2 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
+                    active
+                      ? "border-ink bg-[var(--marker-yellow)] text-ink"
+                      : isGiveGold
+                        ? "border-ink bg-[var(--gold)] text-ink hover:-translate-y-0.5"
+                        : "border-ink-soft/60 bg-white text-ink-soft hover:border-ink hover:text-ink"
+                  }`}
+                >
+                  {tabItem.icon}
+                  {t(tabItem.labelKey)}
+                </button>
+              );
+            })}
           </div>
         </nav>
       </header>
 
-      {/* P12-03: secondary screens and customer links live in a left drawer. */}
+      {/* Mobile fixed bottom bar: 4 tabs, big icons, 1-word labels, Give gold highlighted */}
+      <nav
+        aria-label={t("shell.sections")}
+        className="fixed inset-x-0 bottom-0 z-40 border-t-[2.5px] border-ink bg-paper/95 backdrop-blur-sm sm:hidden"
+      >
+        <div className="grid grid-cols-4 gap-1 px-2 py-1.5">
+          {PRIMARY_TABS.map((tabItem) => {
+            const isGiveGold = tabItem.id === "issue";
+            const active = tab === tabItem.id;
+            return (
+              <button
+                key={tabItem.id}
+                onClick={() => setTab(tabItem.id)}
+                className={`flex min-h-12 flex-col items-center justify-center gap-0.5 px-1 py-1 font-sketch text-xs font-bold transition-all sketch-c ${
+                  active
+                    ? "border-[2px] border-ink bg-[var(--marker-yellow)] text-ink"
+                    : isGiveGold
+                      ? "border-[2px] border-ink bg-[var(--gold)] text-ink"
+                      : "text-ink-soft"
+                }`}
+              >
+                <span className="[&>svg]:h-6 [&>svg]:w-6">{tabItem.icon}</span>
+                <span className="leading-none">{t(tabItem.shortLabelKey ?? tabItem.labelKey)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Secondary screens, reports, language, account & customer links live in More. */}
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
         <SheetContent
           side="left"
@@ -345,7 +355,7 @@ export default function Dashboard({
             </p>
           </SheetHeader>
 
-          <div className="flex flex-col gap-3 px-6 py-6">
+          <div className="flex flex-col gap-3 px-6 py-5">
             {MORE_TABS.map((item) => (
               <button
                 key={item.id}
@@ -353,7 +363,7 @@ export default function Dashboard({
                   setTab(item.id);
                   setMoreOpen(false);
                 }}
-                className={`flex min-h-14 w-full items-center gap-3 border-[2.5px] px-4 py-3 text-left font-sketch text-lg font-bold transition-all sketch-c ${
+                className={`flex min-h-12 w-full items-center gap-3 border-[2.5px] px-4 py-2.5 text-left font-sketch text-lg font-bold transition-all sketch-c ${
                   tab === item.id
                     ? "border-ink bg-[var(--marker-yellow)] text-ink"
                     : "border-ink-soft/60 bg-white text-ink hover:border-ink"
@@ -364,6 +374,104 @@ export default function Dashboard({
                 <ChevronRight className="ml-auto h-5 w-5 opacity-60" aria-hidden="true" />
               </button>
             ))}
+
+            {/* Reports inside More */}
+            <div className="border-[2.5px] border-ink-soft/60 bg-white sketch-c">
+              <button
+                type="button"
+                onClick={() => setMoreReportsOpen((v) => !v)}
+                aria-expanded={moreReportsOpen}
+                className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left font-sketch text-lg font-bold text-ink"
+              >
+                <FileText className="h-5 w-5" />
+                {t("home.reports")}
+                <ChevronDown
+                  className={`ml-auto h-5 w-5 opacity-60 transition-transform ${moreReportsOpen ? "rotate-180" : ""}`}
+                  aria-hidden="true"
+                />
+              </button>
+              {moreReportsOpen && (
+                <div className="space-y-2 border-t-2 border-dashed border-ink-soft/40 px-4 py-3">
+                  <a
+                    href="/audit/export"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block font-hand text-base text-[var(--blue-ink)] underline"
+                  >
+                    {t("impact.auditPrint")}
+                  </a>
+                  <a
+                    href="/api/audit/export"
+                    className="block font-hand text-base text-[var(--blue-ink)] underline"
+                  >
+                    {t("impact.downloadCsv")}
+                  </a>
+                  {state.karigars.map((k) => (
+                    <a
+                      key={k.id}
+                      href={`/statement/karigar/${k.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block font-hand text-base text-[var(--blue-ink)] underline"
+                    >
+                      {k.name}
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Language & account actions inside More */}
+          <div className="space-y-3 border-t-2 border-dashed border-ink-soft/50 px-6 py-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-sketch text-base font-bold text-ink">{t("lang.switch")}</span>
+              <LanguageSwitcher />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  onOpenKarigar();
+                }}
+                className="flex min-h-12 items-center justify-center gap-1.5 border-[2.5px] border-ink bg-white px-3 py-2 font-sketch text-sm font-bold text-ink sketch-c"
+              >
+                <Smartphone className="h-4 w-4" />
+                {t("action.karigarPhone")}
+              </button>
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  onExit();
+                }}
+                className="flex min-h-12 items-center justify-center gap-1.5 border-[2.5px] border-ink-soft bg-white px-3 py-2 font-sketch text-sm font-bold text-ink-soft sketch-c"
+              >
+                <Globe className="h-4 w-4" />
+                {t("action.website")}
+              </button>
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  setResetWord("");
+                  setResetOpen(true);
+                }}
+                className="flex min-h-12 items-center justify-center gap-1.5 border-[2.5px] border-ink bg-[var(--marker-yellow)] px-3 py-2 font-sketch text-sm font-bold text-ink sketch-c"
+              >
+                <RotateCcw className="h-4 w-4" />
+                {t("action.resetDemo")}
+              </button>
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  onLogout();
+                }}
+                className="flex min-h-12 items-center justify-center gap-1.5 border-[2.5px] border-ink bg-[var(--paper-deep)] px-3 py-2 font-sketch text-sm font-bold text-ink sketch-c"
+              >
+                <LogOut className="h-4 w-4" />
+                {t("action.logout")}
+              </button>
+            </div>
           </div>
 
           {/* Customer status links moved out of Overview (P12-03). */}
@@ -476,6 +584,7 @@ export default function Dashboard({
             onSelect={setSelectedSlipId}
             onRefresh={refresh}
             defaultFilter={slipFilter}
+            onGiveGold={() => setTab("issue")}
           />
         )}
         {tab === "issue" && (
