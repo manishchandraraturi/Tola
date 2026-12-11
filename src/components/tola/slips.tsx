@@ -1350,6 +1350,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
           )}
           <SketchButton
             tone="gold"
+            data-tour="weigh-return"
             className="min-h-14 w-full text-xl"
             disabled={busy || wastagePreview === null}
             onClick={() =>
@@ -1391,6 +1392,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
             {!slip.jewellerApproved ? (
               <SketchButton
                 tone="gold"
+                data-tour="approve-slip"
                 className="min-h-14 w-full text-xl"
                 disabled={slip.disputed || otpBusy || !online}
                 onClick={() =>
@@ -1536,6 +1538,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
           {slip.payment && slip.payment.status !== "PAID" && slip.payment.upiLink && (
             <a
               href={slip.payment.upiLink}
+              data-tour="pay-now"
               className="sketch-btn flex min-h-14 w-full items-center justify-center border-[2.5px] border-ink bg-[var(--gold)] px-4 py-3 font-sketch text-xl font-bold text-ink"
             >
               {t("detail.payNow")} · {fmtRupees(slip.payment.amount)}

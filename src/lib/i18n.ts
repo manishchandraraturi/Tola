@@ -933,6 +933,24 @@ const en = {
   "landing.proofLocked": "Nothing can change quietly",
   "landing.proofPassport": "Karigar gets his record",
   "landing.honestFooter": "Sample data. Real tests.",
+
+  "goldie.playDemo": "Play demo",
+  "tour.title": "5-step tour",
+  "tour.step1": "Give gold",
+  "tour.step1Hint": "Tap Give gold, pick a karigar, and send.",
+  "tour.step2": "Karigar confirms",
+  "tour.step2Hint": "Switch to karigar and tap Yes, I got this gold.",
+  "tour.step3": "Return the piece",
+  "tour.step3Hint": "Open the job and tap Weigh and return.",
+  "tour.step4": "Both agree",
+  "tour.step4Hint": "Both sides tap Approve with their code.",
+  "tour.step5": "Pay and check the record",
+  "tour.step5Hint": "Pay now, then open Proof and tap Check record.",
+  "tour.switchKarigar": "Switch to karigar",
+  "tour.switchJeweller": "Switch to jeweller",
+  "tour.openProof": "Open Proof",
+  "tour.next": "Next",
+  "tour.stop": "Stop",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -1839,6 +1857,24 @@ const hi: Record<TranslationKey, string> = {
   "landing.proofLocked": "कुछ भी चुपचाप नहीं बदल सकता",
   "landing.proofPassport": "कारीगर को अपना रिकॉर्ड मिलता है",
   "landing.honestFooter": "नमूना डेटा। असली जाँचें।",
+
+  "goldie.playDemo": "डेमो चलाएँ",
+  "tour.title": "5-कदम गाइड",
+  "tour.step1": "सोना दें",
+  "tour.step1Hint": "सोना दें दबाएँ, कारीगर चुनें और भेजें।",
+  "tour.step2": "कारीगर की पुष्टि",
+  "tour.step2Hint": "कारीगर फ़ोन पर जाएँ और हाँ, यह सोना मिला दबाएँ।",
+  "tour.step3": "गहना वापस लें",
+  "tour.step3Hint": "काम खोलें और तौलें और वापस लें दबाएँ।",
+  "tour.step4": "दोनों सहमत",
+  "tour.step4Hint": "दोनों पक्ष कोड से मंज़ूर करें दबाएँ।",
+  "tour.step5": "भुगतान करें और रिकॉर्ड जाँचें",
+  "tour.step5Hint": "अभी भुगतान करें, फिर सबूत में रिकॉर्ड जाँचें दबाएँ।",
+  "tour.switchKarigar": "कारीगर पर जाएँ",
+  "tour.switchJeweller": "जौहरी पर जाएँ",
+  "tour.openProof": "सबूत खोलें",
+  "tour.next": "आगे",
+  "tour.stop": "रोकें",
 };
 
 const kn: Record<TranslationKey, string> = {
@@ -2743,6 +2779,24 @@ const kn: Record<TranslationKey, string> = {
   "landing.proofLocked": "ಯಾವುದೂ ಸದ್ದಿಲ್ಲದೆ ಬದಲಾಗದು",
   "landing.proofPassport": "ಕಾರಿಗರ್‌ಗೆ ತನ್ನ ದಾಖಲೆ ಸಿಗುತ್ತದೆ",
   "landing.honestFooter": "ಮಾದರಿ ಡೇಟಾ. ನಿಜವಾದ ಪರೀಕ್ಷೆಗಳು.",
+
+  "goldie.playDemo": "ಡೆಮೊ ಚಲಾಯಿಸಿ",
+  "tour.title": "5-ಹಂತದ ಮಾರ್ಗದರ್ಶಿ",
+  "tour.step1": "ಚಿನ್ನ ಕೊಡಿ",
+  "tour.step1Hint": "ಚಿನ್ನ ಕೊಡಿ ಒತ್ತಿ, ಕಾರಿಗರ್ ಆರಿಸಿ ಕಳುಹಿಸಿ.",
+  "tour.step2": "ಕಾರಿಗರ್ ದೃಢೀಕರಣ",
+  "tour.step2Hint": "ಕಾರಿಗರ್ ಫೋನ್‌ಗೆ ಬದಲಿಸಿ ಹೌದು, ಈ ಚಿನ್ನ ಸಿಕ್ಕಿತು ಒತ್ತಿ.",
+  "tour.step3": "ಆಭರಣ ವಾಪಸ್ ಪಡೆಯಿರಿ",
+  "tour.step3Hint": "ಕೆಲಸ ತೆರೆದು ತೂಕ ಮಾಡಿ ವಾಪಸ್ ಪಡೆಯಿರಿ ಒತ್ತಿ.",
+  "tour.step4": "ಇಬ್ಬರ ಒಪ್ಪಿಗೆ",
+  "tour.step4Hint": "ಇಬ್ಬರೂ ಕೋಡ್ ಮೂಲಕ ಅನುಮೋದಿಸಿ ಒತ್ತಿ.",
+  "tour.step5": "ಪಾವತಿಸಿ ದಾಖಲೆ ಪರಿಶೀಲಿಸಿ",
+  "tour.step5Hint": "ಈಗ ಪಾವತಿಸಿ, ನಂತರ ಸಾಕ್ಷಿಯಲ್ಲಿ ದಾಖಲೆ ಪರಿಶೀಲಿಸಿ ಒತ್ತಿ.",
+  "tour.switchKarigar": "ಕಾರಿಗರ್‌ಗೆ ಬದಲಿಸಿ",
+  "tour.switchJeweller": "ವ್ಯಾಪಾರಿಗೆ ಬದಲಿಸಿ",
+  "tour.openProof": "ಸಾಕ್ಷಿ ತೆರೆಯಿರಿ",
+  "tour.next": "ಮುಂದೆ",
+  "tour.stop": "ನಿಲ್ಲಿಸಿ",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = { en, hi, kn };

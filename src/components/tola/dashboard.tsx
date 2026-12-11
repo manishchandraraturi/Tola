@@ -64,6 +64,7 @@ import { VoiceScribeCard } from "./voice-scribe";
 import { ScalePhotoCard } from "./scale-photo";
 import { OfflineBanner } from "./offline-banner";
 import { GoldieAvatar, GoldieWidget, type GoldieAction } from "./goldie";
+import { DemoTour } from "./demo-tour";
 import { OFFLINE_SYNCED_EVENT } from "@/lib/config";
 import {
   fmtDate,
@@ -293,6 +294,13 @@ export default function Dashboard({
               return (
                 <button
                   key={tabItem.id}
+                  data-tour={
+                    tabItem.id === "issue"
+                      ? "give-gold"
+                      : tabItem.id === "slips"
+                        ? "jobs-tab"
+                        : undefined
+                  }
                   onClick={() => setTab(tabItem.id)}
                   className={`flex min-h-12 shrink-0 items-center gap-2 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
                     active
@@ -621,6 +629,11 @@ export default function Dashboard({
           setGoldieAction(action);
           setTab("agents");
         }}
+      />
+      <DemoTour
+        role="jeweller"
+        onSwitchRole={onOpenKarigar}
+        onOpenProof={() => setTab("ledger")}
       />
 
       <footer className="mt-auto border-t-[2.5px] border-ink bg-[var(--paper-deep)]">
@@ -1945,6 +1958,7 @@ export function Ledger({ state }: { state: StateResponse }) {
         </div>
         <SketchButton
           tone="gold"
+          data-tour="check-record"
           className="mt-4 min-h-14 w-full text-xl"
           disabled={busy}
           onClick={() => void verify()}

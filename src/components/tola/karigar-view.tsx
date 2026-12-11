@@ -37,6 +37,7 @@ import {
 } from "./types";
 import { useToast } from "@/hooks/use-toast";
 import { OfflineBanner } from "./offline-banner";
+import { DemoTour } from "./demo-tour";
 import { useOnlineStatus } from "@/lib/offline";
 import {
   LanguageSwitcher,
@@ -475,6 +476,7 @@ export default function KarigarView({
                       {s.status === "ISSUED" && (
                         <SketchButton
                           tone="green"
+                          data-tour="karigar-confirm"
                           className="min-h-14 w-full text-xl"
                           disabled={s.wastageProposalStatus === "PENDING" || otpBusy || !online}
                           onClick={() =>
@@ -498,6 +500,7 @@ export default function KarigarView({
                       {s.status === "RETURNED" && (
                         <SketchButton
                           tone="green"
+                          data-tour="karigar-approve"
                           className="min-h-14 w-full text-xl"
                           disabled={s.karigarApproved || s.disputed || otpBusy || !online}
                           onClick={() =>
@@ -944,6 +947,7 @@ export default function KarigarView({
           )}
         </DialogContent>
       </Dialog>
+      <DemoTour role="karigar" onSwitchRole={onBack} />
     </div>
   );
 }
