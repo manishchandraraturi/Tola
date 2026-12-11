@@ -921,6 +921,18 @@ const en = {
   "karigars.freeChip": "Free for karigars",
   "karigars.onTimeChip": "{pct}% on time",
   "karigars.paidChip": "Paid {amount}",
+
+  "landing.newHeadline": "One gold record. Two taps.",
+  "landing.newSub": "Jewellers and karigars sign every step. No arguments.",
+  "landing.tryNow": "Try it now",
+  "landing.watchHow": "Watch how it works",
+  "landing.howTitle": "How it works",
+  "landing.howStep2": "Karigar confirms with a code",
+  "landing.howStep4": "Both agree and pay",
+  "landing.proofBothSign": "Both sign",
+  "landing.proofLocked": "Nothing can change quietly",
+  "landing.proofPassport": "Karigar gets his record",
+  "landing.honestFooter": "Sample data. Real tests.",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -1815,6 +1827,18 @@ const hi: Record<TranslationKey, string> = {
   "karigars.freeChip": "कारीगरों के लिए मुफ़्त",
   "karigars.onTimeChip": "{pct}% समय पर",
   "karigars.paidChip": "{amount} भुगतान",
+
+  "landing.newHeadline": "एक सोने का रिकॉर्ड। दो टैप।",
+  "landing.newSub": "जौहरी और कारीगर हर कदम पर साइन करते हैं। कोई बहस नहीं।",
+  "landing.tryNow": "अभी आज़माएँ",
+  "landing.watchHow": "देखें यह कैसे काम करता है",
+  "landing.howTitle": "यह कैसे काम करता है",
+  "landing.howStep2": "कारीगर कोड से पुष्टि करता है",
+  "landing.howStep4": "दोनों सहमत हों और भुगतान करें",
+  "landing.proofBothSign": "दोनों के साइन",
+  "landing.proofLocked": "कुछ भी चुपचाप नहीं बदल सकता",
+  "landing.proofPassport": "कारीगर को अपना रिकॉर्ड मिलता है",
+  "landing.honestFooter": "नमूना डेटा। असली जाँचें।",
 };
 
 const kn: Record<TranslationKey, string> = {
@@ -2707,6 +2731,18 @@ const kn: Record<TranslationKey, string> = {
   "karigars.freeChip": "ಕಾರಿಗರ್‌ಗಳಿಗೆ ಉಚಿತ",
   "karigars.onTimeChip": "{pct}% ಸಮಯಕ್ಕೆ",
   "karigars.paidChip": "{amount} ಪಾವತಿ",
+
+  "landing.newHeadline": "ಒಂದು ಚಿನ್ನದ ದಾಖಲೆ. ಎರಡು ಟ್ಯಾಪ್.",
+  "landing.newSub": "ವ್ಯಾಪಾರಿ ಮತ್ತು ಕಾರಿಗರ್ ಪ್ರತಿ ಹಂತಕ್ಕೆ ಸಹಿ ಮಾಡುತ್ತಾರೆ. ವಾದವಿಲ್ಲ.",
+  "landing.tryNow": "ಈಗ ಪ್ರಯತ್ನಿಸಿ",
+  "landing.watchHow": "ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ ನೋಡಿ",
+  "landing.howTitle": "ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ",
+  "landing.howStep2": "ಕಾರಿಗರ್ ಕೋಡ್ ಮೂಲಕ ದೃಢೀಕರಿಸುತ್ತಾರೆ",
+  "landing.howStep4": "ಇಬ್ಬರೂ ಒಪ್ಪಿ ಪಾವತಿಸಿ",
+  "landing.proofBothSign": "ಇಬ್ಬರ ಸಹಿ",
+  "landing.proofLocked": "ಯಾವುದೂ ಸದ್ದಿಲ್ಲದೆ ಬದಲಾಗದು",
+  "landing.proofPassport": "ಕಾರಿಗರ್‌ಗೆ ತನ್ನ ದಾಖಲೆ ಸಿಗುತ್ತದೆ",
+  "landing.honestFooter": "ಮಾದರಿ ಡೇಟಾ. ನಿಜವಾದ ಪರೀಕ್ಷೆಗಳು.",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = { en, hi, kn };

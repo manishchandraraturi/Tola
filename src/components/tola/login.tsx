@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, Check, Lock, Store, Users } from "lucide-react";
-import { SketchButton, Stamp, Kicker } from "./sketch";
+import { ArrowRight, Check, Lock } from "lucide-react";
+import { SketchButton, Kicker } from "./sketch";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { useTranslation } from "./language-switcher";
+import { LanguageSwitcher, useTranslation } from "./language-switcher";
 
 type KarigarOption = { id: string; name: string };
 type JewellerOption = { id: string; name: string; city?: string };
@@ -95,13 +95,15 @@ export default function Login({
       </div>
 
       <div className="relative w-full max-w-2xl border-[3px] border-ink bg-white p-7 paper-shadow sketch-c sm:p-10 lg:p-12">
-        <div className="text-center">
-          <Stamp status="ISSUED" />
-          <h1 className="mt-4 font-sketch text-4xl font-bold leading-tight text-ink sm:text-5xl">
+        <div className="flex justify-end">
+          <LanguageSwitcher />
+        </div>
+        <div className="mt-2 text-center">
+          <h1 className="font-sketch text-4xl font-bold leading-tight text-ink sm:text-5xl">
             Tola
           </h1>
-          <Kicker className="mt-3">{t("login.tagline")}</Kicker>
-          <p className="mx-auto mt-4 max-w-lg font-hand text-base text-ink-soft sm:text-lg">
+          <Kicker className="mt-2">{t("login.tagline")}</Kicker>
+          <p className="mx-auto mt-3 max-w-lg font-hand text-base text-ink-soft sm:text-lg">
             {t("login.intro")}
           </p>
         </div>
@@ -134,7 +136,13 @@ export default function Login({
               <RoleCard
                 selected={role === "jeweller"}
                 disabled={submitting}
-                icon={<Store className="h-6 w-6" aria-hidden="true" />}
+                icon={
+                  <img
+                    src="/doodles/jeweller_big.png"
+                    alt=""
+                    className="h-14 w-14 object-contain"
+                  />
+                }
                 title={t("login.jeweller")}
                 subtitle={t("login.jewellerHint")}
                 onSelect={() => chooseRole("jeweller")}
@@ -142,7 +150,13 @@ export default function Login({
               <RoleCard
                 selected={role === "karigar"}
                 disabled={submitting}
-                icon={<Users className="h-6 w-6" aria-hidden="true" />}
+                icon={
+                  <img
+                    src="/doodles/karigar_big.png"
+                    alt=""
+                    className="h-14 w-14 object-contain"
+                  />
+                }
                 title={t("login.karigar")}
                 subtitle={t("login.karigarHint")}
                 onSelect={() => chooseRole("karigar")}
@@ -245,12 +259,12 @@ export default function Login({
           </div>
 
           <SketchButton
-            tone="green"
+            tone="gold"
             onClick={login}
             disabled={
               submitting || pin.length !== 4 || (role === "jeweller" && !selectedJewellerId)
             }
-            className="w-full py-4 font-bold text-lg sm:text-xl"
+            className="min-h-14 w-full py-4 text-lg font-bold sm:text-xl"
           >
             {submitting ? t("login.busy") : t("login.submit")}
           </SketchButton>
