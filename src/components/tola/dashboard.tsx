@@ -591,6 +591,7 @@ export default function Dashboard({
           <IssuePanel
             karigars={state.karigars}
             prefill={prefill}
+            onRefresh={refresh}
             onCreated={(slip) => {
               setSelectedSlipId(slip.id);
               setTab("slips");
