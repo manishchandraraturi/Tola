@@ -22,9 +22,23 @@
 
 const BASE = (process.env.SMOKE_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 
-// Demo PINs from prisma/seed.js: jeweller 1234; Ravi 1111, Suresh 2222, Meena 3333.
+// This script writes real rows: an issued, returned and settled slip plus a
+// payment. It is meant for a throwaway or staging database, not the demo.
+console.log("WARNING: this smoke test CREATES test slips and a payment in the database it points at.");
+console.log("         Run `npm run demo:reset` afterwards to restore the demo story.");
+
+const LOCAL_BASES = ["http://localhost:3000", "http://127.0.0.1:3000"];
+if (LOCAL_BASES.includes(BASE) && process.env.SMOKE_ALLOW_LOCAL !== "1") {
+  console.error(
+    `Refusing to run against ${BASE}: it would add test slips to your demo database.\n` +
+      "Set SMOKE_ALLOW_LOCAL=1 (or run `npm run smoke:local`) if you really mean it."
+  );
+  process.exit(1);
+}
+
+// Demo PINs from prisma/seed.js: jeweller 1234; Ravi 1111, Salma 2222, Meena 3333.
 const JEWELLER_PIN = process.env.SMOKE_JEWELLER_PIN ?? "1234";
-const KARIGAR_PINS = { Ravi: "1111", Suresh: "2222", Meena: "3333" };
+const KARIGAR_PINS = { Ravi: "1111", Salma: "2222", Meena: "3333" };
 const KARIGAR_PIN_FALLBACK = process.env.SMOKE_KARIGAR_PIN ?? "1111";
 
 // A 12-digit UPI reference, the shape PayPaymentSchema accepts.

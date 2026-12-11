@@ -23,11 +23,17 @@ the `datasource` block, so models, fields and types cannot drift.
 ```bash
 npm install        # postinstall runs prisma generate (SQLite client)
 npm run db:migrate # create + apply migrations against DATABASE_URL
-npm run seed       # demo workshop: 2 jewellers, 3 karigars, slips #211–#215
+npm run seed       # demo workshop: 2 jewellers, 3 karigars, slips #211–#223
 npm run dev        # http://localhost:3000
 ```
 
-Demo PINs: jeweller `1234`, Ravi `1111`, Suresh `2222`, Meena `3333`.
+Demo PINs: jeweller `1234`, Ravi `1111`, Salma `2222`, Meena `3333`.
+The app opens on **Mumbai Gold Palace**: three karigars and nine slips in
+different states, all dated relative to today.
+
+`scripts/smoke.mjs` **writes test slips** into the database it points at. It
+refuses the local demo URL unless `SMOKE_ALLOW_LOCAL=1` is set. After a local
+smoke run, restore the story with `npm run demo:reset`.
 
 `DATABASE_URL` defaults to `file:./db/custom.db` in `.env` (copy `.env.example`).
 `db/custom.db` is git-ignored; the database is never committed.
@@ -36,10 +42,12 @@ Demo PINs: jeweller `1234`, Ravi `1111`, Suresh `2222`, Meena `3333`.
 | --- | --- |
 | `npm run seed` | Seed an **empty** database. Refuses a populated one. |
 | `npm run seed -- --force` | Wipe the demo rows and seed again. |
+| `npm run demo:reset` | Same as `seed -- --force`: restore the demo story. |
+| `npm run smoke:local` | Run the smoke test against localhost, then call `demo:reset`. |
 | `npm run db:migrate` | Create + apply a migration after editing `schema.prisma`. |
 | `npm run db:push` | Sync the schema without a migration file (dev only). |
 | `npm run db:reset` | Drop the database and replay every migration. |
-| `npm test` | 397 Vitest tests across 27 files, against throwaway SQLite files. |
+| `npm test` | 401 Vitest tests across 28 files, against throwaway SQLite files. |
 
 ## Vercel + Neon Postgres
 
@@ -127,6 +135,12 @@ Deploy from the Vercel dashboard (or `vercel --prod`), then:
 ```bash
 SMOKE_BASE_URL="https://your-app.vercel.app" node scripts/smoke.mjs
 ```
+
+The script prints a warning first: it **creates test slips** in the target
+database. It refuses `http://localhost:3000` and `http://127.0.0.1:3000`
+unless you set `SMOKE_ALLOW_LOCAL=1` (or run `npm run smoke:local`), so a demo
+database cannot fill up with smoke rows by accident. Run
+`npm run demo:reset` after a local run.
 
 `scripts/smoke.mjs` does two things:
 

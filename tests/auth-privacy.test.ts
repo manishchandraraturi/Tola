@@ -60,7 +60,7 @@ beforeAll(async () => {
     { cwd: process.cwd(), env: { ...process.env, DATABASE_URL: hoisted.url }, stdio: "pipe" }
   );
 
-  // The normal seed story: Ravi, Suresh, Meena, their slips and the ledger.
+  // The normal seed story: Ravi, Salma, Meena, their slips and the ledger.
   await reseed(db);
 
   // P5-04a: reseed() seeds two shops; log in as Sri Lakshmi, with a known PIN.
@@ -75,7 +75,7 @@ beforeAll(async () => {
   jewellerId = jeweller.id;
 
   const ravi = await db.karigar.findFirstOrThrow({ where: { name: "Ravi Kumar" } });
-  const suresh = await db.karigar.findFirstOrThrow({ where: { name: "Suresh Patel" } });
+  const suresh = await db.karigar.findFirstOrThrow({ where: { name: "Salma Begum" } });
   raviId = ravi.id;
   sureshId = suresh.id;
 

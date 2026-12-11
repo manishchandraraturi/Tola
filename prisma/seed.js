@@ -6,10 +6,10 @@
  * and needs no tsx/ts-node download.
  *
  * It is a faithful copy of reseed() in src/lib/tola.ts: two jewellers, three
- * karigars, slips #211–#215 across every status, the two paid UPI settlements,
- * their hash-linked ledger entries and the trade wastage benchmarks. PINs are
- * scrypt-hashed exactly like hashPin() in src/lib/auth.ts, so the demo login
- * cards keep working.
+ * karigars, slips #211–#223 across every status, six UPI settlements and their
+ * hash-linked ledger entries. Mumbai Gold Palace holds the story: three
+ * karigars and nine varied slips. PINs are scrypt-hashed exactly like hashPin()
+ * in src/lib/auth.ts, so the demo login cards keep working.
  *
  *   node prisma/seed.js           seed an empty database
  *   node prisma/seed.js --force   wipe the demo rows and seed again
@@ -330,7 +330,7 @@ async function reseed(client = prisma) {
     data: {
       name: "Ravi Kumar",
       phone: "+91 98450 11223",
-      speciality: "Necklace sets",
+      speciality: "Chains & necklaces",
       city: "Bengaluru",
       upiId: "ravi.kumar@upi",
       passportToken: crypto.randomUUID(),
@@ -338,13 +338,13 @@ async function reseed(client = prisma) {
       ...pin("1111"),
     },
   });
-  const suresh = await dbClient.karigar.create({
+  const salma = await dbClient.karigar.create({
     data: {
-      name: "Suresh Patel",
+      name: "Salma Begum",
       phone: "+91 99001 44557",
-      speciality: "Bangles & anklets",
+      speciality: "Bangles",
       city: "Bengaluru",
-      upiId: "suresh.patel@upi",
+      upiId: "salma.begum@upi",
       passportToken: crypto.randomUUID(),
       passportEnabled: true,
       ...pin("2222"),
@@ -367,8 +367,10 @@ async function reseed(client = prisma) {
   await dbClient.karigarLink.createMany({
     data: [
       { jewellerId: sriLakshmi.id, karigarId: ravi.id },
-      { jewellerId: sriLakshmi.id, karigarId: suresh.id },
+      { jewellerId: sriLakshmi.id, karigarId: salma.id },
       { jewellerId: sriLakshmi.id, karigarId: meena.id },
+      { jewellerId: mumbaiGold.id, karigarId: ravi.id },
+      { jewellerId: mumbaiGold.id, karigarId: salma.id },
       { jewellerId: mumbaiGold.id, karigarId: meena.id },
     ],
   });
@@ -377,7 +379,7 @@ async function reseed(client = prisma) {
     data: {
       number: 211,
       jewellerId: sriLakshmi.id,
-      karigarId: suresh.id,
+      karigarId: salma.id,
       weightGrams: 12.2,
       purity: "22K",
       job: "Bangle set (2)",
@@ -435,10 +437,10 @@ async function reseed(client = prisma) {
     data: {
       number: 213,
       jewellerId: sriLakshmi.id,
-      karigarId: suresh.id,
+      karigarId: salma.id,
       weightGrams: 18.75,
       purity: "22K",
-      job: "Anklets (1 pair)",
+      job: "Bangle set (2)",
       dueDate: day(8),
       wastageAgreedPct: 3,
       status: "WORKING",
@@ -470,6 +472,7 @@ async function reseed(client = prisma) {
       createdAt: day(0, 9),
     },
   });
+  // d) Back from Meena and waiting for both approvals: 3.5% against 3% agreed.
   const s215 = await dbClient.slip.create({
     data: {
       number: 215,
@@ -481,15 +484,223 @@ async function reseed(client = prisma) {
       dueDate: day(-2),
       wastageAgreedPct: 3,
       status: "RETURNED",
-      pieceWeightGrams: 13.35,
+      pieceWeightGrams: 13.36,
       scrapWeightGrams: 0.15,
-      wastageActualPct: computeWastage(14.0, 13.35, 0.15, "18K").pct,
+      wastageActualPct: computeWastage(14.0, 13.36, 0.15, "18K").pct,
       makingCharges: makingCharges(14.0),
       customerName: "Lakshmi Iyer",
       customerPhone: "+91 90080 77903",
       publicToken: newPublicToken(),
       refinerToken: crypto.randomUUID(),
       createdAt: day(-9),
+    },
+  });
+
+  // a) A wedding order with Ravi, due in three days.
+  const s216 = await dbClient.slip.create({
+    data: {
+      number: 216,
+      jewellerId: mumbaiGold.id,
+      karigarId: ravi.id,
+      weightGrams: 25.4,
+      purity: "22K",
+      job: "Necklace set",
+      isWedding: true,
+      dueDate: day(3),
+      wastageAgreedPct: 3,
+      status: "ISSUED",
+      makingCharges: makingCharges(25.4),
+      customerName: "Priya & Arjun",
+      customerPhone: "+91 90080 66845",
+      publicToken: newPublicToken(),
+      refinerToken: crypto.randomUUID(),
+      createdAt: day(0, 9),
+    },
+  });
+
+  // b) With Salma, due tomorrow.
+  const s217 = await dbClient.slip.create({
+    data: {
+      number: 217,
+      jewellerId: mumbaiGold.id,
+      karigarId: salma.id,
+      weightGrams: 16.4,
+      purity: "22K",
+      job: "Bangle set (2)",
+      dueDate: day(1),
+      wastageAgreedPct: 3.5,
+      status: "WORKING",
+      makingCharges: makingCharges(16.4),
+      customerName: "Shalini Rao",
+      customerPhone: "+91 90080 88120",
+      publicToken: newPublicToken(),
+      refinerToken: crypto.randomUUID(),
+      createdAt: day(-5),
+    },
+  });
+
+  // c) With Meena, due in six days.
+  const s218 = await dbClient.slip.create({
+    data: {
+      number: 218,
+      jewellerId: mumbaiGold.id,
+      karigarId: meena.id,
+      weightGrams: 9.2,
+      purity: "22K",
+      job: "Jhumka pair",
+      dueDate: day(6),
+      wastageAgreedPct: 3.5,
+      status: "WORKING",
+      makingCharges: makingCharges(9.2),
+      customerName: "Ayesha Khan",
+      customerPhone: "+91 90080 99331",
+      publicToken: newPublicToken(),
+      refinerToken: crypto.randomUUID(),
+      createdAt: day(-3),
+    },
+  });
+
+  // e) Ravi asked for 3.5% wastage; the counter-offer waits for an answer.
+  const s219 = await dbClient.slip.create({
+    data: {
+      number: 219,
+      jewellerId: mumbaiGold.id,
+      karigarId: ravi.id,
+      weightGrams: 10.4,
+      purity: "22K",
+      job: "Chain 22K",
+      dueDate: day(9),
+      wastageAgreedPct: 3,
+      status: "ISSUED",
+      wastageProposedPct: 3.5,
+      wastageProposalStatus: "PENDING",
+      wastageProposalNote: "Solder joints are fine work. 3.5 is fair.",
+      wastageProposedAt: day(-1, 17),
+      makingCharges: makingCharges(10.4),
+      customerName: "Vikram Desai",
+      customerPhone: "+91 90080 11247",
+      publicToken: newPublicToken(),
+      refinerToken: crypto.randomUUID(),
+      createdAt: day(-4),
+    },
+  });
+
+  // f) Settled, with the UPI link ready and the karigar's confirm still open.
+  const s220 = await dbClient.slip.create({
+    data: {
+      number: 220,
+      jewellerId: mumbaiGold.id,
+      karigarId: ravi.id,
+      weightGrams: 19.6,
+      purity: "22K",
+      job: "Necklace set",
+      dueDate: day(-1),
+      wastageAgreedPct: 3,
+      status: "SETTLED",
+      pieceWeightGrams: 19.0,
+      scrapWeightGrams: 0.15,
+      wastageActualPct: computeWastage(19.6, 19.0, 0.15, "22K").pct,
+      jewellerApproved: true,
+      karigarApproved: true,
+      jewellerApprovedAt: day(0, 10, 30),
+      karigarApprovedAt: day(0, 10, 45),
+      settledAt: day(0, 10, 45),
+      payDueAt: day(2, 10, 45),
+      makingCharges: makingCharges(19.6),
+      customerName: "Rohit & Sneha",
+      customerPhone: "+91 90080 22358",
+      publicToken: newPublicToken(),
+      refinerToken: crypto.randomUUID(),
+      createdAt: day(-12),
+    },
+  });
+
+  // g) Three settled and paid earlier weeks, so the charts have history.
+  const s221 = await dbClient.slip.create({
+    data: {
+      number: 221,
+      jewellerId: mumbaiGold.id,
+      karigarId: ravi.id,
+      weightGrams: 9.8,
+      purity: "22K",
+      job: "Chain 22K",
+      dueDate: day(-16),
+      wastageAgreedPct: 3,
+      status: "SETTLED",
+      pieceWeightGrams: 9.48,
+      scrapWeightGrams: 0.1,
+      wastageActualPct: computeWastage(9.8, 9.48, 0.1, "22K").pct,
+      jewellerApproved: true,
+      karigarApproved: true,
+      jewellerApprovedAt: day(-17, 14),
+      karigarApprovedAt: day(-17, 15),
+      settledAt: day(-17, 15),
+      payDueAt: day(-16, 15),
+      makingCharges: makingCharges(9.8),
+      paidAt: day(-15, 16),
+      customerName: "Mohan Prasad",
+      customerPhone: "+91 90080 33469",
+      publicToken: newPublicToken(),
+      refinerToken: crypto.randomUUID(),
+      createdAt: day(-19),
+    },
+  });
+  const s222 = await dbClient.slip.create({
+    data: {
+      number: 222,
+      jewellerId: mumbaiGold.id,
+      karigarId: salma.id,
+      weightGrams: 11.6,
+      purity: "22K",
+      job: "Bangle set (2)",
+      dueDate: day(-9),
+      wastageAgreedPct: 3,
+      status: "SETTLED",
+      pieceWeightGrams: 11.2,
+      scrapWeightGrams: 0.1,
+      wastageActualPct: computeWastage(11.6, 11.2, 0.1, "22K").pct,
+      jewellerApproved: true,
+      karigarApproved: true,
+      jewellerApprovedAt: day(-10, 14),
+      karigarApprovedAt: day(-10, 15),
+      settledAt: day(-10, 15),
+      payDueAt: day(-9, 15),
+      makingCharges: makingCharges(11.6),
+      paidAt: day(-8, 11),
+      customerName: "Gita Nair",
+      customerPhone: "+91 90080 44570",
+      publicToken: newPublicToken(),
+      refinerToken: crypto.randomUUID(),
+      createdAt: day(-12),
+    },
+  });
+  const s223 = await dbClient.slip.create({
+    data: {
+      number: 223,
+      jewellerId: mumbaiGold.id,
+      karigarId: meena.id,
+      weightGrams: 8.2,
+      purity: "22K",
+      job: "Jhumka pair",
+      dueDate: day(-23),
+      wastageAgreedPct: 3,
+      status: "SETTLED",
+      pieceWeightGrams: 7.92,
+      scrapWeightGrams: 0.1,
+      wastageActualPct: computeWastage(8.2, 7.92, 0.1, "22K").pct,
+      jewellerApproved: true,
+      karigarApproved: true,
+      jewellerApprovedAt: day(-24, 14),
+      karigarApprovedAt: day(-24, 15),
+      settledAt: day(-24, 15),
+      payDueAt: day(-23, 15),
+      makingCharges: makingCharges(8.2),
+      paidAt: day(-22, 17),
+      customerName: "Sneha Kulkarni",
+      customerPhone: "+91 90080 55681",
+      publicToken: newPublicToken(),
+      refinerToken: crypto.randomUUID(),
+      createdAt: day(-26),
     },
   });
 
@@ -516,6 +727,50 @@ async function reseed(client = prisma) {
       createdAt: day(-7, 16, 35),
     },
   });
+  // Mumbai Gold: one payment waits for the karigar, three are paid.
+  await dbClient.payment.create({
+    data: {
+      slipId: s220.id,
+      amount: makingCharges(19.6),
+      method: "UPI",
+      status: "PENDING_CONFIRMATION",
+      upiRef: "410055667788",
+      createdAt: day(0, 11),
+    },
+  });
+  await dbClient.payment.create({
+    data: {
+      slipId: s221.id,
+      amount: makingCharges(9.8),
+      method: "UPI",
+      status: "PAID",
+      upiRef: "410023456781",
+      paidConfirmedAt: day(-15, 16),
+      createdAt: day(-17, 15, 5),
+    },
+  });
+  await dbClient.payment.create({
+    data: {
+      slipId: s222.id,
+      amount: makingCharges(11.6),
+      method: "UPI",
+      status: "PAID",
+      upiRef: "410023456782",
+      paidConfirmedAt: day(-8, 11),
+      createdAt: day(-10, 15, 5),
+    },
+  });
+  await dbClient.payment.create({
+    data: {
+      slipId: s223.id,
+      amount: makingCharges(8.2),
+      method: "UPI",
+      status: "PAID",
+      upiRef: "410023456783",
+      paidConfirmedAt: day(-22, 17),
+      createdAt: day(-24, 15, 5),
+    },
+  });
 
   // Slip #215 came back before this build, so compute its verdict the way the
   // return route does and store it for the Fair-wastage console.
@@ -534,21 +789,58 @@ async function reseed(client = prisma) {
   });
   await dbClient.slip.update({ where: { id: s215.id }, data: { fairFlag: verdict215.text } });
 
-  await appendLedger("ISSUE", "Slip #211 issued — 12.20 g, 22K, bangle set, to Suresh Patel. Agreed wastage 3.5%.", s211.id, day(-21), dbClient);
-  await appendLedger("TAP", "Both taps done: Suresh confirmed the slip on his phone. Gold 12.20 g now shows in his account.", s211.id, day(-21, 10, 30), dbClient);
+  await appendLedger("ISSUE", "Slip #211 issued — 12.20 g, 22K, bangle set, to Salma Begum. Agreed wastage 3.5%.", s211.id, day(-21), dbClient);
+  await appendLedger("TAP", "Both taps done: Salma confirmed the slip on her phone. Gold 12.20 g now shows in her account.", s211.id, day(-21, 10, 30), dbClient);
   await appendLedger("ISSUE", "Slip #212 issued — 8.60 g, 22K, jhumkas, to Meena Naik. Agreed wastage 4%.", s212.id, day(-17), dbClient);
   await appendLedger("TAP", "Both taps done: Meena confirmed slip #212. Gold 8.60 g now shows in her account.", s212.id, day(-17, 12, 10), dbClient);
   await appendLedger("RETURN", "Slip #212 returned — piece 8.14 g + scrap 0.12 g. Wastage worked out at 3.95%, agreed was 4%.", s212.id, day(-5, 11, 0), dbClient);
   await appendLedger("SETTLE", "Slip #212 settled — both approved. ₹3,270 making charges paid by UPI.", s212.id, day(-5, 17, 0), dbClient);
-  await appendLedger("ISSUE", "Slip #213 issued — 18.75 g, 22K, anklets, to Suresh Patel. Agreed wastage 3%.", s213.id, day(-7), dbClient);
-  await appendLedger("TAP", "Both taps done: Suresh confirmed slip #213. Gold 18.75 g now shows in his account.", s213.id, day(-7, 10, 45), dbClient);
+  await appendLedger("ISSUE", "Slip #213 issued — 18.75 g, 22K, bangle set, to Salma Begum. Agreed wastage 3%.", s213.id, day(-7), dbClient);
+  await appendLedger("TAP", "Both taps done: Salma confirmed slip #213. Gold 18.75 g now shows in her account.", s213.id, day(-7, 10, 45), dbClient);
   await appendLedger("ISSUE", "Slip #214 issued — 25.40 g, 22K, necklace set, to Ravi Kumar. Wedding order, due in 3 days. Agreed wastage 3%.", s214.id, day(0, 9), dbClient);
+
   await appendLedger("ISSUE", "Slip #215 issued — 14.00 g, 18K, ring set, to Meena Naik. Agreed wastage 3%.", s215.id, day(-9), dbClient);
   await appendLedger("TAP", "Both taps done: Meena confirmed slip #215. Gold 14.00 g now shows in her account.", s215.id, day(-9, 13, 20), dbClient);
-  await appendLedger("RETURN", "Slip #215 returned — piece 13.35 g + scrap 0.15 g. Wastage worked out at 3.57%, agreed was 3%. Fair-wastage agent: within her usual range.", s215.id, day(-1, 16, 40), dbClient);
+  await appendLedger("RETURN", "Slip #215 returned — piece 13.36 g + scrap 0.15 g. Wastage worked out at 3.5%, agreed was 3%.", s215.id, day(-1, 16, 40), dbClient);
   await appendLedger("FLAG", `Fair-wastage on slip #215: ${verdict215.text}`, s215.id, day(-1, 16, 41), dbClient);
 
-  return { jewellers: 2, karigars: 3, slips: 5, payments: 2, ledger: 13 };
+  await appendLedger("ISSUE", "Slip #216 issued — 25.40 g, 22K, necklace set, to Ravi Kumar. Wedding order, due in 3 days. Agreed wastage 3%.", s216.id, day(0, 9), dbClient);
+
+  await appendLedger("ISSUE", "Slip #217 issued — 16.40 g, 22K, bangle set, to Salma Begum. Agreed wastage 3.5%.", s217.id, day(-5), dbClient);
+  await appendLedger("TAP", "Both taps done: Salma confirmed slip #217. Gold 16.40 g now shows in her account.", s217.id, day(-5, 10, 30), dbClient);
+
+  await appendLedger("ISSUE", "Slip #218 issued — 9.20 g, 22K, jhumka pair, to Meena Naik. Agreed wastage 3.5%.", s218.id, day(-3), dbClient);
+  await appendLedger("TAP", "Both taps done: Meena confirmed slip #218. Gold 9.20 g now shows in her account.", s218.id, day(-3, 11, 0), dbClient);
+
+  await appendLedger("ISSUE", "Slip #219 issued — 10.40 g, 22K, chain, to Ravi Kumar. Agreed wastage 3%.", s219.id, day(-4), dbClient);
+  await appendLedger("NOTE", "Ravi asked for 3.5% wastage on slip #219. Your answer is pending.", s219.id, day(-1, 17, 0), dbClient);
+
+  await appendLedger("ISSUE", "Slip #220 issued — 19.60 g, 22K, necklace set, to Ravi Kumar. Agreed wastage 3%.", s220.id, day(-12), dbClient);
+  await appendLedger("TAP", "Both taps done: Ravi confirmed slip #220. Gold 19.60 g now shows in his account.", s220.id, day(-12, 11, 30), dbClient);
+  await appendLedger("RETURN", "Slip #220 returned — piece 19.00 g + scrap 0.15 g. Wastage worked out at 2.3%, agreed was 3%.", s220.id, day(0, 10, 20), dbClient);
+  await appendLedger("SETTLE", "Slip #220 settled — both approved. Payment clock started: Rs 7,450 due in 2 days.", s220.id, day(0, 10, 45), dbClient);
+  await appendLedger("PAY", "UPI reference 410055667788 recorded for slip #220. Waiting for Ravi to confirm the money arrived.", s220.id, day(0, 11, 0), dbClient);
+
+  await appendLedger("ISSUE", "Slip #221 issued — 9.80 g, 22K, chain, to Ravi Kumar. Agreed wastage 3%.", s221.id, day(-19), dbClient);
+  await appendLedger("TAP", "Both taps done: Ravi confirmed slip #221. Gold 9.80 g now shows in his account.", s221.id, day(-19, 11, 0), dbClient);
+  await appendLedger("RETURN", "Slip #221 returned — piece 9.48 g + scrap 0.10 g. Wastage worked out at 2.24%, agreed was 3%.", s221.id, day(-17, 13, 0), dbClient);
+  await appendLedger("SETTLE", "Slip #221 settled — both approved on time. Rs 3,720 due on time.", s221.id, day(-17, 15), dbClient);
+  await appendLedger("PAY", "Slip #221 paid — Ravi confirmed the UPI receipt on time.", s221.id, day(-15, 16), dbClient);
+
+  await appendLedger("ISSUE", "Slip #222 issued — 11.60 g, 22K, bangle set, to Salma Begum. Agreed wastage 3%.", s222.id, day(-12), dbClient);
+  await appendLedger("TAP", "Both taps done: Salma confirmed slip #222. Gold 11.60 g now shows in her account.", s222.id, day(-12, 11, 30), dbClient);
+  await appendLedger("RETURN", "Slip #222 returned — piece 11.20 g + scrap 0.10 g. Wastage worked out at 2.59%, agreed was 3%.", s222.id, day(-10, 13, 0), dbClient);
+  await appendLedger("SETTLE", "Slip #222 settled — both approved on time. Rs 4,410 due on time.", s222.id, day(-10, 15), dbClient);
+  await appendLedger("PAY", "Slip #222 paid — Salma confirmed the UPI receipt on time.", s222.id, day(-8, 11), dbClient);
+
+  await appendLedger("ISSUE", "Slip #223 issued — 8.20 g, 22K, jhumka pair, to Meena Naik. Agreed wastage 3%.", s223.id, day(-26), dbClient);
+  await appendLedger("TAP", "Both taps done: Meena confirmed slip #223. Gold 8.20 g now shows in her account.", s223.id, day(-26, 11, 0), dbClient);
+  await appendLedger("RETURN", "Slip #223 returned — piece 7.92 g + scrap 0.10 g. Wastage worked out at 2.2%, agreed was 3%.", s223.id, day(-24, 13, 0), dbClient);
+  await appendLedger("SETTLE", "Slip #223 settled — both approved on time. Rs 3,120 due on time.", s223.id, day(-24, 15), dbClient);
+  await appendLedger("PAY", "Slip #223 paid — Meena confirmed the UPI receipt on time.", s223.id, day(-22, 17), dbClient);
+
+  const ledger = await dbClient.ledgerEntry.count();
+  return { jewellers: 2, karigars: 3, slips: 13, payments: 6, ledger };
 }
 
 async function main() {
@@ -570,7 +862,7 @@ async function main() {
     `Seeded ${counts.jewellers} jewellers, ${counts.karigars} karigars, ` +
       `${counts.slips} slips, ${counts.payments} payments and ${counts.ledger} ledger entries.`
   );
-  console.log("Demo PINs — jeweller 1234 · Ravi 1111 · Suresh 2222 · Meena 3333");
+  console.log("Demo PINs — jeweller 1234 · Ravi 1111 · Salma 2222 · Meena 3333");
 }
 
 main()

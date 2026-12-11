@@ -414,7 +414,7 @@ describe("Seed dates stay fresh", () => {
 
   it("never seeds a date on a fixed calendar day", async () => {
     const slips = await client.slip.findMany();
-    expect(slips).toHaveLength(5);
+    expect(slips).toHaveLength(13);
     const now = Date.now();
     const sixtyDays = 60 * 86400000;
     for (const s of slips) {
@@ -430,7 +430,7 @@ describe("Seed dates stay fresh", () => {
     expect(first.slips).toBe(40);
 
     expect(await client.karigar.count()).toBe(11);
-    expect(await client.slip.count()).toBe(45);
+    expect(await client.slip.count()).toBe(53);
     const demo = await client.slip.findUnique({ where: { number: 214 } });
     expect(demo!.job).toBe("Necklace set");
 
@@ -443,6 +443,6 @@ describe("Seed dates stay fresh", () => {
     // Idempotent: a second press must not double the workshop.
     const second = await seedScale(client);
     expect(second.skipped).toBe(true);
-    expect(await client.slip.count()).toBe(45);
+    expect(await client.slip.count()).toBe(53);
   }, 60_000);
 });

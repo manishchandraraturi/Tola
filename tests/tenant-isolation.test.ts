@@ -1,7 +1,7 @@
 // P9-01: tenant isolation. Two shops share one database, so every route that
 // reads or writes a slip has to prove that shop A's session can neither see nor
 // touch shop B's rows. These run the real handlers against a throwaway SQLite
-// database, with both shops, both karigars and five slips seeded.
+// database, with both shops, three karigars and thirteen slips seeded.
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { NextRequest } from "next/server";
@@ -43,7 +43,7 @@ const dbFile = hoisted.url.replace(/^file:/, "");
 const seeded = {
   /** "sri-lakshmi": slips #211–#214. */
   sriLakshmiId: "",
-  /** "mumbai-gold": slip #215 only. */
+  /** "mumbai-gold": slips #215–#223. */
   mumbaiGoldId: "",
   raviId: "",
   meenaId: "",
@@ -173,13 +173,24 @@ describe("P9-01 jeweller read isolation", () => {
     }
   });
 
-  it("shows Mumbai Gold only its own slip (#215)", async () => {
+  it("shows Mumbai Gold only its own slips (#215–#223)", async () => {
     const state = await stateFor(asJeweller(seeded.mumbaiGoldId));
-    expect(numbers(state)).toEqual([215]);
-    expect(state.slips[0].jewellerId).toBe(seeded.mumbaiGoldId);
+    expect(numbers(state)).toEqual([215, 216, 217, 218, 219, 220, 221, 222, 223]);
+    for (const slip of state.slips) {
+      expect(slip.jewellerId).toBe(seeded.mumbaiGoldId);
+    }
     expect(state.jeweller.name).toBe("Mumbai Gold Palace");
-    // Nothing from the other shop leaks into the headline numbers either.
-    expect(state.stats.goldOut).toBe(0);
+    // The headline gold figure is this shop's own open slips, nothing from the other.
+    const ownOpen = await db.slip.findMany({
+      where: {
+        jewellerId: seeded.mumbaiGoldId,
+        status: { in: ["ISSUED", "WORKING"] },
+      },
+      select: { weightGrams: true },
+    });
+    const expectedGold =
+      Math.round(ownOpen.reduce((sum, s) => sum + s.weightGrams, 0) * 100) / 100;
+    expect(state.stats.goldOut).toBe(expectedGold);
   });
 });
 
@@ -263,7 +274,7 @@ describe("P9-01 export isolation", () => {
     );
     expect(mumbaiRes.status).toBe(200);
     const mumbaiCsv = await mumbaiRes.text();
-    expect(slipNumbersIn(mumbaiCsv)).toEqual([215]);
+    expect(slipNumbersIn(mumbaiCsv)).toEqual([215, 216, 217, 218, 219, 220, 221, 222, 223]);
     expect(mumbaiCsv).not.toMatch(/^(211|212|213|214),/m);
   });
 });
@@ -332,12 +343,14 @@ describe("P9-02 remaining cross-tenant leaks", () => {
 describe("P9-01 karigar across shops", () => {
   it("shows a karigar her slips from both shops, each still tagged with its owner", async () => {
     const state = await stateFor(asKarigar(seeded.meenaId));
-    // Meena worked for both shops: #212 (Sri Lakshmi) and #215 (Mumbai Gold).
-    expect(numbers(state)).toEqual([212, 215]);
+    // Meena worked for both shops: #212 (Sri Lakshmi) and #215, #218, #223 (Mumbai Gold).
+    expect(numbers(state)).toEqual([212, 215, 218, 223]);
 
     const owners = new Map(state.slips.map((s) => [s.number, s.jewellerId]));
     expect(owners.get(212)).toBe(seeded.sriLakshmiId);
     expect(owners.get(215)).toBe(seeded.mumbaiGoldId);
+    expect(owners.get(218)).toBe(seeded.mumbaiGoldId);
+    expect(owners.get(223)).toBe(seeded.mumbaiGoldId);
     // Both shops are represented, and the roster is just her.
     expect(new Set(owners.values()).size).toBe(2);
     expect(state.karigars.map((k) => k.id)).toEqual([seeded.meenaId]);
@@ -379,8 +392,13 @@ describe("P10-02 agent routes and notifications (N1, N2, N4)", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { alerts: Array<{ slipNumber: number }> };
     expect(body.alerts.length).toBeGreaterThan(0);
+    const own = await db.slip.findMany({
+      where: { jewellerId: seeded.mumbaiGoldId },
+      select: { number: true },
+    });
+    const ownNumbers = new Set(own.map((s) => s.number));
     for (const alert of body.alerts) {
-      expect(alert.slipNumber).toBe(215);
+      expect(ownNumbers.has(alert.slipNumber)).toBe(true);
     }
   });
 
@@ -438,11 +456,11 @@ describe("P10-02 agent routes and notifications (N1, N2, N4)", () => {
   });
 
   it("keeps the Scribe dropdown to the jeweller's own karigars", async () => {
-    // Ravi works for Sri Lakshmi only; when Mumbai Gold parses his name it must
-    // not be matched out of another shop's roster.
+    // A person outside Mumbai Gold's roster must not be matched by name.
+    const outsider = await db.karigar.findUniqueOrThrow({ where: { id: seeded.unlinkedId } });
     const res = await runScribe(
       call("POST", "/api/agents/scribe", asJeweller(seeded.mumbaiGoldId), {
-        text: "25.4 grams 22K necklace set for Ravi Kumar due 12 Nov",
+        text: `25.4 grams 22K necklace set for ${outsider.name} due 12 Nov`,
       })
     );
     expect(res.status).toBe(200);
@@ -542,8 +560,8 @@ describe("P10-02 agent routes and notifications (N1, N2, N4)", () => {
 
     const mumbai = await stateFor(asJeweller(seeded.mumbaiGoldId));
     const mumbaiIds = mumbai.karigars.map((k) => k.id);
-    // The global roster leak: Ravi works for Sri Lakshmi, not Mumbai Gold.
-    expect(mumbaiIds).not.toContain(seeded.raviId);
+    // The global roster leak: a karigar linked to Sri Lakshmi only must not
+    // appear on Mumbai Gold's roster.
     expect(mumbaiIds).not.toContain(sriOnly.id);
     // Meena does hold Mumbai Gold's slip #215, so she belongs on that roster.
     expect(mumbaiIds).toContain(seeded.meenaId);
