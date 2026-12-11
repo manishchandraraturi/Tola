@@ -691,9 +691,11 @@ const en = {
   "goldie.draftReminder": "Draft a reminder",
   "goldie.checkWastage": "Check wastage",
   "goldie.devLogs": "See developer logs",
-  "goldie.agentsIntro": "Hi, I'm Goldie. I manage your four AI agents.",
+  "goldie.agentsIntro":
+    "Hi, I'm Goldie. I manage your four AI agents to keep your gold accounts fair.",
   "goldie.agentsHint":
-    "Tap an agent to open its controls. Nothing runs until you press the button.",
+    "I analyze data, draft reminders, and check wastage. You always have the final say.",
+  "goldie.whatDo": "What would you like me to do?",
   "goldie.showLogs": "Show developer logs",
   "goldie.hideLogs": "Hide developer logs",
 } as const;
@@ -1360,9 +1362,11 @@ const hi: Record<TranslationKey, string> = {
   "goldie.draftReminder": "रिमाइंडर का मसौदा बनाएँ",
   "goldie.checkWastage": "वेस्टेज जाँचें",
   "goldie.devLogs": "डेवलपर लॉग देखें",
-  "goldie.agentsIntro": "नमस्ते, मैं Goldie हूँ। मैं आपके चार एआई एजेंट संभालती हूँ।",
+  "goldie.agentsIntro":
+    "नमस्ते, मैं Goldie हूँ। मैं आपके चार एआई एजेंट संभालती हूँ ताकि आपका सोने का हिसाब निष्पक्ष रहे।",
   "goldie.agentsHint":
-    "किसी एजेंट पर टैप करें और उसके कंट्रोल खोलें। बटन दबाए बिना कुछ नहीं चलता।",
+    "मैं डेटा देखती हूँ, रिमाइंडर का मसौदा बनाती हूँ और वेस्टेज जाँचती हूँ। अंतिम फ़ैसला हमेशा आपका है।",
+  "goldie.whatDo": "आप मुझसे क्या करवाना चाहेंगे?",
   "goldie.showLogs": "डेवलपर लॉग दिखाएँ",
   "goldie.hideLogs": "डेवलपर लॉग छिपाएँ",
 };
@@ -2027,9 +2031,11 @@ const kn: Record<TranslationKey, string> = {
   "goldie.draftReminder": "ಜ್ಞಾಪನೆ ಕರಡು ಮಾಡಿ",
   "goldie.checkWastage": "ವೇಸ್ಟೇಜ್ ಪರಿಶೀಲಿಸಿ",
   "goldie.devLogs": "ಡೆವಲಪರ್ ಲಾಗ್ ನೋಡಿ",
-  "goldie.agentsIntro": "ನಮಸ್ಕಾರ, ನಾನು Goldie. ನಿಮ್ಮ ನಾಲ್ಕು ಎಐ ಏಜೆಂಟ್‌ಗಳನ್ನು ನಾನು ನೋಡಿಕೊಳ್ಳುತ್ತೇನೆ.",
+  "goldie.agentsIntro":
+    "ನಮಸ್ಕಾರ, ನಾನು Goldie. ನಿಮ್ಮ ಚಿನ್ನದ ಲೆಕ್ಕ ನ್ಯಾಯವಾಗಿ ಇರಿಸಲು ನಿಮ್ಮ ನಾಲ್ಕು ಎಐ ಏಜೆಂಟ್‌ಗಳನ್ನು ನಾನು ನೋಡಿಕೊಳ್ಳುತ್ತೇನೆ.",
   "goldie.agentsHint":
-    "ಏಜೆಂಟ್ ಮೇಲೆ ಟ್ಯಾಪ್ ಮಾಡಿ ಅದರ ನಿಯಂತ್ರಣ ತೆರೆಯಿರಿ. ಬಟನ್ ಒತ್ತದೆ ಏನೂ ನಡೆಯುವುದಿಲ್ಲ.",
+    "ನಾನು ಡೇಟಾ ನೋಡುತ್ತೇನೆ, ಜ್ಞಾಪನೆ ಕರಡು ಮಾಡುತ್ತೇನೆ ಮತ್ತು ವೇಸ್ಟೇಜ್ ಪರಿಶೀಲಿಸುತ್ತೇನೆ. ಅಂತಿಮ ನಿರ್ಧಾರ ಯಾವಾಗಲೂ ನಿಮ್ದು.",
+  "goldie.whatDo": "ನೀವು ನನ್ನಿಂದ ಏನು ಮಾಡಿಸಬೇಕು?",
   "goldie.showLogs": "ಡೆವಲಪರ್ ಲಾಗ್ ತೋರಿಸಿ",
   "goldie.hideLogs": "ಡೆವಲಪರ್ ಲಾಗ್ ಮರೆಮಾಡಿ",
 };

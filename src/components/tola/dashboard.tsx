@@ -936,18 +936,18 @@ function Agents({
   return (
     <div className="space-y-8">
       {/* Welcome header — Goldie introduces the team. */}
-      <div className="flex flex-col items-start gap-5 border-[2.5px] border-ink bg-[var(--marker-yellow)] px-6 py-8 sketch-c sm:flex-row sm:items-center">
-        <GoldieAvatar size="lg" />
+      <div className="flex flex-col items-start gap-6 border-b-2 border-dashed border-ink-soft/40 pb-8 sm:flex-row sm:items-center sm:gap-8">
+        <GoldieAvatar size="lg" className="drop-shadow-[0_10px_18px_rgba(33,64,107,0.14)]" />
         <div className="min-w-0">
-          <h2 className="font-sketch text-2xl font-bold leading-tight text-ink sm:text-3xl">
+          <p className="font-sketch text-sm font-bold uppercase tracking-wide text-ink-soft">
+            {t("goldie.name")}
+          </p>
+          <h2 className="mt-1 font-sketch text-2xl font-bold leading-tight text-ink sm:text-3xl">
             {t("goldie.agentsIntro")}
           </h2>
-          <p className="mt-2 font-hand text-base leading-snug text-ink sm:text-lg">
+          <p className="mt-3 font-hand text-base leading-relaxed text-ink-soft sm:text-lg">
             {t("goldie.agentsHint")}
           </p>
-          <span className="stamp mt-3 inline-block" style={{ background: "#fff", border: "2px solid var(--ink)", color: "var(--ink)" }}>
-            AI SUGGESTS · PEOPLE APPROVE
-          </span>
         </div>
       </div>
 

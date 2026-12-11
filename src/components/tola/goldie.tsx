@@ -7,8 +7,8 @@ import { useTranslation } from "./language-switcher";
 import type { TranslationKey } from "@/lib/i18n";
 
 /* =========================================================
-   P12-04 — Goldie: the friendly face of the Tola agents.
-   A hand-drawn gold coin with eyes and a smile.
+   P12-04b — Goldie: a glossy 3D gold bar with a face.
+   Inline SVG only, so it stays sharp at every size.
    ========================================================= */
 
 const SIZES = {
@@ -24,55 +24,95 @@ export function GoldieAvatar({
   size?: keyof typeof SIZES;
   className?: string;
 }) {
+  // One gradient id per instance would be ideal, but the fills are static, so
+  // shared ids are safe and keep the markup small.
   return (
     <svg
-      viewBox="0 0 120 120"
-      className={cn(SIZES[size], "shrink-0", className)}
+      viewBox="0 0 120 100"
+      className={cn(SIZES[size], "shrink-0 overflow-visible", className)}
       role="img"
       aria-label="Goldie, the Tola AI helper"
     >
-      {/* coin rim */}
-      <circle cx="60" cy="60" r="52" fill="#F2B93B" stroke="#B8860B" strokeWidth="4" />
-      {/* coin face */}
-      <circle cx="60" cy="60" r="43" fill="#F9D672" stroke="#B8860B" strokeWidth="3" />
-      {/* small milled ticks on the rim */}
-      <g stroke="#B8860B" strokeWidth="2.5" strokeLinecap="round">
-        <line x1="60" y1="8" x2="60" y2="15" />
-        <line x1="60" y1="105" x2="60" y2="112" />
-        <line x1="8" y1="60" x2="15" y2="60" />
-        <line x1="105" y1="60" x2="112" y2="60" />
-      </g>
-      {/* shine */}
+      <defs>
+        {/* front face: light gold at the top-left, deep gold at the base */}
+        <linearGradient id="goldie-front" x1="0" y1="0" x2="0.75" y2="1">
+          <stop offset="0%" stopColor="#FFE86B" />
+          <stop offset="35%" stopColor="#FFDF00" />
+          <stop offset="75%" stopColor="#E5C33A" />
+          <stop offset="100%" stopColor="#D4AF37" />
+        </linearGradient>
+        {/* top face catches the light */}
+        <linearGradient id="goldie-top" x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0%" stopColor="#FFF7C2" />
+          <stop offset="60%" stopColor="#FFE24A" />
+          <stop offset="100%" stopColor="#F2C92F" />
+        </linearGradient>
+        {/* right side falls into shadow */}
+        <linearGradient id="goldie-side" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#D9AE33" />
+          <stop offset="100%" stopColor="#A9822A" />
+        </linearGradient>
+        {/* soft sheen across the left of the bar */}
+        <linearGradient id="goldie-sheen" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.55" />
+          <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0.05" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+
+      {/* ground shadow */}
+      <ellipse cx="60" cy="95" rx="46" ry="4.5" fill="#21406B" opacity="0.12" />
+
+      {/* top face (bevel) */}
+      <path d="M16 34 L104 34 L94 18 L26 18 Z" fill="url(#goldie-top)" stroke="#A9822A" strokeWidth="1.6" strokeLinejoin="round" />
+
+      {/* front face: a wide trapezoid, like a real bar */}
       <path
-        d="M32 40 Q26 54 30 68"
-        fill="none"
-        stroke="#FFF4CF"
-        strokeWidth="6"
-        strokeLinecap="round"
-        opacity="0.9"
+        d="M16 34 L104 34 L113 88 L7 88 Z"
+        fill="url(#goldie-front)"
+        stroke="#A9822A"
+        strokeWidth="2"
+        strokeLinejoin="round"
       />
-      {/* eyes */}
-      <circle cx="46" cy="54" r="7.5" fill="#21406B" />
-      <circle cx="74" cy="54" r="7.5" fill="#21406B" />
-      <circle cx="48.5" cy="51.5" r="2.5" fill="#FFFFFF" />
-      <circle cx="76.5" cy="51.5" r="2.5" fill="#FFFFFF" />
+
+      {/* right side, in shadow, gives the 3D read */}
+      <path d="M104 34 L113 88 L110 88 L101 34 Z" fill="url(#goldie-side)" opacity="0.75" />
+
+      {/* glossy sheen down the left */}
+      <path d="M22 38 L44 38 L32 84 L17 84 Z" fill="url(#goldie-sheen)" />
+
+      {/* crisp top highlight line */}
+      <path d="M20 33 L100 33" stroke="#FFF9D6" strokeWidth="1.4" strokeLinecap="round" opacity="0.8" />
+
+      {/* face: two big eyes and a small smile */}
+      <g>
+        <ellipse cx="47" cy="56" rx="7.5" ry="8.5" fill="#21406B" />
+        <ellipse cx="73" cy="56" rx="7.5" ry="8.5" fill="#21406B" />
+        <circle cx="44.5" cy="52.8" r="2.6" fill="#FFFFFF" />
+        <circle cx="70.5" cy="52.8" r="2.6" fill="#FFFFFF" />
+        <circle cx="49.5" cy="59.5" r="1.2" fill="#FFFFFF" opacity="0.85" />
+        <circle cx="75.5" cy="59.5" r="1.2" fill="#FFFFFF" opacity="0.85" />
+      </g>
+
       {/* cheeks */}
-      <ellipse cx="36" cy="67" rx="6" ry="4" fill="#F6A5A0" opacity="0.75" />
-      <ellipse cx="84" cy="67" rx="6" ry="4" fill="#F6A5A0" opacity="0.75" />
+      <ellipse cx="33" cy="67" rx="6" ry="4" fill="#F6A5A0" opacity="0.6" />
+      <ellipse cx="87" cy="67" rx="6" ry="4" fill="#F6A5A0" opacity="0.6" />
+
       {/* smile */}
       <path
-        d="M48 70 Q60 82 72 70"
+        d="M50 68 Q60 78 70 68"
         fill="none"
         stroke="#21406B"
-        strokeWidth="4"
+        strokeWidth="3.5"
         strokeLinecap="round"
       />
-      {/* sparkle */}
+
+      {/* sparkle on the top-right corner */}
       <path
-        d="M97 27 L99 33 L105 35 L99 37 L97 43 L95 37 L89 35 L95 33 Z"
-        fill="#FFF4CF"
-        stroke="#B8860B"
-        strokeWidth="1.5"
+        d="M96 8 L98 15 L105 17 L98 19 L96 26 L94 19 L87 17 L94 15 Z"
+        fill="#FFF9D6"
+        stroke="#A9822A"
+        strokeWidth="1.2"
         strokeLinejoin="round"
       />
     </svg>
@@ -82,7 +122,7 @@ export function GoldieAvatar({
 export type GoldieAction = "reminder" | "wastage" | "logs";
 
 /**
- * Floating helper, bottom right on every dashboard screen.
+ * Floating helper, fixed to the bottom-right corner of every dashboard screen.
  * `onAction` lets the dashboard open the matching agent panel.
  */
 export function GoldieWidget({ onAction }: { onAction?: (action: GoldieAction) => void }) {
@@ -97,13 +137,13 @@ export function GoldieWidget({ onAction }: { onAction?: (action: GoldieAction) =
 
   return (
     <>
-      <div className="fixed bottom-6 right-6 z-50">
+      <div className="fixed bottom-8 right-8 z-50">
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
           title={t("goldie.open")}
-          className="tola-float flex items-center gap-2 border-[2.5px] border-ink bg-[var(--marker-yellow)] py-2 pl-2 pr-4 font-sketch text-base font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
+          className="flex items-center gap-2 motion-safe:animate-bounce [animation-duration:2.6s] border-[2.5px] border-ink bg-[var(--marker-yellow)] py-2 pl-2 pr-4 font-sketch text-base font-bold text-ink shadow-[3px_3px_0_0_rgba(33,64,107,0.18)] sketch-c transition-transform hover:-translate-y-0.5"
         >
           <GoldieAvatar size="sm" />
           {t("goldie.name")}
@@ -130,6 +170,7 @@ export function GoldieWidget({ onAction }: { onAction?: (action: GoldieAction) =
           </SheetHeader>
 
           <div className="flex flex-col gap-3 px-6 py-6">
+            <p className="font-sketch text-lg font-bold text-ink">{t("goldie.whatDo")}</p>
             {actions.map((action) => (
               <button
                 key={action.id}
