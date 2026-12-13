@@ -191,7 +191,7 @@ export default function KarigarView({
 }: {
   state: StateResponse;
   onRefresh: () => void;
-  onBack: () => void;
+  onBack?: () => void;
   onLogout: () => void;
 }) {
   const { toast } = useToast();
@@ -377,14 +377,17 @@ export default function KarigarView({
       {/* Compact top bar */}
       <header className="sticky top-0 z-40 border-b-[2.5px] border-ink bg-paper/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-lg items-center gap-3 px-4 py-2.5">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={t("karigar.back")}
-            className="flex min-h-12 min-w-12 items-center justify-center border-[2px] border-ink bg-white sketch-c"
-          >
-            <ArrowLeft className="h-5 w-5 text-ink" />
-          </button>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label={t("karigar.back")}
+              className="flex min-h-12 items-center gap-1.5 border-[2px] border-ink bg-white px-3 font-sketch text-sm font-bold text-ink sketch-c"
+            >
+              <ArrowLeft className="h-4 w-4 text-ink" />
+              <span>{t("karigar.back")}</span>
+            </button>
+          )}
           <p className="truncate font-sketch text-xl font-bold text-ink">
             {t("kv.hello", { name: me?.name ?? "" })}
           </p>

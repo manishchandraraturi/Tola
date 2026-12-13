@@ -438,16 +438,18 @@ export default function Dashboard({
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => {
-                  setMoreOpen(false);
-                  onOpenKarigar();
-                }}
-                className="flex min-h-12 items-center justify-center gap-1.5 border-[2.5px] border-ink bg-white px-3 py-2 font-sketch text-sm font-bold text-ink sketch-c"
-              >
-                <Smartphone className="h-4 w-4" />
-                {t("action.karigarPhone")}
-              </button>
+              {process.env.NEXT_PUBLIC_DEMO === "1" && (
+                <button
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onOpenKarigar();
+                  }}
+                  className="flex min-h-12 items-center justify-center gap-1.5 border-[2.5px] border-ink bg-white px-3 py-2 font-sketch text-sm font-bold text-ink sketch-c"
+                >
+                  <Smartphone className="h-4 w-4" />
+                  {t("action.karigarPhone")}
+                </button>
+              )}
               <button
                 onClick={() => {
                   setMoreOpen(false);

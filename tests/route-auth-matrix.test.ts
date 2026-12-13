@@ -71,6 +71,7 @@ import { POST as watcherRun } from "@/app/api/agents/watcher/run/route";
 import { POST as readScale } from "@/app/api/scribe/scale/route";
 import { POST as transcribe } from "@/app/api/scribe/whisper/route";
 import { POST as whatsappChat } from "@/app/api/whatsapp/chat/route";
+import { POST as demoSwitch } from "@/app/api/auth/demo-switch/route";
 
 const dbFile = hoisted.url.replace(/^file:/, "");
 let raviId = "";
@@ -172,6 +173,7 @@ const ROUTE_CLASSIFICATION: Array<{
   { method: "GET", path: "/api/auth/login", access: "public", note: "shop picker" },
   { method: "POST", path: "/api/auth/login", access: "public", note: "PIN in, session out" },
   { method: "POST", path: "/api/auth/logout", access: "public", note: "clears the cookie" },
+  { method: "POST", path: "/api/auth/demo-switch", access: "session", note: "jeweller or karigar session plus demo flag" },
   { method: "GET", path: "/api/auth/me", access: "public", note: "session probe; roster only in demo" },
   { method: "POST", path: "/api/karigar/passport/toggle", access: "karigar", note: "own consent only" },
   // P10-04: the karigar sets their own payout address; no jeweller may.
@@ -220,6 +222,7 @@ const PAGE_CLASSIFICATION: Array<{ path: string; access: Access; note: string }>
  * it: no cookie, so the guard must return before any database read.
  */
 const anonymousProbes: Array<{ route: string; call: () => Promise<Response>; error?: string }> = [
+  { route: "POST /api/auth/demo-switch", call: () => { vi.stubEnv("NEXT_PUBLIC_DEMO", "1"); return demoSwitch(request("POST", "/api/auth/demo-switch")); } },
   { route: "POST /api/agents/settler", call: () => settlerAgent(request("POST", "/api/agents/settler")) },
   { route: "GET /api/agents/fairwastage", call: () => fairWastage(request("GET", "/api/agents/fairwastage")) },
   { route: "POST /api/agents/scribe", call: () => scribeAgent(request("POST", "/api/agents/scribe")) },

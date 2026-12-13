@@ -43,5 +43,12 @@ export async function GET(req: NextRequest) {
         })
       : [];
 
-  return NextResponse.json({ actor, karigars });
+  const returnRaw =
+    process.env.NEXT_PUBLIC_DEMO === "1"
+      ? req.cookies.get("tola_demo_return")?.value
+      : undefined;
+  const returnPayload = returnRaw ? verifySession(returnRaw) : null;
+  const demoReturn = Boolean(returnPayload && returnPayload.role === "jeweller");
+
+  return NextResponse.json({ actor, karigars, demoReturn });
 }

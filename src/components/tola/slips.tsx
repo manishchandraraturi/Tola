@@ -30,7 +30,10 @@ async function post(url: string, body?: unknown) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? "Something went wrong");
+  if (!res.ok) {
+    if (res.status === 403) throw new Error("FORBIDDEN_KARIGAR");
+    throw new Error(data.error ?? "Something went wrong");
+  }
   return data;
 }
 
@@ -131,7 +134,11 @@ export function useOtpAction(onDone: () => void) {
       setError(null);
       onDone();
     } catch (e) {
-      const message = e instanceof Error && e.message ? e.message : t("action.tryAgain");
+      const rawMsg = e instanceof Error && e.message ? e.message : "";
+      const message =
+        rawMsg === "FORBIDDEN_KARIGAR" || /^forbidden$/i.test(rawMsg)
+          ? t("karigar.notSignedIn")
+          : rawMsg || t("action.tryAgain");
       setError(message);
       // Keep the same challenge open so the code can simply be re-entered.
       setAttempt((n) => n + 1);

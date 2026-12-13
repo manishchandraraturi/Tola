@@ -951,6 +951,8 @@ const en = {
   "tour.openProof": "Open Proof",
   "tour.next": "Next",
   "tour.stop": "Stop",
+
+  "karigar.notSignedIn": "You are not signed in as this karigar. Use Karigar's phone or log in as the karigar.",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -1875,6 +1877,8 @@ const hi: Record<TranslationKey, string> = {
   "tour.openProof": "सबूत खोलें",
   "tour.next": "आगे",
   "tour.stop": "रोकें",
+
+  "karigar.notSignedIn": "आप इस कारीगर के रूप में लॉग इन नहीं हैं। कारीगर का फ़ोन इस्तेमाल करें या कारीगर के रूप में लॉग इन करें।",
 };
 
 const kn: Record<TranslationKey, string> = {
@@ -2797,6 +2801,8 @@ const kn: Record<TranslationKey, string> = {
   "tour.openProof": "ಸಾಕ್ಷಿ ತೆರೆಯಿರಿ",
   "tour.next": "ಮುಂದೆ",
   "tour.stop": "ನಿಲ್ಲಿಸಿ",
+
+  "karigar.notSignedIn": "ನೀವು ಈ ಕಾರಿಗರ್ ಆಗಿ ಲಾಗಿನ್ ಆಗಿಲ್ಲ. ಕಾರಿಗರ್ ಫೋನ್ ಬಳಸಿ ಅಥವಾ ಕಾರಿಗರ್ ಆಗಿ ಲಾಗಿನ್ ಮಾಡಿ.",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = { en, hi, kn };
