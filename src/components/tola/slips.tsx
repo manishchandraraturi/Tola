@@ -10,6 +10,7 @@ import {
 import { ChevronDown } from "lucide-react";
 import { StickKarigar } from "./sketch";
 import { SlipStepper, WastageMeter } from "./slip-stepper";
+import { isNeedsYou, isWithKarigar, isDone } from "./job-tabs";
 import { fmtDate, fmtDateTime, fmtRupees, type SlipRow, type SlipStatus } from "./types";
 import { useToast } from "@/hooks/use-toast";
 import { useOnlineStatus } from "@/lib/offline";
@@ -370,15 +371,6 @@ export function SlipsPanel({
   onGiveGold?: () => void;
 }) {
   const { t } = useTranslation();
-  const isNeedsYou = (s: SlipRow) =>
-    s.status === "RETURNED" ||
-    s.wastageProposalStatus === "PENDING" ||
-    s.disputed ||
-    (s.status === "SETTLED" && s.payment !== null && s.payment.status !== "PAID");
-  const isWithKarigar = (s: SlipRow) => s.status === "ISSUED" || s.status === "WORKING";
-  const isDone = (s: SlipRow) =>
-    s.status === "SETTLED" && (s.payment === null || s.payment.status === "PAID");
-
   const needsSlips = React.useMemo(() => slips.filter(isNeedsYou), [slips]);
   const withKarigarSlips = React.useMemo(() => slips.filter(isWithKarigar), [slips]);
   const doneSlips = React.useMemo(() => slips.filter(isDone), [slips]);
@@ -1540,7 +1532,6 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
             <span className="font-sketch text-3xl font-bold text-ink">
               {fmtRupees(slip.payment?.amount ?? slip.makingCharges ?? 0)}
             </span>
-            <PaymentClockChip slip={slip} />
           </div>
           {slip.payment && slip.payment.status !== "PAID" && slip.payment.upiLink && (
             <a

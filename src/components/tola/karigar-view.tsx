@@ -588,7 +588,7 @@ export default function KarigarView({
               </SketchBox>
             ) : (
               activeJobs.map((s) => (
-                <SketchBox key={s.id} tone="white" variant="b" className="space-y-3 p-4">
+                <SketchBox key={s.id} tone="white" variant="b" className="space-y-2 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">

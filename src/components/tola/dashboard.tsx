@@ -21,6 +21,7 @@ import {
   Receipt,
   LogOut,
   FileText,
+  Plus,
 } from "lucide-react";
 import {
   Bar,
@@ -93,7 +94,7 @@ type TabItem = {
 const PRIMARY_TABS: TabItem[] = [
   { id: "overview", labelKey: "nav.overview", icon: <LayoutDashboard className="h-5 w-5 sm:h-5 sm:w-5" /> },
   { id: "slips", labelKey: "nav.slips", icon: <ScrollText className="h-5 w-5 sm:h-5 sm:w-5" /> },
-  { id: "issue", labelKey: "nav.issue", shortLabelKey: "nav.issueShort", icon: <PenLine className="h-5 w-5 sm:h-5 sm:w-5" /> },
+  { id: "issue", labelKey: "nav.issue", shortLabelKey: "nav.issueShort", icon: <Plus className="h-5 w-5 sm:h-5 sm:w-5" /> },
   { id: "karigars", labelKey: "nav.karigars", icon: <Users className="h-5 w-5 sm:h-5 sm:w-5" /> },
 ];
 
@@ -302,12 +303,12 @@ export default function Dashboard({
                         : undefined
                   }
                   onClick={() => setTab(tabItem.id)}
-                  className={`flex min-h-12 shrink-0 items-center gap-2 border-[2.5px] px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
+                  className={`flex min-h-12 shrink-0 items-center gap-2 px-4 py-2 font-sketch text-base font-bold transition-all sketch-c ${
                     active
-                      ? "border-ink bg-[var(--marker-yellow)] text-ink"
+                      ? "border-[2.5px] border-ink bg-ink text-paper"
                       : isGiveGold
-                        ? "border-ink bg-[var(--gold)] text-ink hover:-translate-y-0.5"
-                        : "border-ink-soft/60 bg-white text-ink-soft hover:border-ink hover:text-ink"
+                        ? "border-[3px] border-ink bg-[var(--gold)] text-ink hover:-translate-y-0.5"
+                        : "border-[2.5px] border-ink-soft/60 bg-white text-ink-soft hover:border-ink hover:text-ink"
                   }`}
                 >
                   {tabItem.icon}
@@ -334,9 +335,9 @@ export default function Dashboard({
                 onClick={() => setTab(tabItem.id)}
                 className={`flex min-h-12 flex-col items-center justify-center gap-0.5 px-1 py-1 font-sketch text-xs font-bold transition-all sketch-c ${
                   active
-                    ? "border-[2px] border-ink bg-[var(--marker-yellow)] text-ink"
+                    ? "border-[2px] border-ink bg-ink text-paper"
                     : isGiveGold
-                      ? "border-[2px] border-ink bg-[var(--gold)] text-ink"
+                      ? "border-[3px] border-ink bg-[var(--gold)] text-ink"
                       : "text-ink-soft"
                 }`}
               >

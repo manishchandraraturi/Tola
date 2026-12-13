@@ -119,7 +119,7 @@ export function DemoTour({
 
   if (step === 0) {
     return (
-      <div className="fixed bottom-24 left-4 z-50 sm:bottom-8 sm:left-8">
+      <div className="fixed bottom-24 left-4 z-50">
         <SketchButton
           tone="gold"
           onClick={() => setTourStep(1)}

@@ -23,7 +23,7 @@ export function getStepperState(slip: Pick<
 >): { currentIndex: number; captionKey: TranslationKey | null } {
   if (slip.status === "ISSUED") {
     return {
-      currentIndex: 1,
+      currentIndex: 0,
       captionKey:
         slip.wastageProposalStatus === "PENDING"
           ? "stepper.waitYou"
@@ -31,7 +31,7 @@ export function getStepperState(slip: Pick<
     };
   }
   if (slip.status === "WORKING") {
-    return { currentIndex: 2, captionKey: "stepper.checkPiece" };
+    return { currentIndex: 1, captionKey: "stepper.making" };
   }
   if (slip.status === "RETURNED") {
     return {
@@ -108,7 +108,7 @@ export function SlipStepper({
                 {current && captionKey && (
                   <span
                     className={cn(
-                      "mt-1 rounded-full border border-[var(--orange-line)] bg-[var(--orange-fill)] px-2 py-0.5 font-sketch font-bold leading-tight text-[#9C5716]",
+                      "mt-1.5 inline-block min-w-[5.5rem] max-w-full whitespace-normal rounded-lg border border-[var(--orange-line)] bg-[var(--orange-fill)] px-2 py-0.5 text-center font-sketch font-bold leading-tight text-[#9C5716] line-clamp-2",
                       compact ? "text-[11px]" : "text-xs"
                     )}
                   >

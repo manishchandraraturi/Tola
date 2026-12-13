@@ -17,7 +17,7 @@ describe("SlipStepper & WastageMeter (P13-03)", () => {
         karigarApproved: false,
         payment: null,
       })
-    ).toEqual({ currentIndex: 1, captionKey: "stepper.waitKarigar" });
+    ).toEqual({ currentIndex: 0, captionKey: "stepper.waitKarigar" });
 
     expect(
       getStepperState({
@@ -27,7 +27,7 @@ describe("SlipStepper & WastageMeter (P13-03)", () => {
         karigarApproved: true,
         payment: null,
       })
-    ).toEqual({ currentIndex: 2, captionKey: "stepper.checkPiece" });
+    ).toEqual({ currentIndex: 1, captionKey: "stepper.making" });
 
     expect(
       getStepperState({

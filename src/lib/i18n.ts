@@ -816,6 +816,7 @@ const en = {
   "stepper.checkPiece": "Check the piece",
   "stepper.waitYou": "Waiting for you",
   "stepper.waitPay": "Waiting to pay",
+  "stepper.making": "Being made",
 
   "jobs.tabNeeds": "Needs you",
   "jobs.tabWithKarigar": "With karigars",
@@ -1742,6 +1743,7 @@ const hi: Record<TranslationKey, string> = {
   "stepper.checkPiece": "गहना जाँचें",
   "stepper.waitYou": "आपका इंतज़ार",
   "stepper.waitPay": "भुगतान बाकी",
+  "stepper.making": "बन रहा है",
 
   "jobs.tabNeeds": "आपकी बारी",
   "jobs.tabWithKarigar": "कारीगर के पास",
@@ -2666,6 +2668,7 @@ const kn: Record<TranslationKey, string> = {
   "stepper.checkPiece": "ಆಭರಣ ಪರಿಶೀಲಿಸಿ",
   "stepper.waitYou": "ನಿಮ್ಮ ಕಾಯುವಿಕೆ",
   "stepper.waitPay": "ಪಾವತಿ ಬಾಕಿ",
+  "stepper.making": "ತಯಾರಾಗುತ್ತಿದೆ",
 
   "jobs.tabNeeds": "ನಿಮ್ಮ ಸರದಿ",
   "jobs.tabWithKarigar": "ಕಾರಿಗರ್ ಬಳಿ",
