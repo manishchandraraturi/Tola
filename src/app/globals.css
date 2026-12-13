@@ -271,6 +271,17 @@
 }
 .tola-float { animation: tola-float 5s ease-in-out infinite; }
 
+/* Gentle float for the Goldie widget (P12-04c) */
+@keyframes float {
+  0% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+  100% { transform: translateY(0px); }
+}
+.animate-float { animation: float 3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-float { animation: none; }
+}
+
 @keyframes tola-pop {
   0% { transform: scale(0.6); opacity: 0; }
   70% { transform: scale(1.08); }
