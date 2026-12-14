@@ -1,315 +1,268 @@
 <div align="center">
 
-<img src="assets/hero.png" alt="Tola: gold accounts that both sides trust" width="100%"/>
+# Tola
 
-# 🪙 Tola
+### Gold accounts that both sides trust
 
-### Gold accounts that both sides trust.
-**Every gram. One record. Two signatures.**
+**One shared record for gold job-work. Nothing changes unless both the jeweller and the karigar agree.**
 
-A dual-signed digital ledger for gold job-work between **jewellers** and **karigars** (craftsmen).  
-No more paper slips. No more *"I said 3%!" / "No, we said 4%!"*
-
-![Next.js](https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
-![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=for-the-badge&logo=prisma&logoColor=white)
-![Tailwind](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
-![Vitest](https://img.shields.io/badge/tests-399_passing-2ea44f?style=for-the-badge&logo=vitest&logoColor=white)
-![PWA](https://img.shields.io/badge/PWA-offline--first-F5A623?style=for-the-badge)
-![i18n](https://img.shields.io/badge/EN_·_हिन्दी_·_ಕನ್ನಡ-8B5CF6?style=for-the-badge)
-
-[**✨ Features**](#-features) · [**🚀 Quick start**](#-quick-start) · [**🛡️ Security**](#️-security--trust) · [**🧱 Stack**](#-tech-stack) · [**🗺️ Roadmap**](#️-roadmap)
+Tech4Bharat 2026 | GAVS Hackathon | Problem 2.2, Jeweltech
 
 </div>
 
----
-
-## 😤 Why Tola exists
-
-In India's gold trade, jewellers hand raw gold to karigars for job-work. Today that runs on **notebook slips, verbal wastage deals, phone-call deadlines and month-end squaring**. With no shared record, every doubt becomes a dispute. Karigars (the least powerful side) wait weeks for pay, and jewellers lose gold with no trail.
-
-<img src="assets/problem.png" alt="The problem: gold leaves the counter on trust" width="100%"/>
-
-> 🔨 Karigars hand-make about **55%** of India's manufactured gold jewellery, and only 15–20% of manufacturing units are organised *(World Gold Council)*. There are roughly **5 million** karigars *(trade estimate, Art of Jewellery, 2025)*.
-
-<img src="assets/people.png" alt="Jeweller, karigar, customer, refiner" width="100%"/>
-
-**Tola gives all four one simple, shared record.**
+![Tola](assets/readme/01-cover.png)
 
 ---
 
-## ✨ Features
+## Overview
 
-### 📝 One slip, signed by both
+In India, jewellers give gold to karigars (artisan goldsmiths) to make jewellery. Today that work is tracked on paper slips and by word of mouth. Wastage is agreed verbally, deadlines are chased by phone and accounts are settled at month end. With no shared record, every doubt becomes a dispute, and the karigar, who has the least power, waits weeks to be paid.
 
-<img src="assets/solution.png" alt="Gold slip signed by jeweller and karigar" width="100%"/>
+Tola replaces that with one digital record that both sides must agree to. Every important step needs a code from the other party, checked on the server. Every change is written to a tamper-evident ledger. Four assistants help with data entry, deadlines, fair-loss checks and settlement, but they only suggest. People decide, and every number comes from code.
 
-### 🔐 The one rule: *"Nothing changes without both taps."*
+**Who it is for.** Jewellers and karigars who have a smartphone and an internet connection. Tola is built to be easy for people who do not type much: voice entry, scale photos, picture-based screens and three languages. A karigar can also use a phone shared with his jeweller or a helper.
 
-```mermaid
-flowchart LR
-    A["📝 ISSUE<br/>weigh, snap the scale,<br/>both confirm"] --> B["⚒️ WORK<br/>live gold balance,<br/>visible to both"]
-    B --> C["📦 RETURN<br/>piece + scrap weighed,<br/>wastage worked out"]
-    C --> D["💸 SETTLE<br/>both approve,<br/>UPI payout on a clock"]
-```
+---
 
-<img src="assets/today-vs-tola.png" alt="Today versus with Tola" width="100%"/>
+## The problem
 
-### 🤖 Four AI agents, one job: keep it fair
+![The problem](assets/readme/02-problem.png)
 
-> **AI suggests. People approve. The AI never changes a number on its own.**
+- Karigars hand-make about 55 percent of India's manufactured gold jewellery, and only 15 to 20 percent of manufacturing units are organised (World Gold Council).
+- There are roughly 5 million karigars (trade estimate, Art of Jewellery, 2025).
+- Tax tribunal orders (ITAT) show jewellers tracking gold issued to karigars in spreadsheets and vouchers, and a wastage claim questioned because no day-to-day loss records existed.
 
-<img src="assets/agents.png" alt="Scribe, Watcher, Fair-wastage, Settler" width="100%"/>
+## Not digital paper
 
-| Agent | What it does |
+![Not digital paper](assets/readme/03-not-just-digital.png)
+
+A digital notebook still lets one person edit the numbers. Tola changes who holds the power:
+
+| Paper, WhatsApp, Excel | Tola |
 |---|---|
-| 🎙️ **Scribe** | Speak in Kannada / Hindi / English or snap the scale. Reads the weight and fills the slip. |
-| 👁️ **Watcher** | Tracks due dates, puts wedding orders first, warns early, shares a customer status link. |
-| ⚖️ **Fair-Wastage** | Compares each job with the pair's history and trade benchmarks using statistical anomaly detection. Flags outliers gently ("higher than usual"), **never accusingly**. |
-| 💰 **Settler** | Builds both statements, starts the payment clock, generates the UPI deep link, waits for both approvals. |
+| Anyone can change it later | Nothing changes unless both sides confirm with a code |
+| The karigar has no proof | The karigar has his own account on his phone |
+| Loss is argued at month end | Loss is checked on the day the piece returns |
+| Payment happens when someone remembers | A 24-hour payment clock and a UPI link |
+| Wedding dates are forgotten | Wedding orders come first, with early warnings |
 
-### 🤝 Disputes, without the drama
+---
 
-- **Wastage counter-proposals.** Karigar disagrees? Counter-propose; the jeweller accepts or declines.
-- **Dispute flag.** Either side can raise one. **Settlement is blocked** until resolved, and the accused party can't resolve it alone.
-- **Payment clock.** Jeweller pays via UPI link/QR and enters the reference; the karigar confirms receipt with an OTP. *Paid on a clock, not on mood.*
+## How it works
 
-### 🌐 Public links: no login, no leaks
+![Two-sided workflow](assets/readme/04-two-sided-workflow.png)
 
-| Link | For | Shows |
+| Step | Jeweller | Karigar |
 |---|---|---|
-| `/status/[token]` 💍 | **Customer** | Order progress and ETA only. Strict whitelist: no weights, wastage or financials. |
-| `/refiner/[token]` 🔥 | **Refiner** | Log recovered scrap gold (`ScrapLot`) with a clear trail of where it came from. |
-| `/passport/[token]` 🪪 | **Karigar** (opt-in) | **Karigar Passport**: delivered jobs, on-time %, average wastage. Zero PII. A portable trust record. |
-
-### 📱 Built for the real workshop
-
-Low literacy, patchy signal, cheap phones, so:
-
-- 🎤 Voice and photo entry instead of typing
-- 📴 **Offline-first PWA**: actions queue in IndexedDB and sync when signal returns
-- 🌏 Full **English / हिन्दी / ಕನ್ನಡ** (Noto Sans)
-- ✏️ A hand-drawn **Sketch Notebook** design system that feels like the paper slip it replaces
-
-<img src="assets/different.png" alt="Why Tola is different" width="100%"/>
+| 1. Give gold | Creates the slip by typing, speaking or photographing the scale | Receives it and confirms with a code |
+| 2. Piece comes back | Weighs the piece and any scrap | Sees the wastage at once |
+| 3. Not right? | Answers a counter-offer or dispute | Can ask for another percentage or raise a problem. Payment waits |
+| 4. Both agree | Approves with a code | Approves with a code |
+| 5. Pay on a clock | Gets the bill, a UPI link and a QR code, due in 24 hours | Sees that money is due |
+| 6. Locked in | Anyone can press Check record | Confirms the money received with a code |
 
 ---
 
-## 🛡️ Security & trust
+## The four assistants
 
-| | |
+![Four assistants](assets/readme/05-four-helpers.png)
+
+| Assistant | What it does | Outcome |
+|---|---|---|
+| Scribe | Reads spoken or typed text, or a scale photo, and fills the slip for review | No typing, fewer mistakes |
+| Watcher | Watches due dates, puts wedding orders first, warns the jeweller, karigar and customer | No late weddings |
+| Fair-wastage | Compares the loss with the agreed percentage and past jobs, and explains it in plain words | No accusations, no fights |
+| Settler | Checks the numbers, makes the bill, starts the 24-hour clock and prepares the UPI link | Karigar paid faster |
+
+Ground rules: AI suggests, both people decide, and every number comes from code. The AI can reword a verdict or a reminder; it never computes a figure or changes a decision. Every run is logged in the Agent Trace.
+
+---
+
+## Features
+
+**Two-sided signing**
+- Issue, karigar confirmation, return approval, settlement and payment receipt each need a 6-digit code from the right person.
+- Codes are stored only as hashes, expire after 5 minutes, work once and allow 3 attempts.
+
+**Fairness for the karigar**
+- Counter-offer on wastage: the jeweller accepts or declines.
+- Dispute flag: either side can raise one, settlement is blocked and the history is kept.
+- Karigar Passport: delivered jobs, on-time percentage and average wastage. It is opt-in, revocable and shows no phone number or amounts.
+
+**Payment**
+- 24-hour payment clock, UPI link and QR code.
+- The karigar confirms receipt with a code. If he has no UPI id saved, Tola asks for one and never guesses an address.
+
+**Proof**
+- Append-only ledger with SHA-256 hash-linked entries.
+- Check record shows where a break happens. Settled slips carry an HMAC-signed receipt.
+- Printable statements and CSV export.
+
+**Trade details**
+- Purity and fine weight, an agreed labour rate on each slip, and scrap reconciliation.
+- Refiner link: recovered scrap stays pending until the jeweller acknowledges it with a code, and one lot cannot exceed 5 percent of the gold issued.
+- Customer status link with no login, showing progress only.
+- Several shops can share a karigar. Each shop sees only its own data.
+
+**Easy to use**
+- Picture-based job steps, a wastage meter and large touch targets.
+- Voice entry in English, Hindi and Kannada, and scale-photo reading.
+- English, Hindi and Kannada across the main screens.
+- Installable web app. Drafts queue offline and sync later; signing needs a connection by design.
+- Play demo guided tour in demo mode.
+
+---
+
+## Why people switch
+
+![Why jewellers pay and karigars join](assets/readme/06-why-join.png)
+
+## Impact and scale
+
+![Impact and scale](assets/readme/07-impact-and-scale.png)
+
+The revenue figure on the slide is an example, not a forecast: 1 percent of 5 million karigars is about 5,000 jewellers at 10 karigars each, which is about Rs 3 crore a year at the proposed Rs 499 a month.
+
+---
+
+## Security and trust
+
+| Area | What Tola does |
 |---|---|
-| ⛓️ **Tamper-evident ledger** | Append-only, SHA-256 hash-linked entries (`seq`, `prevHash`, `actor`, `proof`). Edit, reorder or delete a record and the chain breaks and is flagged instantly. |
-| 🔑 **OTP signatures** | Issue, return approval and settlement need a 6-digit OTP: hash-only storage, 5-minute expiry, 3 attempts. |
-| 🙈 **Strict data isolation** | PIN-based auth for jeweller and karigars. A karigar sees **only** their own slips, balances and ledger entries. |
-| ✅ **Server-side validation** | Every API route validates strictly on the server. |
-| 🔥 **Refiner trust** | A refiner's public link can log recovered scrap, but the lot starts `PENDING`. It only reduces wastage after the jeweller acknowledges it with an OTP, and it can never push the slip past the grams issued. |
+| Server-side signing | The server checks the code, the signing party and slip ownership. The screen alone cannot approve anything |
+| Ledger | Append-only, SHA-256 hash-linked. Editing, deleting or reordering an entry breaks the chain |
+| Data isolation | Each shop sees only its own slips and karigars. A karigar sees only his own account |
+| Login | PIN login with lockout after repeated failures, signed expiring sessions |
+| Public links | Customer, refiner and Passport links use separate random tokens and show only whitelisted fields |
+| AI safety | User text reaches the model inside data tags, the answer is validated, accusatory wording is rejected, a daily cap limits calls |
+| Route coverage | A test discovers every API route and fails if one is left unclassified |
 
-A fuller account — including what each control does *not* protect — is in [`SECURITY.md`](./SECURITY.md).
-
----
-
-## 💡 Who wins
-
-<img src="assets/impact.png" alt="Impact for karigars, jewellers, customers, refiners" width="100%"/>
+What it does not protect: whoever runs the database could rebuild the whole chain, so the ledger is tamper-evident, not tamper-proof. Publishing the latest ledger hash outside the server is on the roadmap. See [SECURITY.md](SECURITY.md) for the full account.
 
 ---
 
-## 🧱 Tech stack
+## Quick start
 
-| Layer | Choice |
-|---|---|
-| Framework | Next.js 16 (App Router) + React 19 |
-| Language | TypeScript |
-| UI | Tailwind CSS 4, shadcn/ui, custom Sketch Notebook design system |
-| Database | Prisma ORM + **SQLite** (prototype). PostgreSQL is the production design |
-| Testing | Vitest: **399 passing tests** across 27 files |
-| Architecture | Full-stack Next.js, server-side API routes, offline-first PWA |
-
----
-
-## 🚀 Quick start
-
-**Requirements:** Node.js 20+ and npm.
+Requirements: Node.js 20 or later and npm.
 
 ```bash
-# 1. Clone
-git clone https://github.com/manishchandraraturi/tola.git
-cd tola
-
-# 2. Install (also runs `prisma generate`)
+git clone https://github.com/manishchandraraturi/Tola.git
+cd Tola
 npm install
-
-# 3. Configure the database
-echo 'DATABASE_URL="file:./db/custom.db"' > .env
-
-# 4. Create the SQLite database
-npm run db:push
-
-# 5. Run (demo mode: the OTP is shown, and the demo reset/tamper routes work)
-NEXT_PUBLIC_DEMO=1 DEMO_RESET_ENABLED=1 npm run dev
 ```
 
-Open **http://localhost:3000** 🎉 — demo PINs **1234** (jeweller), **1111 / 2222 / 3333** (karigars).
+Create a `.env` file in the project root:
 
-Optional: add `LYZR_API_KEY` plus any of `LYZR_AGENT_ID`, `LYZR_AGENT_ID_SCRIBE`,
-`LYZR_AGENT_ID_WATCHER`, `LYZR_AGENT_ID_SETTLER` to `.env` to route that agent through Lyzr;
-without them the same endpoint answers from OpenAI, then from the local rule.
+```bash
+DATABASE_URL="file:./db/custom.db"
+AUTH_SECRET="any-long-random-string"
+NEXT_PUBLIC_DEMO=1
+DEMO_RESET_ENABLED=1
+```
 
-### 🎭 Demo mode: `NEXT_PUBLIC_DEMO=1` + `DEMO_RESET_ENABLED=1`
+Create the database, load the demo data and start:
 
-Demo mode is the difference between a watchable staging build and a production one:
+```bash
+npm run db:push
+npm run seed
+npm run dev
+```
 
-| Setting | What it opens |
+Open http://localhost:3000.
+
+**Demo logins:** jeweller PIN `1234`. Karigars: Ravi `1111`, Salma `2222`, Meena `3333`.
+
+For a clean, fast run, build first: `npm run build` then `npm start`. To reset the demo data at any time: `npm run demo:reset`.
+
+### Demo mode
+
+| Setting | What it does |
 |---|---|
-| `NEXT_PUBLIC_DEMO=1` | The 6-digit OTP is shown on the card and kept in the DEMO SMS inbox, because no SMS is sent. Without it, OTP codes are masked in the message log. |
-| `DEMO_RESET_ENABLED=1` | The destructive routes actually run: `POST /api/seed`, `POST /api/seed/scale`, `POST /api/ledger/demo-tamper` (`action: "tamper"` / `"repair"`), and the **RESET** button in the dashboard. With either flag unset they answer **403**. |
+| `NEXT_PUBLIC_DEMO=1` | Shows the 6-digit code on screen (no SMS is sent), the demo banner, the Play demo tour and the Karigar's phone switch. It is public and fixed at build time. Leave it unset for a real deployment |
+| `DEMO_RESET_ENABLED=1` | Allows the reset and tamper demo tools. They also need a jeweller session and the typed word RESET |
 
-Both are needed, and neither is enough on its own. Every destructive route also requires a
-**jeweller session** and a body of `{ "confirm": "RESET" }` — the word must be typed, never read from
-the session, a header or the URL — and is limited to **3 resets per shop per hour**
-(`src/lib/demo-gate.ts`). Tamper only touches an entry belonging to the caller's own shop; repair
-renumbers the whole chain, which is why the ledger head hash on older receipts stops matching after
-a reset. `NEXT_PUBLIC_DEMO` is a **public** variable (`NEXT_PUBLIC_*` is inlined at build time), so it
-is a demo switch, not a secret. Leave both unset for a real deployment.
+### Optional AI keys
 
-A 90-second walkthrough for judges is in [`DEMO_SCRIPT.md`](./DEMO_SCRIPT.md).
+The app works with no AI keys. Each assistant has a deterministic rule path. To route an assistant through a hosted agent, add these to `.env`:
 
-### 📜 Scripts
+| Variable | Assistant |
+|---|---|
+| `LYZR_API_KEY` | Enables Lyzr |
+| `LYZR_AGENT_ID` | Fair-wastage |
+| `LYZR_AGENT_ID_SCRIBE` | Scribe |
+| `LYZR_AGENT_ID_WATCHER` | Watcher |
+| `LYZR_AGENT_ID_SETTLER` | Settler |
+| `OPENAI_API_KEY` | Optional second path and scale-photo reading |
+| `AI_DAILY_CAP` | Daily limit on paid AI calls (default 200) |
+
+Order of use: Lyzr, then OpenAI, then the built-in rules. The Agent Trace shows which path ran.
+
+### Scripts
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Start the dev server on port 3000 |
-| `npm run build` | Production build with strict type checking |
-| `npm start` | Serve the production build |
-| `npm test` | Run all 399 Vitest tests |
-| `npm run test:watch` | Tests in watch mode |
+| `npm run dev` | Development server on port 3000 |
+| `npm run build` / `npm start` | Production build and server |
+| `npm test` | Run all automated tests |
 | `npm run lint` | ESLint |
 | `npm run check:routes` | Route sanity check |
-| `npm run db:push` · `db:generate` · `db:migrate` · `db:reset` | Prisma database tasks |
-
-Deploying to Vercel or Render, or moving to PostgreSQL? See [`DEPLOYMENT.md`](./DEPLOYMENT.md).
-
----
-
-## ✅ Quality
-
-- 🧪 **399 tests**: ledger integrity (tampering, reordering, deletion), auth privacy, cross-tenant isolation, OTP expiry/reuse, payment flows, refiner scrap acknowledgement, fair-wastage bands, AI cache/daily cap/prompt-injection defence, Lyzr agent coverage, i18n parity and offline signature gating
-- 🧹 **0 lint errors · 0 TypeScript errors**
-- 📦 **Production build verified**, Prisma client generated via `postinstall`
+| `npm run db:push` / `db:migrate` / `db:generate` | Database tasks |
+| `npm run seed` | Load demo data into an empty database |
+| `npm run demo:reset` | Wipe and reload the demo data |
+| `npm run build:pg` | Production build against PostgreSQL |
 
 ---
 
-## 🗂️ Project structure
+## Quality
+
+- More than 400 automated tests cover the ledger (tampering, reordering, deletion), authentication and privacy, cross-shop isolation, code expiry and reuse, payments, refiner scrap, fair-wastage bands, AI cache, cap and prompt-injection defence, translation parity and offline signature gating.
+- TypeScript and ESLint report no errors.
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| App | Next.js 16 (App Router), React 19, TypeScript |
+| Interface | Tailwind CSS 4, shadcn/ui, a hand-drawn Sketch Notebook style |
+| Data | Prisma with SQLite for the prototype. A PostgreSQL schema is generated for production |
+| AI | Lyzr agents, an OpenAI-compatible fallback and deterministic rules |
+| Validation and tests | Zod, Vitest, ESLint |
+
+## Project structure
 
 ```
-src/
-├─ app/api/            # auth, slips, ledger, agents, otp, payments
-├─ lib/                # tola.ts (ledger + math), auth.ts, otp.ts, i18n.ts
-└─ components/tola/    # dashboard, karigar-view, sketch UI
-prisma/schema.prisma   # data models
-tests/                 # Vitest suites
-assets/                # README images
+src/app/api/        auth, slips, ledger, agents, otp, payments, refiner
+src/lib/            tola.ts (ledger and maths), auth.ts, otp.ts, i18n.ts, llm.ts, agents.ts
+src/components/tola dashboard, karigar view, give-gold flow, job stepper, Sketch UI
+prisma/             schema, migrations, seed script
+tests/              Vitest suites
+assets/readme/      README images
 ```
 
 ---
 
-## 🧭 Prototype vs Production
+## Status today and what comes next
 
-This prototype uses Next.js 16 + SQLite. The pitch deck proposes FastAPI + PostgreSQL for
-production; the Lyzr half already runs here, for whichever agent ids are configured.
+![Status and next steps](assets/readme/08-status-and-next.png)
 
-| | This repository (running now) | Pitch deck / production design |
-|---|---|---|
-| Web + API | **Next.js 16 App Router**, React 19, TypeScript | Python **FastAPI** services |
-| Database | **Prisma + SQLite** (`db/custom.db`), one file | **PostgreSQL**, managed, with backups |
-| Agents | In-process rules in `src/lib/agents.ts`; **Lyzr** for all four agents (one id each), OpenAI wording and a deterministic rule as fallbacks, via `src/lib/llm.ts` | **Lyzr**-hosted orchestration as the primary path (now built; production adds managed credentials and monitoring) |
-| Messaging | `NotificationLog` demo outbox | WhatsApp Cloud API / SMS gateway |
-| Payments | UPI **deep links** only; no money moves | PSP integration and settlement reconciliation |
-| Auth | PIN + scrypt hash, signed cookie session | OIDC / phone OTP through a provider |
+**Working now.** Two-sided signing, counter-offer, dispute, the 24-hour payment clock, the ledger check and signed receipts, the four assistants, the customer and refiner links, the Karigar Passport, English, Hindi and Kannada, and offline drafts.
 
-The running app is Next.js on SQLite; FastAPI and a hosted PostgreSQL are still the production
-design (the repo carries a generated Postgres schema and `build:pg`, but no production deployment
-has been performed). Lyzr is built, but only for the agents whose ids are configured. It is the
-design plus real code, not a claim that every right-hand column item is running.
+**Simulated in the demo.** SMS and WhatsApp delivery (messages appear in an in-app outbox), the UPI payout itself (Tola builds the link and records the reference but does not move money), the sample data and the wastage benchmark ranges.
 
----
+**Not built yet.** A public production deployment on PostgreSQL, WhatsApp Business delivery, staff and helper logins, more languages, publishing the ledger hash outside the server, loan partners for the Passport, and a pilot with real jewellers and karigars. No field survey is claimed.
 
-## 🧠 AI providers: Lyzr → OpenAI → rules
+## Documents
 
-Every agent has a deterministic path, so the app works with no AI keys at all. A hosted model may
-reword the verdict or the reminder; it never computes a number or changes a decision.
+[SECURITY.md](SECURITY.md) | [DEPLOYMENT.md](DEPLOYMENT.md) | [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | [SLIDE_TRACEABILITY.md](SLIDE_TRACEABILITY.md)
 
-| Agent | Route | Lyzr agent id | What the model may write |
-|---|---|---|---|
-| ⚖️ Fair-Wastage | `GET /api/agents/fairwastage` | `LYZR_AGENT_ID` | A neutral rewrite of a verdict already computed by `fairVerdict` |
-| 🎙️ Scribe | `POST /api/agents/scribe` | `LYZR_AGENT_ID_SCRIBE` | The slip fields it hears; the regex parse fills any gap |
-| 👁️ Watcher | `GET /api/agents/watcher` | `LYZR_AGENT_ID_WATCHER` | One reminder sentence per alert; ranking and dates stay local |
-| 💰 Settler | `POST /api/agents/settler` | `LYZR_AGENT_ID_SETTLER` | A 3-sentence summary of numbers the app already decided |
+## Sources
 
-- **One id per agent, so each fails alone.** `LYZR_API_KEY` plus that agent's id enables Lyzr for it
-  (8 s Fair-Wastage, 5 s Scribe and Watcher, 4 s Settler). With no id the route goes straight to the
-  OpenAI seam; a bad key, a timeout or JSON that fails the schema drops to the next path; with no
-  keys at all nothing leaves the machine. The cron (`GET /api/agents/watcher/run`) still drafts with
-  OpenAI → rule; only the on-demand Watcher route asks Lyzr.
-- **The response says which path ran.** Fair-Wastage and Settler return `source: lyzr | llm | cached |
-  rule`, Watcher marks each alert `lyzr | llm | rule`, and Scribe returns `lyzr | llm | regex`.
-- **No key → deterministic code.** `scribeParse` (regex + Kannada/Hindi digit maps), `watcherAlerts`
-  (date rules and ranking), `fairVerdict` (pair history + trade benchmarks),
-  `makingCharges`/`computeWastage` (the money).
-- **Guardrail.** Fair-Wastage, Watcher and Settler discard any model sentence containing an
-  accusatory word (`isAccusatory` in `src/lib/agents.ts`) and keep the template.
-- **Prompt-injection defence.** Free text (job names, the Scribe transcript) reaches the model inside
-  `<data>…</data>` with a rule to treat it as data, never instructions (`tests/ai-safety.test.ts`).
-- **Cost controls.** `AI_DAILY_CAP` (default 200) counts today's `lyzr`/`openai` `AgentRun` rows and
-  refuses further paid calls once reached; a 24-hour per-process cache keyed by shop + prompt serves
-  a repeated answer for free (`llm:` and `lyzr:` namespaces, only successes cached).
-- **Every attempt is recorded.** `AgentRun` rows (AI agents → **Agent Trace**) show agent, provider
-  (`Lyzr`, `LLM` or `Rule`), latency, fallback flag and timestamp, scoped to the signed-in jeweller.
-  Inputs are redacted and truncated to 200 characters, so no phone number is stored.
-- **Configuration is optional:** `LYZR_API_KEY` + one or more `LYZR_AGENT_ID*` vars, and/or
-  `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` (default `gpt-4o-mini`). A bad key, a slow
-  model or invalid JSON degrades to the next path; it never blocks a jeweller.
-
-🎭 **Demo adapters.** WhatsApp/SMS, UPI payouts and voice/photo input are real interfaces running as
-**DEMO** adapters, visibly labelled in the UI.
-
----
-
-## 🚀 Deployment
-
-Two build paths, same app:
-
-| Command | Database | Use |
-|---|---|---|
-| `npm run build` | SQLite (`prisma/schema.prisma`) | A laptop, a demo box, one host with a disk |
-| `npm run build:pg` | PostgreSQL (`prisma/schema.postgres.prisma`, a generated mirror) | Vercel / Neon, where there is no writable disk |
-
-Environment variables, the one-time Neon seed, `node scripts/smoke.mjs` (five anonymous probes plus
-the full two-session lifecycle), backup/restore and key rotation are in
-[`DEPLOYMENT.md`](./DEPLOYMENT.md). `tests/schema-parity.test.ts` fails if the Postgres mirror drifts
-from the SQLite schema.
-
----
-
-## 🗺️ Roadmap
-
-<img src="assets/business.png" alt="Business model and roadmap" width="100%"/>
-
-| NOW | NEXT | THEN |
-|---|---|---|
-| Issue, return, settle with voice and photo | Refiner link and customer status link | Karigar Passport and partner credit |
+World Gold Council (jewellery market structure, India); ITAT orders (Sanghi Jewellers; SCG Exports and Sumatichand Gouti Jewellers); West Bengal Authority for Advance Ruling (Aabhushan Jewellers); Art of Jewellery, October 2025 (karigar estimate); IndiaMART and G2 listings of existing jeweller software.
 
 ---
 
 <div align="center">
 
-### Same trade. Same trust. **One record instead of two memories.**
-
-🪙 **Every gram, one record, two signatures.** 🪙
-
-Built by [@manishchandraraturi](https://github.com/manishchandraraturi)  
-⭐ Star the repo if Tola made you smile.
+Every gram, one record, two signatures.
 
 </div>
