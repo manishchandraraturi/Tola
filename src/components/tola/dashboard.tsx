@@ -1124,55 +1124,152 @@ export function Agents({
   onRefresh: () => void;
 }) {
   const { t } = useTranslation();
+  const { toast } = useToast();
   const returnable = state.slips.filter((s) => s.status === "RETURNED");
   const [open, setOpen] = React.useState<AgentId | null>(initialOpen ?? null);
   const [logs, setLogs] = React.useState(initialLogsOpen ?? false);
+  const [watcherBusy, setWatcherBusy] = React.useState(false);
   const toggle = (id: AgentId) => setOpen((cur) => (cur === id ? null : id));
 
   const runs = state.agentRuns ?? [];
   const runsFor = (name: string) =>
     runs.filter((r) => r.agent.toLowerCase().includes(name)).slice(0, 3);
 
+  function lastRunLabel(name: string) {
+    const latest = runsFor(name)[0];
+    if (!latest) return "—";
+    const provider =
+      latest.provider === "rule"
+        ? "Rule"
+        : latest.provider === "lyzr"
+          ? "Lyzr"
+          : latest.provider;
+    return `${fmtDateTime(latest.createdAt)} · ${provider}`;
+  }
+
+  const latestFairSlip = React.useMemo(() => {
+    const candidates = state.slips.filter(
+      (s) => (s.status === "RETURNED" || s.status === "SETTLED") && s.wastageActualPct !== null
+    );
+    return candidates.sort(
+      (a, b) =>
+        new Date(b.settledAt ?? b.createdAt).getTime() -
+        new Date(a.settledAt ?? a.createdAt).getTime()
+    )[0] ?? null;
+  }, [state.slips]);
+
+  const fairBenchmark = React.useMemo(() => {
+    if (!latestFairSlip || !state.benchmarks?.length) return null;
+    const jobLower = latestFairSlip.job.toLowerCase();
+    return (
+      state.benchmarks.find((b) => jobLower.includes(b.keyword.toLowerCase())) ??
+      state.benchmarks[0]
+    );
+  }, [latestFairSlip, state.benchmarks]);
+
+  async function runWatcherCheck() {
+    setWatcherBusy(true);
+    try {
+      const res = await fetch("/api/agents/watcher/run", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? t("agents.watcherRunFailed"));
+      toast({ title: t("agents.watcherRun"), description: data.summary });
+      onRefresh();
+    } catch (e) {
+      toast({
+        title: t("agents.watcherSendFailed"),
+        description: e instanceof Error && e.message ? e.message : t("action.tryAgain"),
+        variant: "destructive",
+      });
+    } finally {
+      setWatcherBusy(false);
+    }
+  }
+
   const cards: Array<{
     id: AgentId;
     title: string;
     doodle: string;
     line: string;
-    live: string;
+    runsWhen: string;
+    looksAt: string;
+    produces: string;
+    lastRun: string;
     recent: AgentRunRow[];
+    onShowMe: () => void;
   }> = [
     {
       id: "scribe",
       title: "Scribe",
       doodle: "mic",
       line: t("helpers.scribeLine"),
-      live: t("helpers.runsToday", { count: runsFor("scribe").length }),
+      runsWhen: t("helpers.scribeRuns"),
+      looksAt: t("helpers.scribeLooks"),
+      produces: t("helpers.scribeProduces"),
+      lastRun: lastRunLabel("scribe"),
       recent: runsFor("scribe"),
+      onShowMe: () => onPrefill(null),
     },
     {
       id: "watcher",
       title: "Watcher",
       doodle: "clock",
       line: t("helpers.watcherLine"),
-      live: t("helpers.remindersCount", { count: state.alerts.length }),
+      runsWhen: t("helpers.watcherRuns"),
+      looksAt: t("helpers.watcherLooks"),
+      produces: t("helpers.watcherProduces"),
+      lastRun: lastRunLabel("watcher"),
       recent: runsFor("watcher"),
+      onShowMe: () => {
+        setOpen("watcher");
+        if (typeof document !== "undefined") {
+          document.getElementById("watcher-reminders")?.scrollIntoView({ behavior: "smooth" });
+        }
+      },
     },
     {
       id: "fair",
       title: "Fair-Wastage",
       doodle: "scale_s",
       line: t("helpers.fairLine"),
-      live: t("helpers.runsToday", { count: runsFor("fair").length }),
+      runsWhen: t("helpers.fairRuns"),
+      looksAt: t("helpers.fairLooks"),
+      produces: t("helpers.fairProduces"),
+      lastRun: lastRunLabel("fair"),
       recent: runsFor("fair"),
+      onShowMe: () => {
+        if (latestFairSlip) {
+          onSelectSlipByNumber(latestFairSlip.number);
+        } else {
+          toggle("fair");
+        }
+      },
     },
     {
       id: "settler",
       title: "Settler",
       doodle: "coins",
       line: t("helpers.settlerLine"),
-      live: t("helpers.readyCount", { count: returnable.length }),
+      runsWhen: t("helpers.settlerRuns"),
+      looksAt: t("helpers.settlerLooks"),
+      produces: t("helpers.settlerProduces"),
+      lastRun: lastRunLabel("settler"),
       recent: runsFor("settler"),
+      onShowMe: () => {
+        if (returnable[0]) {
+          onSelectSlipByNumber(returnable[0].number);
+        } else {
+          toggle("settler");
+        }
+      },
     },
+  ];
+
+  const togetherSteps = [
+    t("helpers.together1"),
+    t("helpers.together2"),
+    t("helpers.together3"),
+    t("helpers.together4"),
   ];
 
   return (
@@ -1182,35 +1279,182 @@ export function Agents({
         <SectionTitle>{t("nav.agents")}</SectionTitle>
       </div>
 
+      {/* How they work together */}
+      <SketchBox tone="paper" variant="a" className="space-y-2 px-4 py-4">
+        <p className="font-sketch text-lg font-bold text-ink">{t("helpers.togetherTitle")}</p>
+        <div className="flex flex-wrap items-center gap-2 font-sketch text-sm font-bold text-ink">
+          {togetherSteps.map((step, idx) => (
+            <React.Fragment key={step}>
+              <span className="border-[2px] border-ink bg-white px-2.5 py-1 sketch-c">{step}</span>
+              {idx < togetherSteps.length - 1 && (
+                <span aria-hidden="true" className="text-base text-ink-soft">
+                  →
+                </span>
+              )}
+            </React.Fragment>
+          ))}
+        </div>
+        <p className="font-hand text-base text-ink-soft">{t("helpers.togetherNote")}</p>
+      </SketchBox>
+
+      {/* Four helper cards */}
       <div className="grid gap-4 sm:grid-cols-2">
         {cards.map((card) => {
           const isOpen = open === card.id;
           return (
-            <SketchBox key={card.id} tone="white" variant="c" className="overflow-hidden">
-              <button
-                type="button"
-                onClick={() => toggle(card.id)}
-                aria-expanded={isOpen}
-                className="flex min-h-24 w-full items-center gap-4 px-4 py-4 text-left hover:bg-[var(--marker-yellow-soft)]/30"
-              >
-                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-[2.5px] border-ink bg-[var(--marker-yellow-soft)]">
-                  <img
-                    src={`/doodles/${card.doodle}.png`}
-                    alt={card.title}
-                    className="h-11 w-11 object-contain"
-                  />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-sketch text-xl font-bold text-ink">{card.title}</span>
-                  <span className="block font-hand text-base text-ink-soft">{card.line}</span>
-                  <span className="mt-1 inline-block font-sketch text-sm font-bold text-[var(--blue-ink)]">
-                    {card.live}
+            <SketchBox key={card.id} tone="white" variant="c" className="flex flex-col overflow-hidden">
+              <div className="flex-1 space-y-3 px-4 py-4">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[2.5px] border-ink bg-[var(--marker-yellow-soft)]">
+                    <img
+                      src={`/doodles/${card.doodle}.png`}
+                      alt={card.title}
+                      className="h-10 w-10 object-contain"
+                    />
                   </span>
-                </span>
-                <ChevronDown
-                  className={`h-5 w-5 shrink-0 text-ink-soft transition-transform ${isOpen ? "rotate-180" : ""}`}
-                />
-              </button>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-sketch text-xl font-bold text-ink">{card.title}</p>
+                    <p className="font-hand text-base text-ink-soft">{card.line}</p>
+                  </div>
+                </div>
+
+                {/* Four short labelled lines */}
+                <dl className="space-y-1 border-t-2 border-dashed border-ink-soft/30 pt-2 font-hand text-sm text-ink">
+                  <div className="flex gap-1.5">
+                    <dt className="shrink-0 font-sketch font-bold text-ink-soft">{t("helpers.runsWhen")}:</dt>
+                    <dd>{card.runsWhen}</dd>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <dt className="shrink-0 font-sketch font-bold text-ink-soft">{t("helpers.looksAt")}:</dt>
+                    <dd>{card.looksAt}</dd>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <dt className="shrink-0 font-sketch font-bold text-ink-soft">{t("helpers.produces")}:</dt>
+                    <dd>{card.produces}</dd>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <dt className="shrink-0 font-sketch font-bold text-ink-soft">{t("helpers.lastRun")}:</dt>
+                    <dd>{card.lastRun}</dd>
+                  </div>
+                </dl>
+
+                {/* Watcher live reminders preview */}
+                {card.id === "watcher" && (
+                  <div id="watcher-reminders" className="space-y-2 border-t-2 border-dashed border-ink-soft/30 pt-3">
+                    {state.alerts.length === 0 ? (
+                      <div className="flex items-center gap-2 font-hand text-base text-ink-soft">
+                        <img src="/doodles/clock.png" alt="" className="h-8 w-8 object-contain" />
+                        <span>{t("agents.allQuiet")}</span>
+                      </div>
+                    ) : (
+                      state.alerts.slice(0, 3).map((a) => {
+                        const slipMatch = state.slips.find((s) => s.number === a.slipNumber);
+                        const wedding = slipMatch?.isWedding || a.level === "wedding-soon";
+                        return (
+                          <button
+                            key={a.slipNumber + a.level}
+                            type="button"
+                            onClick={() => onSelectSlipByNumber(a.slipNumber)}
+                            className="flex min-h-12 w-full flex-wrap items-center gap-2 border-[2px] border-ink-soft/50 bg-paper px-3 py-2 text-left font-hand text-sm sketch-c hover:border-ink"
+                          >
+                            <span className="font-sketch font-bold text-ink">{a.job}</span>
+                            {wedding && (
+                              <span
+                                className="stamp"
+                                style={{
+                                  background: "var(--salmon-fill)",
+                                  border: "2px solid var(--marker-red)",
+                                  color: "var(--marker-red)",
+                                }}
+                              >
+                                {t("slips.wedding")}
+                              </span>
+                            )}
+                            <span className="ml-auto font-sketch text-xs font-bold text-ink-soft">
+                              {a.daysLeft <= 0
+                                ? t("common.overdue")
+                                : t("common.daysLeft", { days: a.daysLeft })}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                    <SketchButton
+                      tone="yellow"
+                      className="min-h-12 w-full text-base"
+                      disabled={watcherBusy}
+                      onClick={() => void runWatcherCheck()}
+                    >
+                      {watcherBusy ? t("agents.sending") : t("msg.runCheckNow")}
+                    </SketchButton>
+                  </div>
+                )}
+
+                {/* Fair-wastage live returned job preview */}
+                {card.id === "fair" && (
+                  <div className="space-y-2 border-t-2 border-dashed border-ink-soft/30 pt-3">
+                    {!latestFairSlip ? (
+                      <div className="flex items-center gap-2 font-hand text-base text-ink-soft">
+                        <img src="/doodles/scale_s.png" alt="" className="h-8 w-8 object-contain" />
+                        <span>{t("helpers.returnToSee")}</span>
+                      </div>
+                    ) : (
+                      <div className="space-y-1 border-[2px] border-ink-soft/50 bg-paper px-3 py-2 sketch-c">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onSelectSlipByNumber(latestFairSlip.number)}
+                            className="font-sketch text-base font-bold text-[var(--blue-ink)] underline"
+                          >
+                            #{latestFairSlip.number} · {latestFairSlip.job}
+                          </button>
+                          <span className="font-sketch text-sm font-bold text-ink">
+                            {t("detail.actualPct", { pct: latestFairSlip.wastageActualPct ?? 0 })} ·{" "}
+                            {t("detail.agreedPct", { pct: latestFairSlip.wastageAgreedPct })}
+                          </span>
+                        </div>
+                        {fairBenchmark && (
+                          <p className="font-hand text-sm text-ink-soft">
+                            {t("helpers.normalRange", {
+                              range: `${fairBenchmark.minPct}%–${fairBenchmark.maxPct}%`,
+                            })}
+                          </p>
+                        )}
+                        <p className="font-hand text-sm text-ink">
+                          {latestFairSlip.fairFlag ??
+                            t("helpers.fairNormal", {
+                              actual: latestFairSlip.wastageActualPct ?? 0,
+                              agreed: latestFairSlip.wastageAgreedPct,
+                            })}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Show me + expand controls */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <SketchButton
+                    tone="gold"
+                    className="min-h-12 flex-1 text-base"
+                    onClick={card.onShowMe}
+                  >
+                    {t("helpers.showMe")}
+                  </SketchButton>
+                  <button
+                    type="button"
+                    onClick={() => toggle(card.id)}
+                    aria-expanded={isOpen}
+                    aria-label={card.title}
+                    className="flex min-h-12 min-w-12 items-center justify-center border-[2px] border-ink-soft/60 bg-white px-3 sketch-c hover:border-ink"
+                  >
+                    <ChevronDown
+                      className={`h-5 w-5 text-ink-soft transition-transform ${isOpen ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                </div>
+              </div>
+
               {isOpen && (
                 <div className="space-y-4 border-t-2 border-dashed border-ink-soft/40 px-4 py-4">
                   <div className="space-y-1.5">
@@ -1237,7 +1481,7 @@ export function Agents({
         })}
       </div>
 
-      {/* Closed accordion for Developer logs */}
+      {/* Closed accordion for Developer details (Agent Trace + AI Status) */}
       <div className="border-[2px] border-ink-soft/60 bg-white sketch-c">
         <button
           type="button"
@@ -1245,7 +1489,10 @@ export function Agents({
           aria-expanded={logs}
           className="flex min-h-12 w-full items-center justify-between px-4 py-3 font-sketch text-base font-bold text-ink"
         >
-          <span>{t("helpers.devLogs")}</span>
+          <span>
+            {t("helpers.devDetails")}
+            <span className="sr-only">{t("helpers.devLogs")}</span>
+          </span>
           <ChevronDown className={`h-5 w-5 transition-transform ${logs ? "rotate-180" : ""}`} aria-hidden="true" />
         </button>
         {logs && (
