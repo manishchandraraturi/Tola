@@ -181,8 +181,12 @@ export default function Dashboard({
   const [resetBusy, setResetBusy] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [moreReportsOpen, setMoreReportsOpen] = React.useState(false);
-  // P12-04: Goldie jumps straight to the agent she was asked about.
-  const [goldieAction, setGoldieAction] = React.useState<GoldieAction | null>(null);
+  // P12-04 / P16-06: Goldie jumps straight to the helper she was asked about.
+  const [goldieRequest, setGoldieRequest] = React.useState<{
+    action: GoldieAction;
+    seq: number;
+  } | null>(null);
+  const [goldieWatcherBusy, setGoldieWatcherBusy] = React.useState(false);
 
   const refresh = React.useCallback(async () => {
     try {
@@ -253,6 +257,19 @@ export default function Dashboard({
     );
   }
   if (!state) return null;
+
+  async function handleGoldieAction(action: GoldieAction) {
+    setGoldieRequest((prev) => ({ action, seq: (prev?.seq ?? 0) + 1 }));
+    setTab("agents");
+    if (action === "reminder") {
+      setGoldieWatcherBusy(true);
+      try {
+        await executeWatcherRun({ onRefresh: refresh, t, toast });
+      } finally {
+        setGoldieWatcherBusy(false);
+      }
+    }
+  }
 
   const selectedSlip = state.slips.find((s) => s.id === selectedSlipId) ?? null;
 
@@ -618,10 +635,20 @@ export default function Dashboard({
         {tab === "karigars" && <Karigars state={state} onRefresh={refresh} />}
         {tab === "agents" && (
           <Agents
-            key={goldieAction ?? "agents"}
+            key={goldieRequest ? `agents-${goldieRequest.seq}` : "agents"}
             state={state}
-            initialOpen={goldieAction === "reminder" ? "watcher" : goldieAction === "wastage" ? "fair" : null}
-            initialLogsOpen={goldieAction === "logs"}
+            initialOpen={
+              goldieRequest?.action === "reminder"
+                ? "watcher"
+                : goldieRequest?.action === "wastage"
+                  ? "fair"
+                  : null
+            }
+            initialLogsOpen={goldieRequest?.action === "logs"}
+            highlightFair={goldieRequest?.action === "wastage"}
+            goldieAction={goldieRequest?.action ?? null}
+            goldieSeq={goldieRequest?.seq ?? 0}
+            externalWatcherBusy={goldieWatcherBusy}
             onPrefill={(d) => { setPrefill({ ...(d ?? {}) }); setTab("issue"); }}
             onSelectSlipByNumber={(n) => { const id = state.slips.find((s) => s.number === n)?.id; if (id) { setSelectedSlipId(id); setTab("slips"); } }}
             onRefresh={refresh}
@@ -632,12 +659,7 @@ export default function Dashboard({
       </main>
 
       {/* P12-04: Goldie floats over every dashboard screen. */}
-      <GoldieWidget
-        onAction={(action) => {
-          setGoldieAction(action);
-          setTab("agents");
-        }}
-      />
+      <GoldieWidget onAction={(action) => void handleGoldieAction(action)} />
       <DemoTour
         role="jeweller"
         onSwitchRole={onOpenKarigar}
@@ -1186,6 +1208,10 @@ export function Agents({
   state,
   initialOpen,
   initialLogsOpen,
+  highlightFair,
+  goldieAction,
+  goldieSeq,
+  externalWatcherBusy,
   onPrefill,
   onSelectSlipByNumber,
   onRefresh,
@@ -1193,6 +1219,10 @@ export function Agents({
   state: StateResponse;
   initialOpen?: AgentId | null;
   initialLogsOpen?: boolean;
+  highlightFair?: boolean;
+  goldieAction?: GoldieAction | null;
+  goldieSeq?: number;
+  externalWatcherBusy?: boolean;
   onPrefill: (draft: ScribeDraft | null) => void;
   onSelectSlipByNumber: (slipNumber: number) => void;
   onRefresh: () => void;
@@ -1204,6 +1234,20 @@ export function Agents({
   const [logs, setLogs] = React.useState(initialLogsOpen ?? false);
   const [watcherBusy, setWatcherBusy] = React.useState(false);
   const toggle = (id: AgentId) => setOpen((cur) => (cur === id ? null : id));
+
+  React.useEffect(() => {
+    if (!goldieSeq || !goldieAction || typeof document === "undefined") return;
+    const targetId =
+      goldieAction === "reminder"
+        ? "helper-card-watcher"
+        : goldieAction === "wastage"
+          ? "helper-card-fair"
+          : "helper-dev-details";
+    const timer = window.setTimeout(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [goldieAction, goldieSeq]);
 
   const runs = state.agentRuns ?? [];
   const runsFor = (name: string) =>
@@ -1367,7 +1411,15 @@ export function Agents({
         {cards.map((card) => {
           const isOpen = open === card.id;
           return (
-            <SketchBox key={card.id} tone="white" variant="c" className="flex flex-col overflow-hidden">
+            <SketchBox
+              key={card.id}
+              id={`helper-card-${card.id}`}
+              tone="white"
+              variant="c"
+              className={`flex flex-col overflow-hidden ${
+                highlightFair && card.id === "fair" ? "ring-4 ring-[var(--gold)]/70" : ""
+              }`}
+            >
               <div className="flex-1 space-y-3 px-4 py-4">
                 <div className="flex items-center gap-3">
                   <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-[2.5px] border-ink bg-[var(--marker-yellow-soft)] sm:h-[72px] sm:w-[72px]">
@@ -1447,10 +1499,10 @@ export function Agents({
                     <SketchButton
                       tone="yellow"
                       className="min-h-12 w-full text-base"
-                      disabled={watcherBusy}
+                      disabled={watcherBusy || Boolean(externalWatcherBusy)}
                       onClick={() => void runWatcherCheck()}
                     >
-                      {watcherBusy ? t("agents.sending") : t("msg.runCheckNow")}
+                      {watcherBusy || externalWatcherBusy ? t("agents.sending") : t("msg.runCheckNow")}
                     </SketchButton>
                   </div>
                 )}
@@ -1464,7 +1516,14 @@ export function Agents({
                         <span>{t("helpers.returnToSee")}</span>
                       </div>
                     ) : (
-                      <div className="space-y-1 border-[2px] border-ink-soft/50 bg-paper px-3 py-2 sketch-c">
+                      <div
+                        id="fair-latest-job"
+                        className={`space-y-1 border-[2px] px-3 py-2 sketch-c transition-all ${
+                          highlightFair
+                            ? "border-ink bg-[var(--marker-yellow-soft)] ring-4 ring-[var(--gold)]/70"
+                            : "border-ink-soft/50 bg-paper"
+                        }`}
+                      >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <button
                             type="button"
@@ -1547,7 +1606,7 @@ export function Agents({
       </div>
 
       {/* Closed accordion for Developer details (Agent Trace + AI Status) */}
-      <div className="border-[2px] border-ink-soft/60 bg-white sketch-c">
+      <div id="helper-dev-details" className="border-[2px] border-ink-soft/60 bg-white sketch-c">
         <button
           type="button"
           onClick={() => setLogs((v) => !v)}

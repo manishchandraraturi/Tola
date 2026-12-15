@@ -137,6 +137,48 @@ export function GoldieAvatar({
 
 export type GoldieAction = "reminder" | "wastage" | "logs";
 
+export const GOLDIE_ACTIONS: Array<{ id: GoldieAction; labelKey: TranslationKey; tone: string }> = [
+  { id: "reminder", labelKey: "goldie.draftReminder", tone: "var(--marker-yellow)" },
+  { id: "wastage", labelKey: "goldie.checkWastage", tone: "var(--green-fill)" },
+  { id: "logs", labelKey: "goldie.devLogs", tone: "var(--blue-fill)" },
+];
+
+export function handleGoldieActionClick(
+  action: GoldieAction,
+  setOpen: (open: boolean) => void,
+  onAction?: (action: GoldieAction) => void
+) {
+  setOpen(false);
+  onAction?.(action);
+}
+
+export function GoldieActionButtons({
+  t,
+  onSelect,
+}: {
+  t: (key: TranslationKey) => string;
+  onSelect: (action: GoldieAction) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3 px-6 py-6">
+      <p className="font-sketch text-lg font-bold text-ink">{t("goldie.whatDo")}</p>
+      {GOLDIE_ACTIONS.map((action) => (
+        <button
+          key={action.id}
+          type="button"
+          data-goldie-action={action.id}
+          onClick={() => onSelect(action.id)}
+          className="min-h-14 w-full border-[2.5px] border-ink px-5 py-3 text-left font-sketch text-lg font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
+          style={{ background: action.tone }}
+        >
+          {t(action.labelKey)}
+        </button>
+      ))}
+      <p className="mt-2 font-hand text-sm text-ink-soft">{t("goldie.notice")}</p>
+    </div>
+  );
+}
+
 const subscribeNoop = () => () => {};
 
 /**
@@ -182,12 +224,6 @@ export function GoldieWidget({ onAction }: { onAction?: (action: GoldieAction) =
     }, 7000);
     return () => window.clearTimeout(timer);
   }, [showBubble]);
-
-  const actions: Array<{ id: GoldieAction; labelKey: TranslationKey; tone: string }> = [
-    { id: "reminder", labelKey: "goldie.draftReminder", tone: "var(--marker-yellow)" },
-    { id: "wastage", labelKey: "goldie.checkWastage", tone: "var(--green-fill)" },
-    { id: "logs", labelKey: "goldie.devLogs", tone: "var(--blue-fill)" },
-  ];
 
   return (
     <>
@@ -237,24 +273,10 @@ export function GoldieWidget({ onAction }: { onAction?: (action: GoldieAction) =
             </div>
           </SheetHeader>
 
-          <div className="flex flex-col gap-3 px-6 py-6">
-            <p className="font-sketch text-lg font-bold text-ink">{t("goldie.whatDo")}</p>
-            {actions.map((action) => (
-              <button
-                key={action.id}
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  onAction?.(action.id);
-                }}
-                className="min-h-14 w-full border-[2.5px] border-ink px-5 py-3 text-left font-sketch text-lg font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
-                style={{ background: action.tone }}
-              >
-                {t(action.labelKey)}
-              </button>
-            ))}
-            <p className="mt-2 font-hand text-sm text-ink-soft">{t("goldie.notice")}</p>
-          </div>
+          <GoldieActionButtons
+            t={t}
+            onSelect={(action) => handleGoldieActionClick(action, setOpen, onAction)}
+          />
         </SheetContent>
       </Sheet>
     </>
