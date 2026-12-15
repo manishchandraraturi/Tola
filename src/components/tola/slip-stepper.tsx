@@ -43,10 +43,10 @@ export function getStepperState(slip: Pick<
     };
   }
   if (slip.status === "SETTLED") {
-    if (slip.payment && slip.payment.status !== "PAID") {
-      return { currentIndex: 4, captionKey: "stepper.waitPay" };
+    if (slip.payment?.status === "PAID") {
+      return { currentIndex: 5, captionKey: null };
     }
-    return { currentIndex: 5, captionKey: null };
+    return { currentIndex: 4, captionKey: "stepper.waitPay" };
   }
   return { currentIndex: 0, captionKey: null };
 }

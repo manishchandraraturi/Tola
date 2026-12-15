@@ -527,14 +527,16 @@ export default function KarigarView({
 
                       {s.status === "SETTLED" && (
                         <div className="space-y-2">
-                          {activePaymentSlipId === s.id ? (
-                            <PaymentPanel
-                              slip={s}
-                              side="karigar"
-                              onRefresh={onRefresh}
-                              compact
-                            />
-                          ) : (
+                          <p className="font-sketch text-base font-bold text-ink">
+                            {t("kv.confirmMoneyTitle")}
+                          </p>
+                          <PaymentPanel
+                            slip={s}
+                            side="karigar"
+                            onRefresh={onRefresh}
+                            compact
+                          />
+                          {activePaymentSlipId !== s.id && (
                             <SketchButton
                               tone="green"
                               className="min-h-14 w-full text-xl"

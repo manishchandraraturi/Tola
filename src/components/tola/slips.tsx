@@ -931,6 +931,8 @@ export function PaymentPanel({
 
   const pay = payment;
   const paid = pay.status === "PAID";
+  const stage2Done = Boolean(pay.upiRef) || paid;
+  const isDemo = process.env.NEXT_PUBLIC_DEMO === "1";
 
   async function recordPay() {
     setBusy(true);
@@ -981,118 +983,195 @@ export function PaymentPanel({
     : "border-[2.5px] border-ink-soft bg-white px-3 py-2 font-hand text-base text-ink sketch-c outline-none focus:ring-2 focus:ring-[var(--gold)]";
 
   return (
-    <div className={compact ? "space-y-1.5" : "space-y-2"}>
-      <div className="flex flex-wrap items-center gap-2">
-        <PaymentClockChip slip={slip} />
+    <div className={compact ? "space-y-2.5" : "space-y-3"}>
+      {/* 3-dot progress row */}
+      <div className="flex items-center gap-2">
+        {[
+          { num: 1, done: true },
+          { num: 2, done: stage2Done },
+          { num: 3, done: paid },
+        ].map((dot, idx) => (
+          <React.Fragment key={dot.num}>
+            <span
+              className={`flex h-7 w-7 items-center justify-center rounded-full border-[2px] font-sketch text-xs font-bold ${
+                dot.done
+                  ? "border-[var(--green-line)] bg-[var(--green-fill)] text-[var(--green-ink)]"
+                  : "border-ink-soft/60 bg-white text-ink-soft"
+              }`}
+            >
+              {dot.done ? "✓" : dot.num}
+            </span>
+            {idx < 2 && (
+              <span
+                aria-hidden="true"
+                className={`h-[2px] flex-1 ${dot.done ? "bg-[var(--green-line)]" : "bg-ink-soft/30"}`}
+              />
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+
+      {/* Stage 1 — Settlement started */}
+      <div className="border-[2px] border-ink-soft/50 bg-white px-3 py-2.5 sketch-c space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-sketch text-sm font-bold text-ink">1. {t("payment.stage1")}</p>
+          <PaymentClockChip slip={slip} />
+        </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="font-sketch text-2xl font-bold text-ink">
+            {fmtRupees(payment.amount)}
+          </span>
+          <span className="font-hand text-base text-ink-soft">
+            {t("payment.owedTo", { name: slip.karigarName })}
+          </span>
+        </div>
         <a
           href={`/statement/${slip.id}`}
           target="_blank"
           rel="noreferrer"
-          className="font-hand text-base text-[var(--blue-ink)] underline"
+          className="inline-block font-hand text-sm text-[var(--blue-ink)] underline"
         >
           {t("payment.statementLink")}
         </a>
       </div>
 
-      {paid ? (
-        <div className="border-[2px] border-[var(--green-line)] bg-[var(--green-fill)] px-2.5 py-1.5 sketch-c">
-          <p className="font-hand text-base text-ink">
-            {t("payment.receivedBy")}
-            {payment.upiRef ? t("payment.receivedRef", { ref: payment.upiRef }) : ""}
-            {payment.paidConfirmedAt
-              ? t("payment.confirmedAt", { at: fmtDateTime(payment.paidConfirmedAt) })
-              : ""}
-          </p>
-        </div>
-      ) : side === "jeweller" ? (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-3">
-            {upiLink ? (
-              <a
-                href={upiLink}
-                className="border-[2.5px] border-ink bg-[var(--marker-yellow)] px-3 py-1.5 font-sketch text-base font-bold text-ink sketch-c transition-transform hover:-translate-y-0.5"
-              >
-                {t("payment.openUpi", { amount: fmtRupees(payment.amount) })}
-              </a>
-            ) : (
-              // P10-04b: no id means no link — say what is missing instead.
-              <p className="font-hand text-base text-[var(--red-ink)]">
-                {t("detail.askUpi")}
-              </p>
-            )}
-            {qr && (
-              <img src={qr} alt={t("payment.qrAlt")} className="h-[90px] w-[90px] border-[2px] border-ink bg-white p-1 sketch-c" />
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              value={upiRef}
-              onChange={(e) => setUpiRef(e.target.value.replace(/\D/g, "").slice(0, 12))}
-              inputMode="numeric"
-              placeholder={t("payment.refPlaceholder")}
-              className={`w-40 ${inputCls}`}
-            />
-            <SketchButton
-              tone="green"
-              className="!py-1 text-base"
-              disabled={busy || upiRef.length !== 12 || !online}
-              onClick={recordPay}
-            >
-              {t("payment.saveRef")}
-            </SketchButton>
-          </div>
-          {!online && (
-            <p className="font-hand text-base text-marker-red">{t("offline.signature_disabled")}</p>
-          )}
-          {payment.upiRef && (
-            <p className="font-hand text-base text-ink-soft">
-              {t("payment.refSaved", { ref: payment.upiRef, name: slip.karigarName })}
-            </p>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {payment.upiRef ? (
+      {/* Stage 2 — Payment made */}
+      <div className="border-[2px] border-ink-soft/50 bg-white px-3 py-2.5 sketch-c space-y-2">
+        <p className="font-sketch text-sm font-bold text-ink">2. {t("payment.stage2")}</p>
+
+        {side === "jeweller" ? (
+          paid ? (
             <p className="font-hand text-base text-ink">
-              {t("payment.jewellerRef", { ref: payment.upiRef })}
+              {payment.upiRef
+                ? t("payment.refSaved", { ref: payment.upiRef, name: slip.karigarName })
+                : t("payment.receivedBy")}
             </p>
           ) : (
-            <p className="font-hand text-base text-ink-soft">{t("payment.waitingJeweller")}</p>
-          )}
-          {challengeId ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                inputMode="numeric"
-                placeholder={t("otp.enter")}
-                className={`w-28 ${inputCls}`}
-              />
-              <SketchButton
-                tone="green"
-                className="!py-1 text-base"
-                disabled={busy || code.length !== 6 || !online}
-                onClick={confirmOtp}
-              >
-                {t("otp.confirmReceipt")}
-              </SketchButton>
-              {demoCode && (
-                <span className="font-hand text-base text-ink-soft">{t("otp.demoCode")} {demoCode}</span>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-3">
+                {upiLink ? (
+                  <a
+                    href={upiLink}
+                    data-tour="pay-now"
+                    className="sketch-btn inline-flex min-h-12 items-center justify-center border-[2.5px] border-ink bg-[var(--gold)] px-4 py-2 font-sketch text-lg font-bold text-ink"
+                  >
+                    {t("detail.payNow")} · {fmtRupees(payment.amount)}
+                  </a>
+                ) : (
+                  <p className="font-hand text-base text-[var(--red-ink)]">
+                    {t("detail.askUpi")}
+                  </p>
+                )}
+                {qr && (
+                  <img
+                    src={qr}
+                    alt={t("payment.qrAlt")}
+                    className="h-[90px] w-[90px] border-[2px] border-ink bg-white p-1 sketch-c"
+                  />
+                )}
+              </div>
+
+              <label className="block font-sketch text-sm font-bold text-ink">
+                {t("payment.ref12Label")}
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <input
+                    value={upiRef}
+                    onChange={(e) => setUpiRef(e.target.value.replace(/\D/g, "").slice(0, 12))}
+                    inputMode="numeric"
+                    placeholder={t("payment.ref12Label")}
+                    className={`w-48 ${inputCls}`}
+                  />
+                  <SketchButton
+                    tone="green"
+                    className="min-h-12 !py-1.5 text-base"
+                    disabled={busy || upiRef.length !== 12 || !online}
+                    onClick={recordPay}
+                  >
+                    {t("payment.saveRefBtn")}
+                  </SketchButton>
+                </div>
+              </label>
+
+              {payment.upiRef && (
+                <p className="font-hand text-base text-ink-soft">
+                  {t("payment.refSaved", { ref: payment.upiRef, name: slip.karigarName })}
+                </p>
               )}
             </div>
-          ) : (
-            <SketchButton
-              tone="green"
-              className="!py-1 text-base"
-              disabled={busy || !payment.upiRef || !online}
-              onClick={requestOtp}
-            >
-              {t("otp.received")}
-            </SketchButton>
-          )}
-          {!online && (
-            <p className="font-hand text-base text-marker-red">{t("offline.signature_disabled")}</p>
-          )}
+          )
+        ) : (
+          <p className="font-hand text-base text-ink">
+            {payment.upiRef
+              ? t("payment.jewellerRef", { ref: payment.upiRef })
+              : t("payment.waitingJeweller")}
+          </p>
+        )}
+
+        <p className="font-hand text-sm text-ink-soft">{t("payment.noMoneyMoved")}</p>
+      </div>
+
+      {/* Stage 3 — Receipt confirmed */}
+      <div className="border-[2px] border-ink-soft/50 bg-white px-3 py-2.5 sketch-c space-y-2">
+        <p className="font-sketch text-sm font-bold text-ink">3. {t("payment.stage3")}</p>
+
+        {paid ? (
+          <div className="border-[2px] border-[var(--green-line)] bg-[var(--green-fill)] px-2.5 py-1.5 sketch-c">
+            <p className="font-hand text-base text-ink">
+              {t("payment.receivedBy")}
+              {payment.upiRef ? t("payment.receivedRef", { ref: payment.upiRef }) : ""}
+              {payment.paidConfirmedAt
+                ? t("payment.confirmedAt", { at: fmtDateTime(payment.paidConfirmedAt) })
+                : ""}
+            </p>
+          </div>
+        ) : side === "jeweller" ? (
+          <p className="font-hand text-base text-ink-soft">{t("payment.stage3Body")}</p>
+        ) : (
+          <div className="space-y-2">
+            {challengeId ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  inputMode="numeric"
+                  placeholder={t("otp.enter")}
+                  className={`w-28 ${inputCls}`}
+                />
+                <SketchButton
+                  tone="green"
+                  className="min-h-12 !py-1 text-base"
+                  disabled={busy || code.length !== 6 || !online}
+                  onClick={confirmOtp}
+                >
+                  {t("otp.confirmReceipt")}
+                </SketchButton>
+                {demoCode && (
+                  <span className="font-hand text-base text-ink-soft">
+                    {t("otp.demoCode")} {demoCode}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <SketchButton
+                tone="green"
+                className="min-h-12 !py-1.5 text-base"
+                disabled={busy || !payment.upiRef || !online}
+                onClick={requestOtp}
+              >
+                {t("otp.received")}
+              </SketchButton>
+            )}
+          </div>
+        )}
+
+        {!online && (
+          <p className="font-hand text-base text-marker-red">{t("offline.signature_disabled")}</p>
+        )}
+      </div>
+
+      {isDemo && (
+        <div className="border-[2px] border-[#B99420] bg-[var(--marker-yellow-soft)] px-3 py-2 sketch-c">
+          <p className="font-hand text-sm font-bold text-ink">{t("goldie.paymentDemoNote")}</p>
         </div>
       )}
     </div>
@@ -1503,6 +1582,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
                 ) : (
                   <SketchButton
                     tone="paper"
+                    data-settler="Run Settler"
                     className="min-h-12 text-base"
                     disabled={busy || slip.disputed}
                     onClick={() =>
@@ -1527,21 +1607,7 @@ export function SlipDetail({ slip, onRefresh }: { slip: SlipRow; onRefresh: () =
       )}
 
       {slip.status === "SETTLED" && (
-        <SketchBox tone="green" variant="b" className="space-y-3 px-4 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-sketch text-3xl font-bold text-ink">
-              {fmtRupees(slip.payment?.amount ?? slip.makingCharges ?? 0)}
-            </span>
-          </div>
-          {slip.payment && slip.payment.status !== "PAID" && slip.payment.upiLink && (
-            <a
-              href={slip.payment.upiLink}
-              data-tour="pay-now"
-              className="sketch-btn flex min-h-14 w-full items-center justify-center border-[2.5px] border-ink bg-[var(--gold)] px-4 py-3 font-sketch text-xl font-bold text-ink"
-            >
-              {t("detail.payNow")} · {fmtRupees(slip.payment.amount)}
-            </a>
-          )}
+        <SketchBox tone="green" variant="b" className="px-4 py-4">
           <PaymentPanel slip={slip} side="jeweller" onRefresh={onRefresh} />
         </SketchBox>
       )}

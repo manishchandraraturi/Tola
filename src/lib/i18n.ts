@@ -248,7 +248,7 @@ const en = {
     "Locked: an open dispute blocks approvals and the Settler. Resolve it below first.",
   "detail.tapHint":
     "(tap either side here to see both approvals — on two real phones they are two people)",
-  "detail.runSettler": "Run Settler: statements + payment clock + UPI link",
+  "detail.runSettler": "Start settlement: bill, clock, UPI link",
   "detail.statementTitle": "Statement for both phones",
   "detail.upiReady": "UPI link ready:",
   "detail.downloadReceipt": "Download signed receipt",
@@ -832,7 +832,7 @@ const en = {
 
   "detail.weighReturn": "Weigh and return",
   "detail.approveNow": "Approve",
-  "detail.payNow": "Pay now",
+  "detail.payNow": "Open UPI app",
   "detail.waitingKarigar": "Waiting for {name}",
   "detail.wastageMeter": "Wastage meter",
   "detail.agreedPct": "Agreed: {pct}%",
@@ -954,6 +954,17 @@ const en = {
   "tour.stop": "Stop",
 
   "karigar.notSignedIn": "You are not signed in as this karigar. Use Karigar's phone or log in as the karigar.",
+
+  "payment.stage1": "Settlement started",
+  "payment.stage2": "Payment made",
+  "payment.stage3": "Receipt confirmed",
+  "payment.owedTo": "Owed to {name}",
+  "payment.ref12Label": "UPI reference, 12 digits",
+  "payment.saveRefBtn": "Save reference",
+  "payment.noMoneyMoved": "Tola does not move money. Pay in your UPI app, then save the reference.",
+  "payment.stage3Body": "The karigar confirms with his code.",
+  "goldie.paymentDemoNote": "Demo: the UPI payout is simulated. No real money moves.",
+  "kv.confirmMoneyTitle": "Confirm the money you received",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -1186,7 +1197,7 @@ const hi: Record<TranslationKey, string> = {
   "detail.step4": "चरण 4 · निपटान — दोनों का टैप ज़रूरी",
   "detail.step4Locked": "रुका हुआ: खुला विवाद स्वीकृति और सेटलर को रोकता है। पहले उसे नीचे निपटाएँ।",
   "detail.tapHint": "(दोनों स्वीकृतियाँ देखने के लिए यहाँ किसी भी पक्ष पर टैप करें — असली दो फ़ोन पर ये दो लोग हैं)",
-  "detail.runSettler": "सेटलर चलाएँ: विवरण + भुगतान घड़ी + UPI लिंक",
+  "detail.runSettler": "निपटान शुरू करें: बिल, घड़ी, UPI लिंक",
   "detail.statementTitle": "दोनों फ़ोन के लिए विवरण",
   "detail.upiReady": "UPI लिंक तैयार:",
   "detail.downloadReceipt": "हस्ताक्षरित रसीद डाउनलोड करें",
@@ -1759,7 +1770,7 @@ const hi: Record<TranslationKey, string> = {
 
   "detail.weighReturn": "तौलें और वापस लें",
   "detail.approveNow": "मंज़ूर करें",
-  "detail.payNow": "अभी भुगतान करें",
+  "detail.payNow": "UPI ऐप खोलें",
   "detail.waitingKarigar": "{name} का इंतज़ार",
   "detail.wastageMeter": "क्षय मीटर",
   "detail.agreedPct": "तय: {pct}%",
@@ -1881,6 +1892,17 @@ const hi: Record<TranslationKey, string> = {
   "tour.stop": "रोकें",
 
   "karigar.notSignedIn": "आप इस कारीगर के रूप में लॉग इन नहीं हैं। कारीगर का फ़ोन इस्तेमाल करें या कारीगर के रूप में लॉग इन करें।",
+
+  "payment.stage1": "निपटान शुरू हुआ",
+  "payment.stage2": "भुगतान किया गया",
+  "payment.stage3": "रसीद की पुष्टि",
+  "payment.owedTo": "{name} को देय",
+  "payment.ref12Label": "UPI संदर्भ, 12 अंक",
+  "payment.saveRefBtn": "संदर्भ सहेजें",
+  "payment.noMoneyMoved": "Tola पैसे नहीं भेजता। अपने UPI ऐप में भुगतान करें, फिर संदर्भ सहेजें।",
+  "payment.stage3Body": "कारीगर अपने कोड से पुष्टि करता है।",
+  "goldie.paymentDemoNote": "डेमो: UPI भुगतान नकली है। कोई असली पैसा नहीं जाता।",
+  "kv.confirmMoneyTitle": "मिली हुई राशि की पुष्टि करें",
 };
 
 const kn: Record<TranslationKey, string> = {
@@ -2111,7 +2133,7 @@ const kn: Record<TranslationKey, string> = {
   "detail.step4": "ಹಂತ 4 · ಇತ್ಯರ್ಥ — ಇಬ್ಬರ ಟ್ಯಾಪ್ ಬೇಕು",
   "detail.step4Locked": "ಬಂದ್: ತೆರೆದ ವಿವಾದ ಅನುಮೋದನೆ ಮತ್ತು ಸೆಟ್ಲರ್ ಅನ್ನು ತಡೆಯುತ್ತದೆ. ಮೊದಲು ಕೆಳಗೆ ಅದನ್ನು ಇತ್ಯರ್ಥ ಮಾಡಿ.",
   "detail.tapHint": "(ಎರಡೂ ಅನುಮೋದನೆಗಳನ್ನು ನೋಡಲು ಇಲ್ಲಿ ಯಾವುದೇ ಬದಿಯನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ — ನಿಜವಾದ ಎರಡು ಫೋನ್‌ಗಳಲ್ಲಿ ಇವರು ಇಬ್ಬರು ವ್ಯಕ್ತಿಗಳು)",
-  "detail.runSettler": "ಸೆಟ್ಲರ್ ಚಲಾಯಿಸಿ: ಹೇಳಿಕೆಗಳು + ಪಾವತಿ ಗಡಿಯಾರ + UPI ಲಿಂಕ್",
+  "detail.runSettler": "ಇತ್ಯರ್ಥ ಪ್ರಾರಂಭಿಸಿ: ಬಿಲ್, ಗಡಿಯಾರ, UPI ಲಿಂಕ್",
   "detail.statementTitle": "ಎರಡೂ ಫೋನ್‌ಗಳಿಗೆ ಹೇಳಿಕೆ",
   "detail.upiReady": "UPI ಲಿಂಕ್ ಸಿದ್ಧ:",
   "detail.downloadReceipt": "ಸಹಿ ಮಾಡಿದ ರಸೀದಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ",
@@ -2684,7 +2706,7 @@ const kn: Record<TranslationKey, string> = {
 
   "detail.weighReturn": "ತೂಕ ಮಾಡಿ ವಾಪಸ್ ಪಡೆಯಿರಿ",
   "detail.approveNow": "ಅನುಮೋದಿಸಿ",
-  "detail.payNow": "ಈಗ ಪಾವತಿಸಿ",
+  "detail.payNow": "UPI ಆ್ಯಪ್ ತೆರೆಯಿರಿ",
   "detail.waitingKarigar": "{name} ಗಾಗಿ ಕಾಯುತ್ತಿದೆ",
   "detail.wastageMeter": "ವೇಸ್ಟೇಜ್ ಮೀಟರ್",
   "detail.agreedPct": "ಒಪ್ಪಿದ್ದು: {pct}%",
@@ -2806,6 +2828,17 @@ const kn: Record<TranslationKey, string> = {
   "tour.stop": "ನಿಲ್ಲಿಸಿ",
 
   "karigar.notSignedIn": "ನೀವು ಈ ಕಾರಿಗರ್ ಆಗಿ ಲಾಗಿನ್ ಆಗಿಲ್ಲ. ಕಾರಿಗರ್ ಫೋನ್ ಬಳಸಿ ಅಥವಾ ಕಾರಿಗರ್ ಆಗಿ ಲಾಗಿನ್ ಮಾಡಿ.",
+
+  "payment.stage1": "ಇತ್ಯರ್ಥ ಪ್ರಾರಂಭವಾಗಿದೆ",
+  "payment.stage2": "ಪಾವತಿ ಮಾಡಲಾಗಿದೆ",
+  "payment.stage3": "ರಸೀದಿ ದೃಢೀಕರಿಸಲಾಗಿದೆ",
+  "payment.owedTo": "{name} ಅವರಿಗೆ ಬಾಕಿ",
+  "payment.ref12Label": "UPI ಉಲ್ಲೇಖ, 12 ಅಂಕಿಗಳು",
+  "payment.saveRefBtn": "ಉಲ್ಲೇಖ ಉಳಿಸಿ",
+  "payment.noMoneyMoved": "Tola ಹಣವನ್ನು ಕಳುಹಿಸುವುದಿಲ್ಲ. ನಿಮ್ಮ UPI ಆ್ಯಪ್‌ನಲ್ಲಿ ಪಾವತಿಸಿ, ನಂತರ ಉಲ್ಲೇಖ ಉಳಿಸಿ.",
+  "payment.stage3Body": "ಕಾರಿಗರ್ ತಮ್ಮ ಕೋಡ್ ಮೂಲಕ ದೃಢೀಕರಿಸುತ್ತಾರೆ.",
+  "goldie.paymentDemoNote": "ಡೆಮೊ: UPI ಪಾವತಿ ಮಾದರಿಯಾಗಿದೆ. ನಿಜವಾದ ಹಣ ಹೋಗುವುದಿಲ್ಲ.",
+  "kv.confirmMoneyTitle": "ನೀವು ಪಡೆದ ಹಣವನ್ನು ದೃಢೀಕರಿಸಿ",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = { en, hi, kn };
