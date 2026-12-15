@@ -1108,6 +1108,51 @@ export function Karigars({ state, onRefresh }: { state: StateResponse; onRefresh
 
 type AgentId = "scribe" | "watcher" | "fair" | "settler";
 
+export async function executeWatcherRun({
+  onRefresh,
+  t,
+  toast,
+}: {
+  onRefresh: () => unknown | Promise<unknown>;
+  t: (key: TranslationKey) => string;
+  toast: (opts: { title: string; description?: string; variant?: "destructive" }) => void;
+}): Promise<boolean> {
+  try {
+    const res = await fetch("/api/agents/watcher/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "manual-ui" }),
+    });
+    if (res.status === 401) {
+      toast({
+        title: t("agents.watcherSendFailed"),
+        description: t("helpers.watcherAuthError"),
+        variant: "destructive",
+      });
+      return false;
+    }
+    const data = (await res.json().catch(() => ({}))) as { summary?: string };
+    if (!res.ok) {
+      toast({
+        title: t("agents.watcherSendFailed"),
+        description: t("helpers.watcherTryLater"),
+        variant: "destructive",
+      });
+      return false;
+    }
+    toast({ title: t("agents.watcherRun"), description: data.summary });
+    await Promise.resolve(onRefresh());
+    return true;
+  } catch {
+    toast({
+      title: t("agents.watcherSendFailed"),
+      description: t("helpers.watcherTryLater"),
+      variant: "destructive",
+    });
+    return false;
+  }
+}
+
 export function Agents({
   state,
   initialOpen,
@@ -1138,8 +1183,9 @@ export function Agents({
   function lastRunLabel(name: string) {
     const latest = runsFor(name)[0];
     if (!latest) return "—";
-    const provider =
-      latest.provider === "rule"
+    const provider = !latest.provider
+      ? "rule"
+      : latest.provider === "rule"
         ? "Rule"
         : latest.provider === "lyzr"
           ? "Lyzr"
@@ -1170,17 +1216,7 @@ export function Agents({
   async function runWatcherCheck() {
     setWatcherBusy(true);
     try {
-      const res = await fetch("/api/agents/watcher/run", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? t("agents.watcherRunFailed"));
-      toast({ title: t("agents.watcherRun"), description: data.summary });
-      onRefresh();
-    } catch (e) {
-      toast({
-        title: t("agents.watcherSendFailed"),
-        description: e instanceof Error && e.message ? e.message : t("action.tryAgain"),
-        variant: "destructive",
-      });
+      await executeWatcherRun({ onRefresh, t, toast });
     } finally {
       setWatcherBusy(false);
     }
@@ -1787,14 +1823,8 @@ function WatcherConsole({
           onClick={async () => {
             setBusy(true);
             try {
-              const res = await fetch("/api/agents/watcher/run", { method: "POST" });
-              const data = await res.json();
-              if (!res.ok) throw new Error(data.error ?? t("agents.watcherRunFailed"));
-              setRan(true);
-              toast({ title: t("agents.watcherRun"), description: data.summary });
-              onRefresh();
-            } catch (e) {
-              toast({ title: t("agents.watcherSendFailed"), description: e instanceof Error && e.message ? e.message : t("action.tryAgain"), variant: "destructive" });
+              const ok = await executeWatcherRun({ onRefresh, t, toast });
+              if (ok) setRan(true);
             } finally {
               setBusy(false);
             }
@@ -2055,17 +2085,7 @@ export function Messages({ state, onRefresh }: { state: StateResponse; onRefresh
   async function runWatcher() {
     setBusy(true);
     try {
-      const res = await fetch("/api/agents/watcher/run", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? t("messages.runFailed"));
-      toast({ title: t("messages.runTitle"), description: data.summary });
-      onRefresh();
-    } catch (e) {
-      toast({
-        title: t("messages.sendFailed"),
-        description: e instanceof Error && e.message ? e.message : t("action.tryAgain"),
-        variant: "destructive",
-      });
+      await executeWatcherRun({ onRefresh, t, toast });
     } finally {
       setBusy(false);
     }

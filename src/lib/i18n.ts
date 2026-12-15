@@ -993,6 +993,8 @@ const en = {
   "helpers.normalRange": "Normal range: {range}",
   "helpers.fairNormal": "Loss was {actual}% against agreed {agreed}%.",
   "helpers.devDetails": "Developer details",
+  "helpers.watcherAuthError": "Please log in again to run Watcher",
+  "helpers.watcherTryLater": "Watcher could not run. Try again in a minute.",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -1959,6 +1961,8 @@ const hi: Record<TranslationKey, string> = {
   "helpers.normalRange": "सामान्य दायरा: {range}",
   "helpers.fairNormal": "नुकसान {actual}% रहा, तय {agreed}% के मुकाबले।",
   "helpers.devDetails": "डेवलपर विवरण",
+  "helpers.watcherAuthError": "वॉचर चलाने के लिए कृपया फिर से लॉग इन करें",
+  "helpers.watcherTryLater": "वॉचर नहीं चल सका। एक मिनट में फिर कोशिश करें।",
 };
 
 const kn: Record<TranslationKey, string> = {
@@ -2923,6 +2927,8 @@ const kn: Record<TranslationKey, string> = {
   "helpers.normalRange": "ಸಾಮಾನ್ಯ ವ್ಯಾಪ್ತಿ: {range}",
   "helpers.fairNormal": "ನಷ್ಟ {actual}% ಇತ್ತು, ಒಪ್ಪಿದ {agreed}% ಗೆ ಹೋಲಿಸಿದರೆ.",
   "helpers.devDetails": "ಡೆವಲಪರ್ ವಿವರಗಳು",
+  "helpers.watcherAuthError": "ವಾಚರ್ ಚಲಾಯಿಸಲು ದಯವಿಟ್ಟು ಮತ್ತೆ ಲಾಗಿನ್ ಮಾಡಿ",
+  "helpers.watcherTryLater": "ವಾಚರ್ ಚಲಾಯಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಒಂದು ನಿಮಿಷದಲ್ಲಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = { en, hi, kn };
