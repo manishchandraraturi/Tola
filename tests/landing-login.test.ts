@@ -22,7 +22,7 @@ describe("Landing & Login (P13-07)", () => {
     expect(html).toContain("/doodles/chain.png");
     expect(html).toContain("/doodles/passport.png");
     expect(html).toContain("Both sign");
-    expect(html).toContain("Nothing can change quietly");
+    expect(html).toContain("Every change is visible to both sides");
     expect(html).toContain("Karigar gets his record");
     expect(html).toContain("Sample data. Real tests.");
   });

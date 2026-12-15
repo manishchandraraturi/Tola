@@ -117,7 +117,7 @@ Controls around every call:
   truncated to 200 characters.
 - **Cost ceiling.** `AI_DAILY_CAP` (default 200) counts today's `lyzr`/`openai` `AgentRun` rows and
   refuses further paid calls above it; a 24-hour in-process cache (shop + prompt, namespaced per
-  seam, successes only) serves a repeat for free. A trace table that cannot be read fails **open**,
+  seam, successes only) serves a repeat for free. An unreadable trace table fails **open**,
   bounded by the per-call timeouts.
 
 Limits: the cache is per process, so a multi-instance deployment pays once per instance; Lyzr's own

@@ -68,7 +68,7 @@ account, and the ledger has two signed entries.
 
 As the karigar (or back as the jeweller), on a **WORKING** slip enter the finished piece and the
 scrap weights → **Record the return**. Wastage is computed from the weighed grams, and the
-Fair-Wastage agent prints its plain-words verdict next to it. It never accuses anyone.
+Fair-Wastage agent prints its plain-words verdict next to it. It uses plain, neutral words.
 
 ### 1:00 — Verify the chain, then tamper and repair (20s)
 

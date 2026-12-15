@@ -70,9 +70,9 @@ A digital notebook still lets one person edit the numbers. Tola changes who hold
 | Assistant | What it does | Outcome |
 |---|---|---|
 | Scribe | Reads spoken or typed text, or a scale photo, and fills the slip for review | No typing, fewer mistakes |
-| Watcher | Watches due dates, puts wedding orders first, warns the jeweller, karigar and customer | No late weddings |
-| Fair-wastage | Compares the loss with the agreed percentage and past jobs, and explains it in plain words | No accusations, no fights |
-| Settler | Checks the numbers, makes the bill, starts the 24-hour clock and prepares the UPI link | Karigar paid faster |
+| Watcher | Watches due dates, puts wedding orders first, warns the jeweller, karigar and customer | Early warnings for wedding orders |
+| Fair-wastage | Compares the loss with the agreed percentage and past jobs, and explains it in plain words | Aims for fewer disputes |
+| Settler | Checks the numbers, makes the bill, starts the 24-hour clock and prepares the UPI link | Payment tracked on a 24-hour clock |
 
 Ground rules: AI suggests, both people decide, and every number comes from code. The AI can reword a verdict or a reminder; it never computes a figure or changes a decision. Every run is logged in the Agent Trace.
 
