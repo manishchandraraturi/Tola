@@ -9,7 +9,7 @@ describe("Landing & Login (P13-07)", () => {
     const html = renderToStaticMarkup(React.createElement(Landing, { onBack: () => {} }));
 
     expect(html).toContain("One gold record. Two taps.");
-    expect(html).toContain("Jewellers and karigars sign every step. No arguments.");
+    expect(html).toContain("Jewellers and karigars sign every step. Aims for fewer disputes.");
     expect(html).toContain("/doodles/jeweller_big.png");
     expect(html).toContain("/doodles/karigar_big.png");
     expect(html).toContain("GOLD SLIP #214");

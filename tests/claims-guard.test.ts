@@ -17,6 +17,7 @@ const BANNED_PHRASES = [
   "eliminate",
   "foolproof",
   "cannot be",
+  "no arguments",
 ];
 
 const KEPT_ON_PURPOSE = [

@@ -924,7 +924,7 @@ const en = {
   "karigars.paidChip": "Paid {amount}",
 
   "landing.newHeadline": "One gold record. Two taps.",
-  "landing.newSub": "Jewellers and karigars sign every step. No arguments.",
+  "landing.newSub": "Jewellers and karigars sign every step. Aims for fewer disputes.",
   "landing.notDigitalPaper": "Not digital paper. A record both sides must agree to.",
   "landing.tryNow": "Try it now",
   "landing.watchHow": "Watch how it works",
@@ -1893,7 +1893,7 @@ const hi: Record<TranslationKey, string> = {
   "karigars.paidChip": "{amount} भुगतान",
 
   "landing.newHeadline": "एक सोने का रिकॉर्ड। दो टैप।",
-  "landing.newSub": "जौहरी और कारीगर हर कदम पर साइन करते हैं। कोई बहस नहीं।",
+  "landing.newSub": "जौहरी और कारीगर हर कदम पर साइन करते हैं। विवाद कम करने का प्रयास।",
   "landing.notDigitalPaper": "यह डिजिटल कागज़ नहीं है। यह ऐसा रिकॉर्ड है जिस पर दोनों पक्षों को सहमत होना होगा।",
   "landing.tryNow": "अभी आज़माएँ",
   "landing.watchHow": "देखें यह कैसे काम करता है",
@@ -2860,7 +2860,7 @@ const kn: Record<TranslationKey, string> = {
   "karigars.paidChip": "{amount} ಪಾವತಿ",
 
   "landing.newHeadline": "ಒಂದು ಚಿನ್ನದ ದಾಖಲೆ. ಎರಡು ಟ್ಯಾಪ್.",
-  "landing.newSub": "ವ್ಯಾಪಾರಿ ಮತ್ತು ಕಾರಿಗರ್ ಪ್ರತಿ ಹಂತಕ್ಕೆ ಸಹಿ ಮಾಡುತ್ತಾರೆ. ವಾದವಿಲ್ಲ.",
+  "landing.newSub": "ವ್ಯಾಪಾರಿ ಮತ್ತು ಕಾರಿಗರ್ ಪ್ರತಿ ಹಂತಕ್ಕೆ ಸಹಿ ಮಾಡುತ್ತಾರೆ. ವಿವಾದ ಕಡಿಮೆ ಮಾಡುವ ಗುರಿ.",
   "landing.notDigitalPaper": "ಇದು ಡಿಜಿಟಲ್ ಕಾಗದವಲ್ಲ. ಇಬ್ಬರೂ ಒಪ್ಪಲೇಬೇಕಾದ ದಾಖಲೆ.",
   "landing.tryNow": "ಈಗ ಪ್ರಯತ್ನಿಸಿ",
   "landing.watchHow": "ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ ನೋಡಿ",

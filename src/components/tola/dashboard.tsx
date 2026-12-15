@@ -230,6 +230,11 @@ export default function Dashboard({
       setResetOpen(false);
       setResetWord("");
       setSelectedSlipId(null);
+      try {
+        localStorage.removeItem("tola.home.strip.dismissed");
+      } catch {
+        // ignore
+      }
       await refresh();
       toast({ title: t("reset.done"), description: t("reset.doneHint") });
     } finally {
@@ -666,7 +671,9 @@ export function Overview({
 }) {
   const { t } = useTranslation();
   const { stats } = state;
+  const isDemo = process.env.NEXT_PUBLIC_DEMO === "1";
   const [showStrip, setShowStrip] = React.useState(() => {
+    if (isDemo) return true;
     try {
       return !localStorage.getItem("tola.home.strip.dismissed");
     } catch {
@@ -677,6 +684,7 @@ export function Overview({
 
   const dismissStrip = () => {
     setShowStrip(false);
+    if (isDemo) return;
     try {
       localStorage.setItem("tola.home.strip.dismissed", "1");
     } catch {
@@ -768,7 +776,7 @@ export function Overview({
                     alt=""
                     className="h-14 w-auto object-contain sm:h-16"
                   />
-                  <p className="font-sketch text-base font-semibold leading-snug text-ink">
+                  <p className="font-sketch text-base font-semibold leading-snug text-ink sm:text-lg">
                     {s.label}
                   </p>
                 </div>

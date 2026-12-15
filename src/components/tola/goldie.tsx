@@ -170,6 +170,19 @@ export function GoldieWidget({ onAction }: { onAction?: (action: GoldieAction) =
     }
   }
 
+  React.useEffect(() => {
+    if (!showBubble) return;
+    const timer = window.setTimeout(() => {
+      setBubbleDismissed(true);
+      try {
+        window.sessionStorage.setItem("tola.goldie.greeted", "1");
+      } catch {
+        /* ignore */
+      }
+    }, 7000);
+    return () => window.clearTimeout(timer);
+  }, [showBubble]);
+
   const actions: Array<{ id: GoldieAction; labelKey: TranslationKey; tone: string }> = [
     { id: "reminder", labelKey: "goldie.draftReminder", tone: "var(--marker-yellow)" },
     { id: "wastage", labelKey: "goldie.checkWastage", tone: "var(--green-fill)" },
@@ -178,19 +191,18 @@ export function GoldieWidget({ onAction }: { onAction?: (action: GoldieAction) =
 
   return (
     <>
-      <div className="fixed bottom-24 right-4 z-50 flex flex-col items-end gap-3 sm:bottom-8 sm:right-8">
+      <div className="pointer-events-none fixed bottom-24 right-4 z-40 flex flex-col items-end gap-2 sm:bottom-6 sm:right-6">
         {showBubble && (
-          <button
-            type="button"
-            onClick={dismissGreeting}
-            className="relative mr-2 max-w-[230px] border-[2.5px] border-ink bg-white px-4 py-3 text-left font-hand text-base leading-snug text-ink shadow-[3px_3px_0_0_rgba(33,64,107,0.12)] sketch-c"
+          <div
+            role="status"
+            className="pointer-events-none relative mr-2 max-w-[230px] border-[2.5px] border-ink bg-white px-4 py-3 text-left font-hand text-base leading-snug text-ink shadow-[3px_3px_0_0_rgba(33,64,107,0.12)] sketch-c"
           >
             {t("goldie.bubble")}
             <span
               aria-hidden="true"
               className="absolute -bottom-[9px] right-9 h-4 w-4 rotate-45 border-b-[2.5px] border-r-[2.5px] border-ink bg-white"
             />
-          </button>
+          </div>
         )}
         <button
           type="button"
@@ -200,7 +212,7 @@ export function GoldieWidget({ onAction }: { onAction?: (action: GoldieAction) =
           }}
           aria-haspopup="dialog"
           title={t("goldie.open")}
-          className="animate-float rounded-full p-1 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--gold)]/60"
+          className="pointer-events-auto animate-float rounded-full p-1 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--gold)]/60"
         >
           <GoldieAvatar size="lg" className="drop-shadow-[0_10px_14px_rgba(33,64,107,0.16)]" />
         </button>
