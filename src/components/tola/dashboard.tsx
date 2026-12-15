@@ -653,7 +653,7 @@ export default function Dashboard({
 
 import { HomeTile } from "./home-tiles";
 
-function Overview({
+export function Overview({
   state,
   onSelectSlip,
   onIssue,
@@ -716,8 +716,8 @@ function Overview({
     .reduce((a, s) => a + s.weightGrams, 0);
   const donutData = [
     { name: t("home.withKarigars"), value: withKarigars, fill: "var(--gold)" },
-    { name: t("home.backWaiting"), value: backWaiting, fill: "var(--orange)" },
-    { name: t("home.paidDone"), value: paidDone, fill: "var(--green)" },
+    { name: t("home.backWaiting"), value: backWaiting, fill: "var(--orange-line)" },
+    { name: t("home.paidDone"), value: paidDone, fill: "var(--green-line)" },
   ];
   const donutTotal = donutData.reduce((a, d) => a + d.value, 0);
 
@@ -744,29 +744,43 @@ function Overview({
 
       {/* First-time strip */}
       {showStrip && (
-        <SketchBox tone="paper" variant="a" className="p-4">
+        <SketchBox tone="paper" variant="a" className="p-6 sm:p-8">
           <div className="flex items-center justify-between gap-2">
-            <p className="font-sketch text-base font-bold text-ink">{t("home.howTola")}</p>
+            <p className="font-sketch text-lg font-bold text-ink">{t("home.howTola")}</p>
             <button
               type="button"
               onClick={dismissStrip}
-              className="min-h-8 min-w-8 font-sketch text-lg text-ink-soft"
+              className="min-h-10 min-w-10 font-sketch text-xl text-ink-soft"
               aria-label="dismiss"
             >
               ×
             </button>
           </div>
-          <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+          <div className="mt-5 grid grid-cols-2 gap-4 sm:flex sm:items-center sm:justify-between sm:gap-3">
             {steps.map((s, i) => (
-              <div key={i} className="flex flex-col items-center gap-1">
-                <img src={`/doodles/${s.doodle}.png`} alt="" className="h-12 w-12 object-contain" />
-                <p className="font-hand text-xs font-bold text-ink">{s.label}</p>
+              <React.Fragment key={i}>
+                <div className="flex flex-1 flex-col items-center gap-2 text-center">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border-[2px] border-ink bg-[var(--gold)] font-sketch text-xs font-bold text-ink">
+                    {i + 1}
+                  </span>
+                  <img
+                    src={`/doodles/${s.doodle}.png`}
+                    alt=""
+                    className="h-14 w-auto object-contain sm:h-16"
+                  />
+                  <p className="font-sketch text-base font-semibold leading-snug text-ink">
+                    {s.label}
+                  </p>
+                </div>
                 {i < steps.length - 1 && (
-                  <span className="absolute translate-x-12 font-sketch text-ink-soft" aria-hidden="true">
+                  <span
+                    aria-hidden="true"
+                    className="hidden shrink-0 font-sketch text-2xl font-bold text-ink sm:inline sm:text-3xl"
+                  >
                     →
                   </span>
                 )}
-              </div>
+              </React.Fragment>
             ))}
           </div>
         </SketchBox>
@@ -842,42 +856,49 @@ function Overview({
       </div>
 
       {/* Donut */}
-      <SketchBox tone="white" variant="b" className="p-4">
-        <p className="font-sketch text-xl font-bold text-ink">{t("home.whereGold")}</p>
-        <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row">
-          <ChartContainer config={{}} className="mx-auto aspect-square h-48 w-48">
-            <PieChart>
-              <Pie
-                data={donutData}
-                dataKey="value"
-                nameKey="name"
-                innerRadius={48}
-                outerRadius={72}
-                paddingAngle={2}
-              >
-                {donutData.map((d, i) => (
-                  <Cell key={i} fill={d.fill} />
-                ))}
-              </Pie>
-              <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle" className="font-sketch text-lg font-bold fill-ink">
+      <SketchBox tone="white" variant="b" className="p-6 sm:p-8">
+        <p className="font-sketch text-2xl font-bold text-ink">{t("home.whereGold")}</p>
+        <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row sm:items-center sm:gap-10">
+          <div className="relative mx-auto h-64 w-64 shrink-0 sm:mx-0 sm:h-[260px] sm:w-[260px]">
+            <ChartContainer config={{}} className="h-full w-full aspect-square">
+              <PieChart>
+                <Pie
+                  data={donutData}
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius={70}
+                  outerRadius={106}
+                  paddingAngle={2}
+                >
+                  {donutData.map((d, i) => (
+                    <Cell key={i} fill={d.fill} />
+                  ))}
+                </Pie>
+              </PieChart>
+            </ChartContainer>
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <span className="font-sketch text-4xl font-bold text-ink sm:text-5xl">
                 {donutTotal.toFixed(0)}g
-              </text>
-            </PieChart>
-          </ChartContainer>
-          <div className="flex flex-col gap-2">
-            {donutData.map((d, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="h-3 w-3 rounded-full" style={{ background: d.fill }} />
-                <img
-                  src={`/doodles/${i === 0 ? "bar_s" : i === 1 ? "calendar" : "coins"}.png`}
-                  alt=""
-                  className="h-6 w-6 object-contain"
-                />
-                <span className="font-hand text-sm text-ink">
-                  {d.name} · {d.value.toFixed(0)}g
-                </span>
-              </div>
-            ))}
+              </span>
+            </div>
+          </div>
+          <div className="flex w-full flex-col gap-4 sm:w-auto">
+            {donutData.map((d, i) => {
+              const pct = donutTotal > 0 ? Math.round((d.value / donutTotal) * 100) : 0;
+              return (
+                <div key={i} className="flex items-center gap-3">
+                  <span className="h-5 w-5 shrink-0 rounded-full border border-ink sm:h-6 sm:w-6" style={{ background: d.fill }} />
+                  <img
+                    src={`/doodles/${i === 0 ? "bar_s" : i === 1 ? "calendar" : "coins"}.png`}
+                    alt=""
+                    className="h-7 w-7 shrink-0 object-contain"
+                  />
+                  <span className="font-hand text-base font-medium text-ink sm:text-lg">
+                    {d.name} · <b className="font-sketch font-bold">{d.value.toFixed(0)}g · {pct}%</b>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </SketchBox>
@@ -1341,11 +1362,11 @@ export function Agents({
             <SketchBox key={card.id} tone="white" variant="c" className="flex flex-col overflow-hidden">
               <div className="flex-1 space-y-3 px-4 py-4">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[2.5px] border-ink bg-[var(--marker-yellow-soft)]">
+                  <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-[2.5px] border-ink bg-[var(--marker-yellow-soft)] sm:h-[72px] sm:w-[72px]">
                     <img
                       src={`/doodles/${card.doodle}.png`}
                       alt={card.title}
-                      className="h-10 w-10 object-contain"
+                      className="h-11 w-11 object-contain sm:h-12 sm:w-12"
                     />
                   </span>
                   <div className="min-w-0 flex-1">

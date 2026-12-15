@@ -14,17 +14,13 @@ export default function Landing({ onOpenDashboard, onBack }: Props) {
   const { t } = useTranslation();
   const enterApp = onBack ?? onOpenDashboard;
 
-  const howSteps = [
-    { doodle: "bar_s", label: t("home.stepGive") },
-    { doodle: "phone", label: t("landing.howStep2") },
-    { doodle: "scale_s", label: t("home.stepCheck") },
-    { doodle: "coins", label: t("landing.howStep4") },
-  ];
-
-  const proofPoints = [
-    { doodle: "shield", label: t("landing.proofBothSign") },
-    { doodle: "chain", label: t("landing.proofLocked") },
-    { doodle: "passport", label: t("landing.proofPassport") },
+  const workflowSteps = [
+    { num: 1, doodle: "bar_s", label: t("home.stepGive") },
+    { num: 2, doodle: "phone", label: t("landing.howStep2") },
+    { num: 3, doodle: "scale_s", label: t("home.stepCheck") },
+    { num: 4, doodle: "shield", label: t("landing.proofBothSign") },
+    { num: 5, doodle: "coins", label: t("landing.howStep4") },
+    { num: 6, doodle: "passport", label: t("landing.proofPassport") },
   ];
 
   return (
@@ -56,6 +52,9 @@ export default function Landing({ onOpenDashboard, onBack }: Props) {
             </h1>
             <p className="mx-auto mt-3 max-w-xl font-hand text-xl text-ink-soft sm:text-2xl">
               {t("landing.newSub")}
+            </p>
+            <p className="mx-auto mt-2 max-w-xl font-sketch text-lg font-bold text-ink sm:text-xl">
+              {t("landing.notDigitalPaper")}
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               {enterApp && (
@@ -100,46 +99,63 @@ export default function Landing({ onOpenDashboard, onBack }: Props) {
           </div>
         </section>
 
-        {/* How it works: 4 pictures in a row + 3 proof points */}
-        <section id="how-it-works" className="mx-auto max-w-5xl px-4 py-12">
+        {/* How it works: balanced 3x2 grid with numbered badges, large doodles, and arrows */}
+        <section id="how-it-works" className="mx-auto max-w-6xl px-4 py-12">
           <div className="text-center">
             <SectionTitle>{t("landing.howTitle")}</SectionTitle>
           </div>
 
-          <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {howSteps.map((step, i) => (
-              <SketchBox
-                key={i}
-                tone="white"
-                variant={(["a", "b", "c", "d"] as const)[i % 4]}
-                className="flex flex-col items-center gap-3 px-3 py-5 text-center"
-              >
-                <img
-                  src={`/doodles/${step.doodle}.png`}
-                  alt={step.label}
-                  className="h-16 w-16 object-contain"
-                />
-                <p className="font-sketch text-base font-bold text-ink">{step.label}</p>
-              </SketchBox>
+          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+            {workflowSteps.map((step, i) => (
+              <div key={step.num} className="flex flex-col items-stretch gap-3 md:flex-row md:items-center">
+                <SketchBox
+                  tone="white"
+                  variant={(["a", "b", "c", "d"] as const)[i % 4]}
+                  className="relative flex min-h-[12rem] flex-1 flex-col items-center justify-center gap-4 p-6 text-center"
+                >
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border-[2px] border-ink bg-[var(--gold)] font-sketch text-sm font-bold text-ink">
+                    {step.num}
+                  </span>
+                  <img
+                    src={`/doodles/${step.doodle}.png`}
+                    alt={step.label}
+                    className="h-16 min-h-16 w-auto object-contain"
+                  />
+                  <p className="font-sketch text-base font-semibold leading-snug text-ink sm:text-lg">
+                    {step.label}
+                  </p>
+                </SketchBox>
+                {i < workflowSteps.length - 1 && (
+                  <div className="flex items-center justify-center">
+                    <span
+                      aria-hidden="true"
+                      className="font-sketch text-2xl font-bold text-ink md:hidden"
+                    >
+                      ↓
+                    </span>
+                    {i % 3 !== 2 && (
+                      <span
+                        aria-hidden="true"
+                        className="hidden font-sketch text-3xl font-bold text-ink md:inline"
+                      >
+                        →
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             ))}
           </div>
 
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
-            {proofPoints.map((p, i) => (
-              <SketchBox
-                key={i}
-                tone="paper"
-                variant={(["b", "c", "a"] as const)[i % 3]}
-                className="flex items-center gap-3 px-4 py-4"
-              >
-                <img
-                  src={`/doodles/${p.doodle}.png`}
-                  alt=""
-                  className="h-12 w-12 shrink-0 object-contain"
-                />
-                <p className="font-sketch text-lg font-bold text-ink">{p.label}</p>
-              </SketchBox>
-            ))}
+          <div className="mt-6 flex justify-center">
+            <SketchBox tone="paper" variant="c" className="flex items-center gap-3 px-6 py-4">
+              <img
+                src="/doodles/chain.png"
+                alt=""
+                className="h-12 w-12 shrink-0 object-contain"
+              />
+              <p className="font-sketch text-lg font-bold text-ink">{t("landing.proofLocked")}</p>
+            </SketchBox>
           </div>
         </section>
       </main>
