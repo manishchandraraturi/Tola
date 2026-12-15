@@ -225,6 +225,23 @@ export async function runWatcher(
     const slip = byNumber.get(alert.slipNumber);
     if (!slip) continue;
 
+    // Check first so repeated same-day runs skip cleanly without triggering
+    // a Prisma unique-constraint error log on stdout/stderr.
+    const existing = await client.alertLog.findUnique({
+      where: {
+        slipId_level_day: {
+          slipId: slip.id,
+          level: alert.level,
+          day,
+        },
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      entries.push({ alert, slipId: slip.id, status: "duplicate" });
+      continue;
+    }
+
     try {
       await client.alertLog.create({ data: { slipId: slip.id, level: alert.level, day } });
     } catch (e) {

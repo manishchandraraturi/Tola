@@ -151,14 +151,6 @@ function monthShort(month: string) {
   return new Date(year, (m ?? 1) - 1, 1).toLocaleDateString("en-IN", { month: "short" });
 }
 
-const FAIR_TONE: Record<string, { bg: string; line: string }> = {
-  ok: { bg: "var(--green-fill)", line: "var(--green-line)" },
-  light: { bg: "var(--blue-fill)", line: "var(--blue-line)" },
-  heavy: { bg: "var(--orange-fill)", line: "var(--orange-line)" },
-  odd: { bg: "var(--salmon-fill)", line: "var(--salmon-line)" },
-  "no-history": { bg: "var(--gray-fill)", line: "var(--gray-line)" },
-};
-
 export default function Dashboard({
   onExit,
   onOpenKarigar,
@@ -637,13 +629,7 @@ export default function Dashboard({
           <Agents
             key={goldieRequest ? `agents-${goldieRequest.seq}` : "agents"}
             state={state}
-            initialOpen={
-              goldieRequest?.action === "reminder"
-                ? "watcher"
-                : goldieRequest?.action === "wastage"
-                  ? "fair"
-                  : null
-            }
+            initialOpen={goldieRequest?.action === "reminder" ? "watcher" : null}
             initialLogsOpen={goldieRequest?.action === "logs"}
             highlightFair={goldieRequest?.action === "wastage"}
             goldieAction={goldieRequest?.action ?? null}
@@ -1565,38 +1551,37 @@ export function Agents({
                   >
                     {t("helpers.showMe")}
                   </SketchButton>
-                  <button
-                    type="button"
-                    onClick={() => toggle(card.id)}
-                    aria-expanded={isOpen}
-                    aria-label={card.title}
-                    className="flex min-h-12 min-w-12 items-center justify-center border-[2px] border-ink-soft/60 bg-white px-3 sketch-c hover:border-ink"
-                  >
-                    <ChevronDown
-                      className={`h-5 w-5 text-ink-soft transition-transform ${isOpen ? "rotate-180" : ""}`}
-                    />
-                  </button>
+                  {(card.id !== "fair" || card.recent.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => toggle(card.id)}
+                      aria-expanded={isOpen}
+                      aria-label={card.title}
+                      className="flex min-h-12 min-w-12 items-center justify-center border-[2px] border-ink-soft/60 bg-white px-3 sketch-c hover:border-ink"
+                    >
+                      <ChevronDown
+                        className={`h-5 w-5 text-ink-soft transition-transform ${isOpen ? "rotate-180" : ""}`}
+                      />
+                    </button>
+                  )}
                 </div>
               </div>
 
-              {isOpen && (
+              {isOpen && (card.id !== "fair" || card.recent.length > 0) && (
                 <div className="space-y-4 border-t-2 border-dashed border-ink-soft/40 px-4 py-4">
-                  <div className="space-y-1.5">
-                    {card.recent.length === 0 ? (
-                      <p className="font-hand text-base text-ink-soft">{t("helpers.noActionsYet")}</p>
-                    ) : (
-                      card.recent.map((r) => (
+                  {card.recent.length > 0 && (
+                    <div className="space-y-1.5">
+                      {card.recent.map((r) => (
                         <p key={r.id} className="font-hand text-base text-ink">
                           • {r.decision || r.input}
                         </p>
-                      ))
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                   {card.id === "scribe" && <ScribeConsole karigars={state.karigars} onPrefill={onPrefill} />}
                   {card.id === "watcher" && (
                     <WatcherConsole alerts={state.alerts} onSelectSlipByNumber={onSelectSlipByNumber} onRefresh={onRefresh} />
                   )}
-                  {card.id === "fair" && <FairConsole />}
                   {card.id === "settler" && <SettlerConsole slips={returnable} onRefresh={onRefresh} />}
                 </div>
               )}
@@ -1933,104 +1918,6 @@ function WatcherConsole({
         ))}
         {alerts.length === 0 && <p className="font-hand text-sm text-ink-soft">{t("agents.allQuiet")}</p>}
       </div>
-    </SketchBox>
-  );
-}
-
-function FairConsole() {
-  const [out, setOut] = React.useState<null | {
-    summary: string;
-    trade: Array<{ keyword: string; minPct: number; maxPct: number; avgPct: number; source: string }>;
-    bands: Array<{
-      name: string;
-      jobs: number;
-      band: { min: number; avg: number; max: number } | null;
-      pairBand: { min: number; max: number; avg: number; median: number; q1: number; q3: number; n: number } | null;
-      agreedAvg: number | null;
-      actualAvg: number | null;
-      flags: Array<{ slipNumber: number; level: string; text: string; evidence: string }>;
-    }>;
-  }>(null);
-  const [busy, setBusy] = React.useState(false);
-  const { t } = useTranslation();
-  return (
-    <SketchBox tone="green" variant="c" className="flex flex-col px-4 py-4">
-      <p className="font-sketch text-lg font-bold text-ink">{t("agents.fairTitle")}</p>
-      <p className="mt-1 font-hand text-sm text-ink-soft">{t("agents.fairDesc")}</p>
-      <div className="mt-2">
-        <SketchButton
-          tone="green"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            const res = await fetch("/api/agents/fairwastage");
-            setOut(await res.json());
-            setBusy(false);
-          }}
-        >
-          {busy ? t("agents.checking") : t("agents.checkEveryPair")}
-        </SketchButton>
-      </div>
-      {out && (
-        <div className="tola-pop mt-3 space-y-2">
-          <p className="font-hand text-sm text-ink">{out.summary}</p>
-
-          {/* trade-wide ranges — demo assumption, editable */}
-          <div className="border-[2px] border-dashed border-ink-soft/60 bg-white px-3 py-2 sketch-c">
-            <p className="font-sketch text-xs font-bold uppercase tracking-wide text-ink-soft">
-              {t("agents.tradeRanges")}
-            </p>
-            <div className="mt-1 flex flex-wrap gap-2 font-hand text-sm text-ink">
-              {out.trade.map((row) => (
-                <span key={row.keyword} className="border-[2px] border-ink-soft/50 px-2 py-0.5 sketch-c">
-                  {row.keyword} {row.minPct}%–{row.maxPct}%{" "}
-                  <span className="text-ink-soft">{t("agents.avg", { pct: row.avgPct })}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {out.bands.map((b) => (
-            <div key={b.name} className="border-[2px] border-ink-soft/50 bg-white px-3 py-2 sketch-c">
-              <p className="font-sketch text-sm font-bold text-ink">
-                {b.name}{" "}
-                <span className="font-hand font-normal text-ink-soft">
-                  {t(b.jobs === 1 ? "agents.settledJobOne" : "agents.settledJobs", { count: b.jobs })}
-                </span>
-              </p>
-              <p className="mt-0.5 font-hand text-xs text-ink-soft">
-                {b.pairBand
-                  ? t("agents.hisUsual", {
-                      q1: b.pairBand.q1,
-                      q3: b.pairBand.q3,
-                      median: b.pairBand.median,
-                      count: b.pairBand.n,
-                    })
-                  : t("agents.notEnoughHistory")}
-                {b.agreedAvg !== null && b.actualAvg !== null
-                  ? t("agents.agreedVsActual", { agreed: b.agreedAvg, actual: b.actualAvg })
-                  : ""}
-              </p>
-              {b.flags.map((f) => (
-                <p key={f.slipNumber} className="mt-1 font-hand text-sm leading-snug text-ink">
-                  <span
-                    className="stamp mr-1.5 align-middle"
-                    style={{
-                      background: (FAIR_TONE[f.level] ?? FAIR_TONE["no-history"]).bg,
-                      border: `2px solid ${(FAIR_TONE[f.level] ?? FAIR_TONE["no-history"]).line}`,
-                      color: "var(--ink)",
-                      fontSize: "10px",
-                    }}
-                  >
-                    {f.level.toUpperCase()}
-                  </span>
-                  <b>#{f.slipNumber}</b> — {f.text}
-                </p>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
     </SketchBox>
   );
 }
